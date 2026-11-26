@@ -2,16 +2,16 @@
 // 前端自己不写任何规则：费用用引擎的函数算，能不能做由 validateMove 说了算。
 // 引擎还没实现的指令，validateMove 会返回 "bad-move"，界面上就显示"引擎还没实现"。
 import {
-    BONUS_TILES, BOOK_ACTION_COST, BUILD_WORKSHOP_COST, COMPETENCIES, DISCIPLINES, LAST_ROUND, POWER_ACTION_COST,
-    SCHOLAR_SPACE_LEVELS, UPGRADE_FROM,
-    addBundles, bridgeOptions, neutralBuildingCost, spadeCost, spadesBuildCost, terrainDistance, terraformToward,
-    upgradeCost, validateMove,
+    BONUS_TILES, BOOK_ACTION_COST, BUILD_WORKSHOP_COST, COMPETENCIES, DISCIPLINES, LAST_ROUND, PALACE_TILES,
+    POWER_ACTION_COST, SCHOLAR_SPACE_LEVELS, UPGRADE_FROM,
+    activePalace, addBundles, bridgeOptions, neutralBuildingCost, spadeCost, spadesBuildCost, terrainDistance,
+    terraformToward, upgradeCost, validateMove,
     type BookActionId, type BookPayment, type Discipline, type GameState, type HexId, type MapGeometry, type Move,
     type PlayerState, type PowerActionId, type ResourceBundle, type RuleError, type Seat, type Terrain,
 } from "@aoi/engine/aoi";
 import {
-    BONUS_TILE_LABEL, BOOK_ACTION_LABEL, COMPETENCY_LABEL, POWER_ACTION_LABEL, SPECIAL_ACTION_LABEL, STRUCTURE_NAME,
-    TERRAIN_NAME,
+    BONUS_TILE_LABEL, BOOK_ACTION_LABEL, COMPETENCY_LABEL, PALACE_TILE_EFFECT, POWER_ACTION_LABEL, SPECIAL_ACTION_LABEL,
+    STRUCTURE_NAME, TERRAIN_NAME,
 } from "./labels.ts";
 
 /** 现在该谁操作：队列里有待决策就是第一个决策的人，否则是当前回合的人；都没有返回 null */
@@ -62,6 +62,9 @@ export function hexChoices(state: GameState, seat: Seat, hex: HexId, hexName: (i
                 { t: "decide", id: d.id, choice: { kind: "neutralBuilding", hex } },
                 h.structure === null ? neutralBuildingCost(state, seat, hex) : {})];
         }
+        if (d.kind === "placeBuilding") {
+            return [choice(state, seat, `在这里放${STRUCTURE_NAME[d.structure]}`, { t: "decide", id: d.id, choice: { kind: "placeBuilding", hex } })];
+        }
         if (d.kind === "bridge") {
             return bridgeOptions(state, seat)
                 .filter((o) => o.a === hex || o.b === hex)
@@ -97,6 +100,14 @@ export function hexChoices(state: GameState, seat: Seat, hex: HexId, hexName: (i
     if (p.annexes > 0 && !h.structure.annex) {
         result.push(choice(state, seat, `放附楼（手上还有 ${p.annexes} 个）`, { t: "placeAnnex", hex }));
     }
+    // 宫殿板块 3、4 的特殊行动对一座建筑做：只在对得上的建筑上给按钮
+    const palace = activePalace(p);
+    const building = palace === null ? undefined : PALACE_TILES[palace].special?.building;
+    const target = building === "downgradeSchool" ? "school" : building === "upgradeWorkshop" ? "workshop" : null;
+    if (target !== null && h.structure.type === target && !h.structure.neutral) {
+        result.push(choice(state, seat, `宫殿特殊行动：${PALACE_TILE_EFFECT[palace!].replace(/^特殊行动：/, "")}`,
+            { t: "specialAction", source: `palace:${palace}`, hex }));
+    }
     return result;
 }
 
@@ -129,7 +140,7 @@ function spadeChoices(state: GameState, seat: Seat, hex: HexId, id: string, spad
 export function decisionTargets(state: GameState, geo: MapGeometry, seat: Seat): Set<HexId> {
     const d = state.pending[0];
     const targets = new Set<HexId>();
-    if (d === undefined || d.seat !== seat || !["initialWorkshop", "spades", "bridge", "neutralBuilding"].includes(d.kind)) return targets;
+    if (d === undefined || d.seat !== seat || !["initialWorkshop", "spades", "bridge", "neutralBuilding", "placeBuilding"].includes(d.kind)) return targets;
     for (const h of geo.hexes) {
         if (h.river) continue;
         if (hexChoices(state, seat, h.id).some((c) => c.error === null)) targets.add(h.id);
@@ -171,7 +182,7 @@ export function bookActionChoices(state: GameState, seat: Seat): Choice[] {
     });
 }
 
-/** 特殊行动：回合奖励板块上的、能力板块上的（宫殿、大创板块、派系的在后面几课） */
+/** 特殊行动：回合奖励板块、能力板块、宫殿板块上的（创新板块、派系的在后面几课） */
 export function specialActionChoices(state: GameState, seat: Seat): Choice[] {
     const p = state.players[seat];
     if (p === undefined) return [];
@@ -184,6 +195,13 @@ export function specialActionChoices(state: GameState, seat: Seat): Choice[] {
         if (COMPETENCIES[c].special === undefined) continue;
         result.push(choice(state, seat, `能力板块「${COMPETENCY_LABEL[c].short}」：${COMPETENCY_LABEL[c].text.replace(/^特殊行动：/, "")}`,
             { t: "specialAction", source: `competency:${c}` }));
+    }
+    // 宫殿板块的特殊行动。3、4 要选一座建筑，在地图上点那座建筑做（hexChoices），这里不列
+    const palace = activePalace(p);
+    const palaceSpecial = palace === null ? undefined : PALACE_TILES[palace].special;
+    if (palaceSpecial !== undefined && palaceSpecial.building === undefined) {
+        const text = PALACE_TILE_EFFECT[palace!].replace(/^特殊行动：/, "").replace(/；.*$/, "");
+        result.push(choice(state, seat, `宫殿板块 #${palace}：${text}`, { t: "specialAction", source: `palace:${palace}` }));
     }
     return result;
 }

@@ -6,7 +6,7 @@ import {
 import { BookStepper } from "./ActionRow.tsx";
 import { describeBundle, describeDecision } from "./describe.ts";
 import { winnerText } from "./FinalScoreSheet.tsx";
-import { CONVERSION_LABEL, DISCIPLINE_NAME, reasonText } from "./labels.ts";
+import { CONVERSION_LABEL, DISCIPLINE_NAME, REWARD_PACKAGE_LABEL, reasonText } from "./labels.ts";
 import { passChoices, specialActionChoices } from "./options.ts";
 
 interface Props {
@@ -172,6 +172,10 @@ function DecisionControls({ state, d, hexName, send }: {
         }
         case "neutralBuilding":
             return <span className="prompt-buttons">{hint("在地图上点一个金框格子；不是家园地形的话要用工具买铲子")}{option("skip", { kind: "neutralBuilding", skip: true }, "不放")}</span>;
+        case "placeBuilding":
+            return <span className="prompt-buttons">{hint("在地图上点一个金框格子（自己家园地形的空格，哪里都行）")}{option("skip", { kind: "placeBuilding", skip: true }, "不放")}</span>;
+        case "rewardOrder":
+            return <span className="prompt-buttons">{d.rewards.map((r) => option(r, { kind: "rewardOrder", next: r }, REWARD_PACKAGE_LABEL[r]))}</span>;
         case "pickSet":
         case "draftPick":
             return <span className="prompt-buttons">{hint("在地图下面选")}</span>;

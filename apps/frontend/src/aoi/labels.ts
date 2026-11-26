@@ -2,7 +2,7 @@
 // 派系、地形的中文名照中文版配件；学科的中文名还是暂定译名。
 import type {
     BonusTileId, BookActionId, BookColor, BuildingType, CityTileId, CompetencyId, ConversionId, Discipline, DraftCategory,
-    FactionId, FinalRoundScoreId, Phase, PowerActionId, RuleError, StructureType, Terrain,
+    FactionId, FinalRoundScoreId, PalaceTileId, Phase, PowerActionId, RewardPackage, RuleError, StructureType, Terrain,
 } from "@aoi/engine/aoi";
 
 export const TERRAIN_NAME: Record<Terrain, string> = {
@@ -113,6 +113,37 @@ export const COMPETENCY_LABEL: Record<CompetencyId, { short: string; text: strin
     actionPower4: { short: "4 能量", text: "特殊行动：获得 4 能量" },
     scholarVp: { short: "学者得分", text: "派学者（含退回学者）得 2 分" },
     annexes: { short: "附楼", text: "立即：2 个中立附楼。每放一个用一次主行动：放在自己没有附楼的建筑上，能量值 +1，组城时算 2 座" },
+};
+
+/**
+ * 17 个宫殿板块的效果（收入另外从引擎的 PALACE_TILE_INCOME 算）。宫殿建好以后才生效。
+ * 9、14 号的效果在 M3-3 实现
+ */
+export const PALACE_TILE_EFFECT: Record<PalaceTileId, string> = {
+    1: "特殊行动：2 工具",
+    2: "特殊行动：一次改造并建造，带 2 把免费铲子",
+    3: "特殊行动：把一座学校变回行会，得 3 分、1 工具（算建了一座行会）",
+    4: "特殊行动：把一座工坊免费升成行会",
+    5: "建宫殿时：免费拿一块能力板块",
+    6: "特殊行动：一门学科前进 2 级",
+    7: "pass 时：每座学校 3 分",
+    8: "组成城市只要 6 能量值",
+    9: "改造并建造时可以飞过 1~2 格，每次飞行付 1 学者、得 5 分（M3-3 实现）",
+    10: "建宫殿时：12 能量、2 本任选颜色的书",
+    11: "建宫殿时：免费拿一个城市板块（算组成了一座城市）",
+    12: "每建一座工坊 2 分",
+    13: "特殊行动：3 金币、1 本任选颜色的书；每建一座行会 3 分",
+    14: "组成城市时可以隔一格河；建宫殿时航行轨免费前进 2 格（M3-3 实现）",
+    15: "建宫殿时：一次带 2 把免费铲子的改造并建造、免费建 2 座桥、2 本任选颜色的书，顺序自己定",
+    16: "建宫殿时：一座行会放到任意一个空的家园地形格上（不用在范围内，不能改造）",
+    17: "建宫殿时：10 分",
+};
+
+/** 宫殿板块 15 的三份奖励 */
+export const REWARD_PACKAGE_LABEL: Record<RewardPackage, string> = {
+    spades: "2 把免费铲子改造并建造",
+    bridges: "免费建 2 座桥",
+    books: "2 本任选颜色的书",
 };
 
 /** 10 个回合奖励板块：short 是短名字（自己起的），text 是板块上印的内容 */

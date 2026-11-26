@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
 import {
-    DRAFT_CATEGORIES, PALACE_TILE_INCOME,
+    DRAFT_CATEGORIES,
     type BonusTileId, type DraftItem, type FactionId, type GameState, type Move, type PalaceTileId, type Seat,
     type Terrain,
 } from "@aoi/engine/aoi";
 import { TERRAIN_COLOR } from "./colors.ts";
-import { describeBundle } from "./describe.ts";
+import { palaceTitle } from "./describe.ts";
 import { BONUS_TILE_LABEL, DRAFT_CATEGORY_NAME, TERRAIN_NAME, factionName } from "./labels.ts";
 import { Art } from "./pieces.tsx";
 
@@ -153,5 +153,5 @@ export function BonusChip({ id, bare = false }: { id: BonusTileId; bare?: boolea
 }
 
 export function PalaceChip({ id }: { id: PalaceTileId }) {
-    return <Art kind="palace" id={id} alt={`宫殿板块 #${id}，收入 ${describeBundle(PALACE_TILE_INCOME[id])}`} className="setup-palace" />;
+    return <Art kind="palace" id={id} alt={palaceTitle(id)} className="setup-palace" />;
 }

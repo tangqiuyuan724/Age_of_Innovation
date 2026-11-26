@@ -2,11 +2,14 @@
 // labels.ts 放"一个 id 对应一个名字"的表，这里放"拼句子"的函数。
 import {
     DISCIPLINES,
-    type BonusTileId, type BookColor, type CompetencyId, type Decision, type DraftItem, type GameEvent, type HexId, type Move, type ResourceBundle, type Seat,
+    PALACE_TILE_INCOME,
+    type BonusTileId, type BookColor, type CompetencyId, type Decision, type DraftItem, type GameEvent, type HexId, type Move,
+    type PalaceTileId, type ResourceBundle, type Seat,
 } from "@aoi/engine/aoi";
 import {
     BONUS_TILE_LABEL, BOOK_ACTION_LABEL, BOOK_NAME, CITY_TILE_LABEL, COMPETENCY_LABEL, CONVERSION_LABEL, DISCIPLINE_NAME,
-    DRAFT_CATEGORY_NAME, PHASE_NAME, POWER_ACTION_LABEL, STRUCTURE_NAME, TERRAIN_NAME, factionName,
+    DRAFT_CATEGORY_NAME, PALACE_TILE_EFFECT, PHASE_NAME, POWER_ACTION_LABEL, REWARD_PACKAGE_LABEL, STRUCTURE_NAME,
+    TERRAIN_NAME, factionName,
 } from "./labels.ts";
 
 /** 把座位号换成名字、把引擎格子编号换成版图上印的编号 */
@@ -55,6 +58,9 @@ const REASON: Record<string, string> = {
     competencyBonus: "能力板块",
     competencyPass: "能力板块 pass 奖励",
     competencyAction: "能力板块",
+    palaceBonus: "建宫殿",
+    palacePass: "宫殿板块 pass 奖励",
+    palaceAction: "宫殿板块",
     specialAction: "特殊行动",
     income: "收入",
     bookColor: "选书",
@@ -77,7 +83,14 @@ function specialSourceName(source: string): string {
     const [kind, id] = source.split(":");
     if (kind === "bonus" && id in BONUS_TILE_LABEL) return `回合奖励板块「${BONUS_TILE_LABEL[id as BonusTileId].short}」`;
     if (kind === "competency" && id in COMPETENCY_LABEL) return `能力板块「${COMPETENCY_LABEL[id as CompetencyId].short}」`;
+    if (kind === "palace") return `宫殿板块 #${id}`;
     return source;
+}
+
+/** 宫殿板块的说明：效果和收入，鼠标悬停时显示 */
+export function palaceTitle(id: PalaceTileId): string {
+    const income = describeBundle(PALACE_TILE_INCOME[id]);
+    return `宫殿板块 #${id}：${PALACE_TILE_EFFECT[id]}；收入 ${income === "" ? "无" : income}（宫殿建好以后才生效）`;
 }
 
 function draftItemName(item: DraftItem): string {
@@ -105,6 +118,8 @@ export function describeDecision(d: Decision, name: (seat: Seat) => string): str
         case "bookColor": return `获得 ${d.count} 本书，选择颜色`;
         case "draftPick": return "轮抽：从规划板、派系、回合奖励板块、宫殿板块里拿一样";
         case "neutralBuilding": return `放一座中立${STRUCTURE_NAME[d.structure]}（可以不放，不放的话以后也不能再放）`;
+        case "placeBuilding": return `把一座${STRUCTURE_NAME[d.structure]}放到任意一个空的家园地形格上（不用在范围内）`;
+        case "rewardOrder": return `建宫殿的奖励：选下一份拿哪个（还剩：${d.rewards.map((r) => REWARD_PACKAGE_LABEL[r]).join("、")}）`;
         default: {
             // 穷尽检查：接口里新增了一种决策而这里没处理时，这一行会报类型错误
             const unhandled: never = d;
@@ -134,7 +149,7 @@ export function describeMove(m: Move, n: Namer): string {
             const guild = m.id !== "freeGuild" ? "" : m.hex ? `（${n.hex(m.hex)}）` : "（放弃升级）";
             return `书本行动：${BOOK_ACTION_LABEL[m.id]}${guild}，付 ${describeBundle({ books: m.books })}`;
         }
-        case "specialAction": return `特殊行动：${specialSourceName(m.source)}`;
+        case "specialAction": return `特殊行动：${specialSourceName(m.source)}${m.hex === undefined ? "" : `（${n.hex(m.hex)}）`}`;
         case "placeAnnex": return `在 ${n.hex(m.hex)} 放附楼`;
         case "pass": return m.bonusTile ? `pass，拿回合奖励板块「${BONUS_TILE_LABEL[m.bonusTile].short}」` : "pass（最后一轮，碗 II 的能量自动牺牲）";
         case "endTurn": return "结束回合";
@@ -153,6 +168,8 @@ export function describeMove(m: Move, n: Namer): string {
                 case "palaceTile": return `拿宫殿板块 #${c.tile}`;
                 case "cityTile": return `拿城市板块「${CITY_TILE_LABEL[c.tile] ?? c.tile}」`;
                 case "neutralBuilding": return "skip" in c ? "不放中立建筑" : `在 ${n.hex(c.hex)} 放中立建筑`;
+                case "placeBuilding": return "skip" in c ? "不放建筑" : `在 ${n.hex(c.hex)} 放下建筑`;
+                case "rewardOrder": return `先拿：${REWARD_PACKAGE_LABEL[c.next]}`;
             }
         }
     }
@@ -195,6 +212,7 @@ export function describeEvent(e: GameEvent, n: Namer): string {
         }
         case "passed": return `${n.name(e.seat)}结束本轮`;
         case "annexPlaced": return `${n.name(e.seat)}在 ${n.hex(e.hex)} 放了附楼`;
+        case "downgraded": return `${n.name(e.seat)}把 ${n.hex(e.hex)} 的${STRUCTURE_NAME[e.from]}变回${STRUCTURE_NAME[e.to]}`;
         case "gameEnded": {
             const top = Math.max(...e.scores.map((s) => s.total));
             const winners = e.scores.filter((s) => s.total === top).map((s) => n.name(s.seat));

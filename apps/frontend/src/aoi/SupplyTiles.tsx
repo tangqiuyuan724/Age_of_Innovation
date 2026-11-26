@@ -1,9 +1,9 @@
 import {
-    BONUS_TILE_IDS, PALACE_TILE_INCOME,
+    BONUS_TILE_IDS,
     type BonusTileId, type CityTileId, type GameState, type Move, type PalaceTileId, type Seat,
 } from "@aoi/engine/aoi";
 import { TERRAIN_COLOR } from "./colors.ts";
-import { describeBundle } from "./describe.ts";
+import { palaceTitle } from "./describe.ts";
 import { CoinIcon } from "./icons.tsx";
 import { BONUS_TILE_LABEL, CITY_TILE_LABEL, CITY_TILES_IN_ORDER, reasonText } from "./labels.ts";
 import type { Choice } from "./options.ts";
@@ -121,7 +121,7 @@ export function CityAndPalaceTiles({ state, choosingCity, choosingPalace, send }
                     <ul className="palace-row">
                         {palaces.map((id) => {
                             const can = choosingPalace !== null && send !== undefined && choosingPalace.options.includes(id);
-                            const text = `宫殿板块 #${id}，收入 ${describeBundle(PALACE_TILE_INCOME[id])}`;
+                            const text = palaceTitle(id);
                             return (
                                 <li key={id} className={can ? "palace palace-can" : "palace"}>
                                     {can ? (

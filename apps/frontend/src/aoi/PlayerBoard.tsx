@@ -1,10 +1,10 @@
 import {
-    BUILDINGS_TOTAL, PALACE_TILE_INCOME, TOOLS_PER_SPADE,
+    BUILDINGS_TOTAL, TOOLS_PER_SPADE,
     type BuildingType, type PlayerState,
 } from "@aoi/engine/aoi";
 import { TERRAIN_COLOR } from "./colors.ts";
 import { assetUrl, reportMissing } from "./assets.ts";
-import { describeBundle } from "./describe.ts";
+import { palaceTitle } from "./describe.ts";
 import { COMPETENCY_LABEL, STRUCTURE_NAME, TERRAIN_NAME, factionName } from "./labels.ts";
 import { AnnexIcon, Art, BridgeIcon, Disc, FactionToken, Piece, ScholarIcon } from "./pieces.tsx";
 
@@ -72,7 +72,7 @@ export function PlayerBoard({ p, name, isMe }: Props) {
 
                 {p.palaceTile !== null && (
                     <g>
-                        <title>{`宫殿板块 #${p.palaceTile}，收入 ${describeBundle(PALACE_TILE_INCOME[p.palaceTile])}`}</title>
+                        <title>{palaceTitle(p.palaceTile)}</title>
                         <image href={assetUrl("palace", p.palaceTile)} {...xywh(PALACE_TILE)} preserveAspectRatio="xMidYMid meet" />
                     </g>
                 )}
