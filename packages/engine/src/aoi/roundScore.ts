@@ -1,7 +1,8 @@
-// 行动得分：本轮回合计分板块的左半边，加上手上回合奖励板块的行动分。
+// 行动得分：本轮回合计分板块的左半边，加上手上回合奖励板块、能力板块的行动分。
 // 不在每个行动里各写一遍，而是看这一步发生了哪些事件：建了工坊、升了行会、学科前进了几级……
 // 每种事件算成"做了几次哪种行动"，再按板块加分。
 import { BONUS_TILES } from "./content/bonusTiles.js";
+import { COMPETENCIES } from "./content/competencies.js";
 import { FINAL_ROUND_SCORES, ROUND_SCORE_TILES, type ScoreAction } from "./content/roundScores.js";
 import { LAST_ROUND } from "./constants.js";
 import { neighbors } from "./map.js";
@@ -57,7 +58,7 @@ function addVp(players: PlayerState[], seat: Seat, vp: number): PlayerState[] {
 }
 
 /**
- * 按这一步发生的事件加行动分：本轮的回合计分板块、做事的人手上的回合奖励板块，
+ * 按这一步发生的事件加行动分：本轮的回合计分板块、做事的人手上的回合奖励板块和能力板块，
  * 第 6 轮再加上终局回合计分板块。
  * 只在行动阶段算：开局放工坊、轮末科学奖励给的铲子都不得分
  */
@@ -87,6 +88,14 @@ export function actionPoints(state: GameState, events: GameEvent[]): Applied {
         if (fromBonus > 0) {
             players = addVp(players, e.seat, fromBonus);
             scored.push({ type: "resources", seat: e.seat, delta: { vp: fromBonus }, reason: "bonusTileAction" });
+        }
+        for (const c of players[e.seat].competencies) {
+            const action = COMPETENCIES[c].action;
+            const fromCompetency = action === undefined ? 0 : (done[action.action] ?? 0) * action.vp;
+            if (fromCompetency > 0) {
+                players = addVp(players, e.seat, fromCompetency);
+                scored.push({ type: "resources", seat: e.seat, delta: { vp: fromCompetency }, reason: "competencyAction" });
+            }
         }
     }
     if (scored.length === 0) return { state, events: [] };

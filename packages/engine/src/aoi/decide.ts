@@ -6,6 +6,7 @@ import { applyCityTile, validateCityTile } from "./city.js";
 import { applyCompetency, validateCompetency } from "./competency.js";
 import { BUILD_WORKSHOP_COST, DISCIPLINES } from "./constants.js";
 import { applyLeech, validateLeech } from "./leech.js";
+import { applyNeutralBuilding, validateNeutralBuilding } from "./neutral.js";
 import { isInReach } from "./reach.js";
 import { addBundles, negateBundle, payResources } from "./resources.js";
 import { applyScienceLevels, validateScienceLevels } from "./science.js";
@@ -44,6 +45,9 @@ export function validateDecide(state: GameState, seat: Seat, id: string, choice:
             if ("skip" in choice) return d.seat === seat ? null : "not-your-decision";
             return validateBridge(state, seat, choice.a, choice.b);
         case "cityTile": return validateCityTile(state, seat, choice.tile);
+        case "neutralBuilding":
+            if ("skip" in choice) return d.seat === seat ? null : "not-your-decision";
+            return validateNeutralBuilding(state, seat, choice.hex);
         default: {
             const unhandled: never = choice;
             return unhandled;
@@ -69,6 +73,8 @@ export function applyDecide(state: GameState, seat: Seat, choice: DecisionChoice
         case "spades": return "skip" in choice ? applySkip(state) : applySpades(state, seat, choice.hex, choice.build);
         case "bridge": return "skip" in choice ? applySkip(state) : applyBridge(state, seat, choice.a, choice.b);
         case "cityTile": return applyCityTile(state, seat, choice.tile);
+        case "cityTile": return applyCityTile(state, seat, choice.tile);
+        case "neutralBuilding": return "skip" in choice ? applySkip(state) : applyNeutralBuilding(state, seat, choice.hex);
         default: {
             const unhandled: never = choice;
             throw new Error(`不认识的决策：${JSON.stringify(unhandled)}`);
@@ -181,7 +187,7 @@ export function applySpades(state: GameState, seat: Seat, hex: HexId, build: boo
     };
 }
 
-/** 放弃这个决策（免费铲子、建桥、学科前进都能放弃）：移出队列，别的都不变 */
+/** 放弃这个决策（免费铲子、建桥、学科前进、中立建筑都能放弃）：移出队列，别的都不变 */
 export function applySkip(state: GameState): Applied {
     return { state: { ...state, pending: state.pending.slice(1) }, events: [] };
 }

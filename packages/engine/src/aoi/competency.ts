@@ -1,10 +1,13 @@
 // 能力板块：升级成学校、大学时，从展示区选一张自己还没有的。
 // 拿到的学科奖励由它在展示区的位置决定：哪一列就是哪门学科，第几行决定几级、几本书。
-// 板块本身的效果（收入、立即奖励等）在 M3 实现。
+// 板块本身的效果见 content/competencies.ts。这里处理"拿到时立刻生效"的那些（M3-1）；
+// 收入、pass、行动得分、特殊行动分别在 income.ts、pass.ts、roundScore.ts、specialActions.ts。
 import { COMPETENCY_ROW_REWARD, DISCIPLINES } from "./constants.js";
+import { COMPETENCIES } from "./content/competencies.js";
+import { gainResources } from "./resources.js";
 import { advanceScience } from "./science.js";
 import type { Applied } from "./turn.js";
-import type { CompetencyId, Discipline, GameState, PlayerState, RuleError, Seat } from "./types.js";
+import type { CompetencyId, Decision, Discipline, GameEvent, GameState, PlayerState, RuleError, Seat } from "./types.js";
 
 /** 能力板块在展示区的位置：哪门学科那一列、第几行（0~2） */
 export function competencyPosition(state: GameState, tile: CompetencyId): { discipline: Discipline; row: number } {
@@ -56,5 +59,36 @@ export function applyCompetency(state: GameState, seat: Seat, tile: CompetencyId
     if (reward.books > 0) {
         events.push({ type: "resources", seat, delta: { books: { [discipline]: reward.books } }, reason: "competency" });
     }
-    return { state: result.state, events: [...events, ...result.events] };
+    const bonus = competencyBonus(result.state, seat, tile);
+    return { state: bonus.state, events: [...events, ...result.events, ...bonus.events] };
+}
+
+/**
+ * 拿到能力板块时立刻生效的效果：
+ *  - 资源（工具、分数、金币……）马上加
+ *  - 免费铲子、中立建筑排成决策，插在队列最前面，接着就做
+ *  - 中立附楼放到手上，以后用主行动放
+ */
+function competencyBonus(state: GameState, seat: Seat, tile: CompetencyId): Applied {
+    const def = COMPETENCIES[tile];
+    const { spades, ...gain } = def.bonus ?? {};
+    let player = state.players[seat];
+    const events: GameEvent[] = [];
+    if (Object.keys(gain).length > 0) {
+        player = gainResources(player, gain).player;
+        events.push({ type: "resources", seat, delta: gain, reason: "competencyBonus" });
+    }
+    if (def.annexes !== undefined) player = { ...player, annexes: player.annexes + def.annexes };
+
+    const next: Decision[] = [];
+    if (spades !== undefined) next.push({ id: `${tile}-${state.version}`, seat, kind: "spades", spades, canBuild: true });
+    if (def.neutral !== undefined) next.push({ id: `${tile}-${state.version}`, seat, kind: "neutralBuilding", structure: def.neutral });
+    return {
+        state: {
+            ...state,
+            players: state.players.map((q) => (q.seat === seat ? player : q)),
+            pending: [...next, ...state.pending],
+        },
+        events,
+    };
 }

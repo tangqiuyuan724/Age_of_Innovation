@@ -9,18 +9,32 @@ import { gainResources, scaleBundle } from "./resources.js";
 import type { Applied } from "./turn.js";
 import type { Decision, GameEvent, GameState, PlayerState, ResourceBundle, Seat } from "./types.js";
 
-/** 开始一轮的行动阶段：所有人拿收入，然后轮到行动顺序第一个人 */
+/**
+ * 收入阶段：所有人拿收入，然后开始行动阶段，轮到行动顺序第一个人。
+ * 收入里有要选的东西（任选颜色的书、任选学科前进）时，先停在收入阶段，等大家选完再开始行动阶段：
+ * 这些选择属于第 I 阶段，学科前进不算回合计分板块的行动分。
+ * 停下来的时候 turn 已经填好了，autoAdvance 靠这个知道"收入已经拿过了"。
+ */
 export function startRound(state: GameState): Applied {
     const events: GameEvent[] = [{ type: "phase", round: state.round, phase: "income" }];
     for (const p of state.players) {
         const income = incomeOf(p);
         if (Object.keys(income).length > 0) events.push({ type: "resources", seat: p.seat, delta: income, reason: "income" });
     }
-    const seat = state.turnOrder[0];
-    events.push({ type: "phase", round: state.round, phase: "actions" }, { type: "turn", seat });
+    const collected: GameState = {
+        ...collectIncome(state),
+        turn: { seat: state.turnOrder[0], mainActionDone: false, builtHexes: [] },
+    };
+    if (collected.pending.length > 0) return { state: collected, events };
+    const begun = beginActions(collected);
+    return { state: begun.state, events: [...events, ...begun.events] };
+}
+
+/** 收入拿完了、收入阶段的选择也做完了：进入行动阶段 */
+export function beginActions(state: GameState): Applied {
     return {
-        state: { ...collectIncome(state), phase: "actions", turn: { seat, mainActionDone: false, builtHexes: [] } },
-        events,
+        state: { ...state, phase: "actions" },
+        events: [{ type: "phase", round: state.round, phase: "actions" }, { type: "turn", seat: state.turn!.seat }],
     };
 }
 
@@ -87,7 +101,8 @@ export function nextRound(state: GameState): GameState {
 
 /**
  * 自动推进：队列空了的时候，游戏自己往下走，直到需要有人做决定或者行动：
- *  - 收入阶段 → 拿收入，开始行动阶段
+ *  - 收入阶段，还没拿收入（turn 是 null）→ 拿收入，开始行动阶段
+ *  - 收入阶段，收入拿过了（turn 已经填好）→ 开始行动阶段
  *  - 行动阶段，所有人都 pass 了（turn 是 null）→ 科学奖励和整理；第 6 轮游戏结束
  *  - 科学奖励阶段 → 下一轮的收入阶段
  * 什么都不用做时，原样返回传进来的 state
@@ -97,7 +112,7 @@ export function autoAdvance(state: GameState): Applied {
     const events: GameEvent[] = [];
     while (current.pending.length === 0) {
         let step: Applied;
-        if (current.phase === "income") step = startRound(current);
+        if (current.phase === "income") step = current.turn === null ? startRound(current) : beginActions(current);
         else if (current.phase === "actions" && current.turn === null) step = endActions(current);
         else if (current.phase === "scienceBonus") step = { state: nextRound(current), events: [] };
         else break;

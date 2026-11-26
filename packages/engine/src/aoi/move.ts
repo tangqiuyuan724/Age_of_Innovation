@@ -1,5 +1,6 @@
 // 指令的统一入口：服务端收到一条指令，先 validateMove，通过了再 applyMove。
 // 资源转换、牺牲能量这两种自由行动很短，也直接写在这里。
+import { applyPlaceAnnex, validatePlaceAnnex } from "./annex.js";
 import { applyBookAction, validateBookAction } from "./bookActions.js";
 import { applyTerraformAndBuild, validateTerraformAndBuild } from "./build.js";
 import { updateCities } from "./city.js";
@@ -33,8 +34,9 @@ export function validateMove(state: GameState, seat: Seat, move: Move): RuleErro
         case "powerAction": return validatePowerAction(state, seat, move.id);
         case "bookAction": return validateBookAction(state, seat, move.id, move.books, move.hex);
         case "specialAction": return validateSpecialAction(state, seat, move.source);
+        case "placeAnnex": return validatePlaceAnnex(state, seat, move.hex);
         case "pass": return validatePass(state, seat, move.bonusTile);
-        // 研发创新板块在 M3 实现
+        // 研发创新板块在 M3-3 实现
         case "developInnovation":
             return "bad-move";
         default: {
@@ -46,7 +48,7 @@ export function validateMove(state: GameState, seat: Seat, move: Move): RuleErro
 
 /**
  * 执行指令。调用前必须先用 validateMove 检查。执行完以后：
- *  1. 建了建筑、升级了建筑、建了桥的人，整理城市（可能组成新城市）
+ *  1. 建了建筑、升级了建筑、建了桥、放了附楼的人，整理城市（可能组成新城市）
  *  2. 按这一步发生的事件加行动分（回合计分板块、回合奖励板块）
  *  3. 自动推进（开始第 1 轮、一轮结束、进入下一轮……）
  * 最后把 version 加 1
@@ -62,11 +64,11 @@ export function applyMove(state: GameState, seat: Seat, move: Move): Applied {
     };
 }
 
-/** 这一步建了建筑、升级了建筑或者建了桥的人，整理他们的城市 */
+/** 这一步建了建筑、升级了建筑、建了桥或者放了附楼的人，整理他们的城市 */
 function settleCities(state: GameState, events: GameEvent[]): Applied {
     const seats = new Set<Seat>();
     for (const e of events) {
-        if (e.type === "built" || e.type === "upgraded" || e.type === "bridgeBuilt") seats.add(e.seat);
+        if (e.type === "built" || e.type === "upgraded" || e.type === "bridgeBuilt" || e.type === "annexPlaced") seats.add(e.seat);
     }
     let next = state;
     const founded: GameEvent[] = [];
@@ -91,6 +93,7 @@ function dispatch(state: GameState, seat: Seat, move: Move): Applied {
         case "powerAction": return applyPowerAction(state, seat, move.id);
         case "bookAction": return applyBookAction(state, seat, move.id, move.books, move.hex);
         case "specialAction": return applySpecialAction(state, seat, move.source);
+        case "placeAnnex": return applyPlaceAnnex(state, seat, move.hex);
         case "pass": return applyPass(state, seat, move.bonusTile);
         default:
             throw new Error(`还没实现的指令：${move.t}`);

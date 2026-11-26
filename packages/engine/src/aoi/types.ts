@@ -5,7 +5,7 @@
 // 所有类型都必须能直接 JSON 序列化：不用 class、Map、Set、Date。
 // ============================================================
 
-export const CONTRACT_VERSION = 8;
+export const CONTRACT_VERSION = 9;
 
 // ---------- 基础 ----------
 
@@ -70,10 +70,11 @@ export type PlanningId = Terrain;
 export type PalaceTileId = number; // 宫殿板块
 export type InnovationId = string;  // 大创板块
 /** 12 种能力板块（每种 4 张）。效果在 M3 实现，这一课只用到编号。顺序和图片编号 #1~#12 一样 */
+/** 12 种能力板块（每种 4 张）。效果见 content/competencies.ts。顺序和图片编号 #1~#12 一样 */
 export type CompetencyId =
     | "incomeBookPower"   // #1 收入：1 本任选颜色的书、1 能量
     | "bonusToolVpCoins"  // #2 立即：1 工具、5 分、2 金币
-    | "passLowestScience" // #3 pass 时：按自己最低的学科等级得分
+    | "passLowestScience" // #3 pass 时：最低的那门学科有几级就得几分
     | "incomeToolLevel"   // #4 收入：1 工具，任选学科前进 1 级
     | "bonusSpades"       // #5 立即：一次"改造并建造"，带 2 把免费铲子
     | "tower"             // #6 立即：建一座中立塔楼；收入 2 能量、2 金币
@@ -82,7 +83,7 @@ export type CompetencyId =
     | "borderWorkshopVp"  // #9 在版图边缘的格子上建工坊得 3 分
     | "actionPower4"      // #10 特殊行动：获得 4 能量
     | "scholarVp"         // #11 派学者（含退回学者）得 2 分
-    | "annexes";          // #12 立即：2 个中立附楼
+    | "annexes";          // #12 立即：2 个中立附楼，每放一个要用一次主行动
 /** 7 种城市板块（每种 3 张）。每张都给 1 把钥匙，再加上这里写的分数和奖励 */
 export type CityTileId =
     | "tools"    // 4 分、3 工具
@@ -268,6 +269,8 @@ export interface PlayerState {
 
     /** 本轮已经用过的特殊行动（填来源 id） */
     specialsUsed: string[];
+    /** 手上还没放出去的中立附楼（能力板块"附楼"给 2 个） */
+    annexes: number;
     passed: boolean;
 }
 
@@ -420,12 +423,12 @@ export type Decision =
     | (DecisionBase & { kind: "spades"; spades: number; canBuild: boolean })    // 使用免费铲子
     | (DecisionBase & { kind: "bridge" })   // 建桥
     | (DecisionBase & { kind: "scienceLevels"; levels: number })    // 选科学轨前进
-    // | (DecisionBase & { kind: "trackReward" })  // 航行/改造轨奖励
     | (DecisionBase & { kind: "competency"; options: CompetencyId[] })  // 选能力板块
     | (DecisionBase & { kind: "palaceTile"; options: PalaceTileId[] })  // 选宫殿板块
     | (DecisionBase & { kind: "cityTile"; cityId: number; options: CityTileId[] }) // 选城市板块
     | (DecisionBase & { kind: "bookColor"; count: number })   // 获得 count 本任选颜色的书，选颜色
-    | (DecisionBase & { kind: "draftPick"; options: DraftItem[] }); // 轮抽开局：从还能拿的东西里拿一样
+    | (DecisionBase & { kind: "draftPick"; options: DraftItem[] }) // 轮抽开局：从还能拿的东西里拿一样
+    | (DecisionBase & { kind: "neutralBuilding"; structure: StructureType }); // 放一座中立建筑（能力板块"塔楼"等）
 
 export type DecisionChoice =
     | { kind: "pickSet"; set: SetupSetId }
@@ -441,7 +444,9 @@ export type DecisionChoice =
     | { kind: "draftPick"; item: DraftItem }
     | { kind: "competency"; tile: CompetencyId }
     | { kind: "palaceTile"; tile: PalaceTileId }
-    | { kind: "cityTile"; tile: CityTileId };
+    | { kind: "cityTile"; tile: CityTileId }
+    | { kind: "neutralBuilding"; hex: HexId }
+    | { kind: "neutralBuilding"; skip: true }; // 不放（之后也不能再放）
 
 // ---------- 指令（客户端发给服务器的 move） ----------
 
@@ -462,7 +467,10 @@ export type Move =
     /** freeGuild（免费把工坊升成行会）要用 hex 说明升哪一个；别的书本行动不填 hex */
     | { t: "bookAction"; id: BookActionId; books: BookPayment; hex?: HexId }
     /** source：特殊行动从哪来。回合奖励板块上的写成 "bonus:板块编号"，比如 "bonus:spadeAction" */
+    /** source：特殊行动从哪来。回合奖励板块上的写成 "bonus:板块编号"（比如 "bonus:spadeAction"），能力板块上的写成 "competency:板块编号" */
     | { t: "specialAction"; source: string }
+    /** 把一个手上的中立附楼放到自己的一座建筑上（这座建筑还没有附楼） */
+    | { t: "placeAnnex"; hex: HexId }
     | { t: "pass"; bonusTile: BonusTileId | null } // 过轮，第 6 轮传 null
     // 回合控制与决策
     | { t: "endTurn" }
@@ -485,6 +493,7 @@ export type GameEvent =
     | { type: "scholarSent"; seat: Seat; discipline: Discipline; space: number | "return" }   // 派学者
     | { type: "tileTaken"; seat: Seat; tile: string; kind: "palace" | "innovation" | "competency" | "city" | "bonus" }  // 拿了板块
     | { type: "passed"; seat: Seat; bonusTile: BonusTileId | null } // 结束本轮
+    | { type: "annexPlaced"; seat: Seat; hex: HexId }  // 放了附楼
     | { type: "gameEnded"; scores: FinalScore[] };  // 游戏结束
 
 // ---------- 违规原因（服务器 ctx.reject 的 reason） ----------

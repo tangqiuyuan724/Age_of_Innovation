@@ -1,7 +1,8 @@
 // 12 种能力板块。每种 4 张，开局随机摆进创新展示板下方的 12 个格子。
-// 每张板块的效果（收入、立即奖励、pass 奖励……）在 M3 实现；
-// 这一课只用到编号，以及"从展示区哪一格拿"决定的学科奖励。
-import type { CompetencyId, Discipline } from "../types.js";
+// 拿板块时的学科奖励由"从展示区哪一格拿"决定（M1-5）；板块本身的效果写在 COMPETENCIES 里（M3-1）。
+// 来源：规则书附录 VIII，和 Images 里的 14~25 号图核对过。
+import type { CompetencyId, Discipline, ResourceBundle, StructureType } from "../types.js";
+import type { ScoreAction } from "./roundScores.js";
 
 /** 顺序和图片编号 #1~#12 一样（Images 里的 14~25 号图） */
 export const COMPETENCY_IDS: readonly CompetencyId[] = [
@@ -19,3 +20,39 @@ export function layCompetencies(order: readonly CompetencyId[]): Record<Discipli
         medicine: order.slice(9, 12),
     };
 }
+
+/** 一种能力板块的效果。没有的项不写 */
+export interface CompetencyDef {
+    id: CompetencyId;
+    /** 收入阶段获得。灰色的书是任选颜色 */
+    income?: ResourceBundle;
+    /** 收入阶段任选学科前进几次（每次 1 级） */
+    incomeLevels?: number;
+    /** 拿到时立刻获得。spades 是一次带这么多把免费铲子的"改造并建造" */
+    bonus?: ResourceBundle;
+    /** 拿到时放一座中立建筑 */
+    neutral?: StructureType;
+    /** 拿到时得到几个中立附楼 */
+    annexes?: number;
+    /** 拿着这块板块时，每做一次 action 得 vp 分（和回合计分板块一样，只在行动阶段算） */
+    action?: { action: ScoreAction; vp: number };
+    /** pass 时得分：lowestScience 是最低那门学科的等级，cityTiles 是每个城市板块 2 分 */
+    pass?: "lowestScience" | "cityTiles";
+    /** 特殊行动（每轮一次，不用付东西）：获得这些 */
+    special?: ResourceBundle;
+}
+
+export const COMPETENCIES: Record<CompetencyId, CompetencyDef> = {
+    incomeBookPower: { id: "incomeBookPower", income: { books: { gray: 1 }, power: 1 } },
+    bonusToolVpCoins: { id: "bonusToolVpCoins", bonus: { tools: 1, vp: 5, coins: 2 } },
+    passLowestScience: { id: "passLowestScience", pass: "lowestScience" },
+    incomeToolLevel: { id: "incomeToolLevel", income: { tools: 1 }, incomeLevels: 1 },
+    bonusSpades: { id: "bonusSpades", bonus: { spades: 2 } },
+    tower: { id: "tower", neutral: "tower", income: { power: 2, coins: 2 } },
+    incomeVpCoins: { id: "incomeVpCoins", income: { vp: 3, coins: 2 } },
+    passCityVp: { id: "passCityVp", pass: "cityTiles" },
+    borderWorkshopVp: { id: "borderWorkshopVp", action: { action: "borderWorkshop", vp: 3 } },
+    actionPower4: { id: "actionPower4", special: { power: 4 } },
+    scholarVp: { id: "scholarVp", action: { action: "scholar", vp: 2 } },
+    annexes: { id: "annexes", annexes: 2 },
+};

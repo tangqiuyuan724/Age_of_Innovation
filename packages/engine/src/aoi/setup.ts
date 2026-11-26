@@ -306,6 +306,7 @@ export function createPlayer(seat: Seat, choice: SetupChoice): PlayerState {
         cityTiles: [],
         bonusTile: choice.bonusTile,
         specialsUsed: [],
+        annexes: 0,
         passed: false,
     };
     // 任选颜色的书（荒地）在这里先不加，放完工坊后再让玩家选

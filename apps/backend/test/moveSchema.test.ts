@@ -68,6 +68,18 @@ describe("MoveSchema：指令的格式检查", () => {
         }
     });
 
+    it("放附楼、放中立建筑（或者不放）", () => {
+        const good: Move[] = [
+            { t: "placeAnnex", hex: "C6" },
+            { t: "decide", id: "tower-12", choice: { kind: "neutralBuilding", hex: "D5" } },
+            { t: "decide", id: "tower-12", choice: { kind: "neutralBuilding", skip: true } },
+            { t: "specialAction", source: "competency:actionPower4" },
+        ];
+        for (const move of good) expect(MoveSchema.parse(move)).toEqual(move);
+        expect(MoveSchema.safeParse({ t: "placeAnnex" }).success).toBe(false);
+        expect(MoveSchema.safeParse({ t: "decide", id: "x", choice: { kind: "neutralBuilding" } }).success).toBe(false);
+    });
+
     it("多出来的字段会被去掉", () => {
         expect(MoveSchema.parse({ t: "endTurn", cheat: 999 })).toEqual({ t: "endTurn" });
     });

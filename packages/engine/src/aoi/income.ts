@@ -1,5 +1,6 @@
 import { BUILDINGS_TOTAL, DISCIPLINES, SCIENCE_INCOME, SCIENCE_INCOME_LEVEL } from "./constants.js";
 import { BONUS_TILES } from "./content/bonusTiles.js";
+import { COMPETENCIES } from "./content/competencies.js";
 import { PALACE_TILE_INCOME } from "./content/palaceTiles.js";
 import { PLANNING_DISPLAYS } from "./content/planning.js";
 import { addBundles, gainResources } from "./resources.js";
@@ -14,7 +15,9 @@ const BUILDING_TYPES: readonly BuildingType[] = ["workshop", "guild", "school", 
  *  3. 宫殿板块（宫殿建好后）
  *  4. 手上的回合奖励板块
  *  5. 学科 9 级及以上的额外收入
- * 能力板块、创新板块、派系能力的收入在 M3 加。
+ *  6. 能力板块（M3-1）
+ * 创新板块、派系能力的收入在后面几课加。
+ * 能力板块"任选学科前进 1 级"不是资源，不算在这里，见 collectIncome。
  */
 export function incomeOf(p: PlayerState): ResourceBundle {
     const display = PLANNING_DISPLAYS[p.planning];
@@ -31,16 +34,22 @@ export function incomeOf(p: PlayerState): ResourceBundle {
     for (const d of DISCIPLINES) {
         if (p.science[d] >= SCIENCE_INCOME_LEVEL) total = addBundles(total, SCIENCE_INCOME[d]);
     }
+    for (const c of p.competencies) total = addBundles(total, COMPETENCIES[c].income ?? {});
     return total;
 }
 
-/** 收入阶段：所有玩家同时拿收入。要选颜色的书排进待决策队列 */
+/** 收入阶段：所有玩家同时拿收入。要选颜色的书、能力板块的"任选学科前进 1 级"排进待决策队列 */
 export function collectIncome(state: GameState): GameState {
     const pending = [...state.pending];
     const players = state.players.map((p) => {
         const { player, bookChoices } = gainResources(p, incomeOf(p));
         if (bookChoices > 0) {
             pending.push({ id: `income-${state.round}-${p.seat}`, seat: p.seat, kind: "bookColor", count: bookChoices });
+        }
+        for (const c of p.competencies) {
+            for (let i = 0; i < (COMPETENCIES[c].incomeLevels ?? 0); i++) {
+                pending.push({ id: `income-${state.round}-${p.seat}-${c}-${i}`, seat: p.seat, kind: "scienceLevels", levels: 1 });
+            }
         }
         return player;
     });

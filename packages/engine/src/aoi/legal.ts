@@ -4,6 +4,7 @@
 //  - 自由行动（转换、牺牲能量）只列"做 1 次"的
 //  - 书本行动、选书的颜色列出所有付法 / 分法
 import { BOOK_ACTION_COST, DISCIPLINES, LAST_ROUND, POWER_ACTION_COST, UPGRADE_FROM } from "./constants.js";
+import { COMPETENCIES } from "./content/competencies.js";
 import { CONVERSIONS } from "./convert.js";
 import { bridgeOptions } from "./bridge.js";
 import { validateMove } from "./move.js";
@@ -91,6 +92,11 @@ function decisionMoves(state: GameState, d: Decision): Move[] {
             return d.options.map((tile) => decide({ kind: "palaceTile", tile }));
         case "cityTile":
             return d.options.map((tile) => decide({ kind: "cityTile", tile }));
+        case "neutralBuilding":
+            return [
+                ...landHexes(state).map((hex) => decide({ kind: "neutralBuilding", hex })),
+                decide({ kind: "neutralBuilding", skip: true }),
+            ];
         default: {
             const unhandled: never = d;
             throw new Error(`没处理的决定：${JSON.stringify(unhandled)}`);
@@ -132,6 +138,13 @@ function turnMoves(state: GameState, seat: Seat): Move[] {
         }
     }
     if (p.bonusTile !== null) moves.push({ t: "specialAction", source: `bonus:${p.bonusTile}` });
+    for (const c of p.competencies) {
+        if (COMPETENCIES[c].special !== undefined) moves.push({ t: "specialAction", source: `competency:${c}` });
+    }
+    // 放附楼：自己的每座建筑
+    for (const hex of landHexes(state)) {
+        if (state.hexes[hex].structure?.owner === seat) moves.push({ t: "placeAnnex", hex });
+    }
     if (state.round === LAST_ROUND) {
         moves.push({ t: "pass", bonusTile: null });
     } else {
