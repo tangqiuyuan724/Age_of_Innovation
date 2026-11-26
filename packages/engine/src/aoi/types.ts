@@ -5,7 +5,7 @@
 // 所有类型都必须能直接 JSON 序列化：不用 class、Map、Set、Date。
 // ============================================================
 
-export const CONTRACT_VERSION = 9;
+export const CONTRACT_VERSION = 10;
 
 // ---------- 基础 ----------
 
@@ -67,7 +67,7 @@ export type FactionId =
     | "psychics";    // 通灵者
 /** 规划板：7 块，每块对应一种家园地形，所以直接用地形当编号 */
 export type PlanningId = Terrain;
-export type PalaceTileId = number; // 宫殿板块
+export type PalaceTileId = number; // 宫殿板块 1~17，效果见 content/palaceTiles.ts
 export type InnovationId = string;  // 大创板块
 /** 12 种能力板块（每种 4 张）。效果在 M3 实现，这一课只用到编号。顺序和图片编号 #1~#12 一样 */
 /** 12 种能力板块（每种 4 张）。效果见 content/competencies.ts。顺序和图片编号 #1~#12 一样 */
@@ -425,10 +425,16 @@ export type Decision =
     | (DecisionBase & { kind: "scienceLevels"; levels: number })    // 选科学轨前进
     | (DecisionBase & { kind: "competency"; options: CompetencyId[] })  // 选能力板块
     | (DecisionBase & { kind: "palaceTile"; options: PalaceTileId[] })  // 选宫殿板块
+    /** 选城市板块。cityId 是地图上哪座城市；-1 表示不在地图上（宫殿板块 11 直接给一个城市板块） */
     | (DecisionBase & { kind: "cityTile"; cityId: number; options: CityTileId[] }) // 选城市板块
     | (DecisionBase & { kind: "bookColor"; count: number })   // 获得 count 本任选颜色的书，选颜色
     | (DecisionBase & { kind: "draftPick"; options: DraftItem[] }) // 轮抽开局：从还能拿的东西里拿一样
-    | (DecisionBase & { kind: "neutralBuilding"; structure: StructureType }); // 放一座中立建筑（能力板块"塔楼"等）
+    | (DecisionBase & { kind: "neutralBuilding"; structure: StructureType }) // 放一座中立建筑（能力板块"塔楼"等）
+    | (DecisionBase & { kind: "placeBuilding"; structure: BuildingType }) // 从规划板上拿一座建筑，放到任意一个空的家园地形格上（宫殿板块 16）
+    | (DecisionBase & { kind: "rewardOrder"; rewards: RewardPackage[] }); // 几份奖励按什么顺序拿（宫殿板块 15）
+
+/** 宫殿板块 15 的三份奖励：一次带 2 把免费铲子的改造并建造、免费建 2 座桥、2 本任选颜色的书 */
+export type RewardPackage = "spades" | "bridges" | "books";
 
 export type DecisionChoice =
     | { kind: "pickSet"; set: SetupSetId }
@@ -446,7 +452,10 @@ export type DecisionChoice =
     | { kind: "palaceTile"; tile: PalaceTileId }
     | { kind: "cityTile"; tile: CityTileId }
     | { kind: "neutralBuilding"; hex: HexId }
-    | { kind: "neutralBuilding"; skip: true }; // 不放（之后也不能再放）
+    | { kind: "neutralBuilding"; skip: true } // 不放（之后也不能再放）
+    | { kind: "placeBuilding"; hex: HexId }
+    | { kind: "placeBuilding"; skip: true }
+    | { kind: "rewardOrder"; next: RewardPackage }; // 下一份拿哪个
 
 // ---------- 指令（客户端发给服务器的 move） ----------
 
@@ -466,9 +475,9 @@ export type Move =
     | { t: "powerAction"; id: PowerActionId }   // 能量行动
     /** freeGuild（免费把工坊升成行会）要用 hex 说明升哪一个；别的书本行动不填 hex */
     | { t: "bookAction"; id: BookActionId; books: BookPayment; hex?: HexId }
-    /** source：特殊行动从哪来。回合奖励板块上的写成 "bonus:板块编号"，比如 "bonus:spadeAction" */
     /** source：特殊行动从哪来。回合奖励板块上的写成 "bonus:板块编号"（比如 "bonus:spadeAction"），能力板块上的写成 "competency:板块编号" */
-    | { t: "specialAction"; source: string }
+    /** 宫殿板块 3、4 的特殊行动要用 hex 说明对哪座建筑做；别的特殊行动不填 hex */
+    | { t: "specialAction"; source: string; hex?: HexId }
     /** 把一个手上的中立附楼放到自己的一座建筑上（这座建筑还没有附楼） */
     | { t: "placeAnnex"; hex: HexId }
     | { t: "pass"; bonusTile: BonusTileId | null } // 过轮，第 6 轮传 null
@@ -494,6 +503,7 @@ export type GameEvent =
     | { type: "tileTaken"; seat: Seat; tile: string; kind: "palace" | "innovation" | "competency" | "city" | "bonus" }  // 拿了板块
     | { type: "passed"; seat: Seat; bonusTile: BonusTileId | null } // 结束本轮
     | { type: "annexPlaced"; seat: Seat; hex: HexId }  // 放了附楼
+    | { type: "downgraded"; seat: Seat; hex: HexId; from: BuildingType; to: BuildingType }  // 建筑降级（宫殿板块 3：学校变回行会）
     | { type: "gameEnded"; scores: FinalScore[] };  // 游戏结束
 
 // ---------- 违规原因（服务器 ctx.reject 的 reason） ----------

@@ -5,6 +5,8 @@
 //  - 书本行动、选书的颜色列出所有付法 / 分法
 import { BOOK_ACTION_COST, DISCIPLINES, LAST_ROUND, POWER_ACTION_COST, UPGRADE_FROM } from "./constants.js";
 import { COMPETENCIES } from "./content/competencies.js";
+import { PALACE_TILES } from "./content/palaceTiles.js";
+import { activePalace } from "./palace.js";
 import { CONVERSIONS } from "./convert.js";
 import { bridgeOptions } from "./bridge.js";
 import { validateMove } from "./move.js";
@@ -97,6 +99,13 @@ function decisionMoves(state: GameState, d: Decision): Move[] {
                 ...landHexes(state).map((hex) => decide({ kind: "neutralBuilding", hex })),
                 decide({ kind: "neutralBuilding", skip: true }),
             ];
+        case "placeBuilding":
+            return [
+                ...landHexes(state).map((hex) => decide({ kind: "placeBuilding", hex })),
+                decide({ kind: "placeBuilding", skip: true }),
+            ];
+        case "rewardOrder":
+            return d.rewards.map((next) => decide({ kind: "rewardOrder", next }));
         default: {
             const unhandled: never = d;
             throw new Error(`没处理的决定：${JSON.stringify(unhandled)}`);
@@ -140,6 +149,18 @@ function turnMoves(state: GameState, seat: Seat): Move[] {
     if (p.bonusTile !== null) moves.push({ t: "specialAction", source: `bonus:${p.bonusTile}` });
     for (const c of p.competencies) {
         if (COMPETENCIES[c].special !== undefined) moves.push({ t: "specialAction", source: `competency:${c}` });
+    }
+    // 宫殿板块的特殊行动；3、4 对自己的每座建筑各列一条（4 还可以不填 hex，放弃升级）
+    const palace = activePalace(p);
+    const special = palace === null ? undefined : PALACE_TILES[palace].special;
+    if (special !== undefined) {
+        const source = `palace:${palace}`;
+        if (special.building !== "downgradeSchool") moves.push({ t: "specialAction", source });
+        if (special.building !== undefined) {
+            for (const hex of landHexes(state)) {
+                if (state.hexes[hex].structure?.owner === seat) moves.push({ t: "specialAction", source, hex });
+            }
+        }
     }
     // 放附楼：自己的每座建筑
     for (const hex of landHexes(state)) {

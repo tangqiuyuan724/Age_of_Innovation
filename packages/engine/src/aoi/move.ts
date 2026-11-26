@@ -33,7 +33,7 @@ export function validateMove(state: GameState, seat: Seat, move: Move): RuleErro
         case "advanceTrack": return validateAdvanceTrack(state, seat, move.track);
         case "powerAction": return validatePowerAction(state, seat, move.id);
         case "bookAction": return validateBookAction(state, seat, move.id, move.books, move.hex);
-        case "specialAction": return validateSpecialAction(state, seat, move.source);
+        case "specialAction": return validateSpecialAction(state, seat, move.source, move.hex);
         case "placeAnnex": return validatePlaceAnnex(state, seat, move.hex);
         case "pass": return validatePass(state, seat, move.bonusTile);
         // 研发创新板块在 M3-3 实现
@@ -92,7 +92,7 @@ function dispatch(state: GameState, seat: Seat, move: Move): Applied {
         case "advanceTrack": return applyAdvanceTrack(state, seat, move.track);
         case "powerAction": return applyPowerAction(state, seat, move.id);
         case "bookAction": return applyBookAction(state, seat, move.id, move.books, move.hex);
-        case "specialAction": return applySpecialAction(state, seat, move.source);
+        case "specialAction": return applySpecialAction(state, seat, move.source, move.hex);
         case "placeAnnex": return applyPlaceAnnex(state, seat, move.hex);
         case "pass": return applyPass(state, seat, move.bonusTile);
         default:

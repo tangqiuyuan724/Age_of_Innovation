@@ -3,13 +3,15 @@
 // 每种事件算成"做了几次哪种行动"，再按板块加分。
 import { BONUS_TILES } from "./content/bonusTiles.js";
 import { COMPETENCIES } from "./content/competencies.js";
+import { PALACE_TILES } from "./content/palaceTiles.js";
+import { activePalace } from "./palace.js";
 import { FINAL_ROUND_SCORES, ROUND_SCORE_TILES, type ScoreAction } from "./content/roundScores.js";
 import { LAST_ROUND } from "./constants.js";
 import { neighbors } from "./map.js";
 import { geometryOf } from "./reach.js";
 import { terrainDistance } from "./terrain.js";
 import type { Applied } from "./turn.js";
-import type { GameEvent, GameState, HexId, MapGeometry, PlayerState, Seat } from "./types.js";
+import type { GameEvent, GameState, HexId, MapGeometry, PlayerState, Seat, StructureType } from "./types.js";
 
 /** 河边：至少有一个邻居是河流格 */
 export function isRiverside(geo: MapGeometry, hex: HexId): boolean {
@@ -21,20 +23,27 @@ export function isBorder(geo: MapGeometry, hex: HexId): boolean {
     return neighbors(geo, hex).length < 6;
 }
 
+/** 建成了一座 type：算哪种行动。工坊另外看是不是河边、版图边缘；塔楼、纪念碑不算 */
+function buildingAction(type: StructureType): Partial<Record<ScoreAction, number>> {
+    if (type === "guild") return { guild: 1 };
+    if (type === "school") return { school: 1 };
+    if (type === "palace" || type === "university") return { bigBuilding: 1 };
+    return {};
+}
+
 /** 一个事件算做了几次哪些行动；和得分无关的事件返回空对象 */
 export function scoreActions(geo: MapGeometry, e: GameEvent): Partial<Record<ScoreAction, number>> {
     switch (e.type) {
         case "built": {
-            if (e.structure !== "workshop") return {};
+            if (e.structure !== "workshop") return buildingAction(e.structure); // 直接放下的行会（宫殿板块 16）等
             const done: Partial<Record<ScoreAction, number>> = { workshop: 1 };
             if (isRiverside(geo, e.hex)) done.riverWorkshop = 1;
             if (isBorder(geo, e.hex)) done.borderWorkshop = 1;
             return done;
         }
         case "upgraded":
-            if (e.to === "guild") return { guild: 1 };
-            if (e.to === "school") return { school: 1 };
-            return { bigBuilding: 1 }; // 宫殿或大学
+        case "downgraded": // 学校变回行会（宫殿板块 3）也算建了一座行会
+            return buildingAction(e.to);
         case "terraformed":
             return { spade: terrainDistance(e.from, e.to) }; // 改造了几步就是用了几把铲子
         case "science":
@@ -88,6 +97,13 @@ export function actionPoints(state: GameState, events: GameEvent[]): Applied {
         if (fromBonus > 0) {
             players = addVp(players, e.seat, fromBonus);
             scored.push({ type: "resources", seat: e.seat, delta: { vp: fromBonus }, reason: "bonusTileAction" });
+        }
+        const palace = activePalace(players[e.seat]);
+        const palaceAction = palace === null ? undefined : PALACE_TILES[palace].action;
+        const fromPalace = palaceAction === undefined ? 0 : (done[palaceAction.action] ?? 0) * palaceAction.vp;
+        if (fromPalace > 0) {
+            players = addVp(players, e.seat, fromPalace);
+            scored.push({ type: "resources", seat: e.seat, delta: { vp: fromPalace }, reason: "palaceAction" });
         }
         for (const c of players[e.seat].competencies) {
             const action = COMPETENCIES[c].action;

@@ -7,6 +7,7 @@ import { applyCompetency, validateCompetency } from "./competency.js";
 import { BUILD_WORKSHOP_COST, DISCIPLINES } from "./constants.js";
 import { applyLeech, validateLeech } from "./leech.js";
 import { applyNeutralBuilding, validateNeutralBuilding } from "./neutral.js";
+import { applyPlaceBuilding, applyRewardOrder, validatePlaceBuilding, validateRewardOrder } from "./palace.js";
 import { isInReach } from "./reach.js";
 import { addBundles, negateBundle, payResources } from "./resources.js";
 import { applyScienceLevels, validateScienceLevels } from "./science.js";
@@ -48,6 +49,10 @@ export function validateDecide(state: GameState, seat: Seat, id: string, choice:
         case "neutralBuilding":
             if ("skip" in choice) return d.seat === seat ? null : "not-your-decision";
             return validateNeutralBuilding(state, seat, choice.hex);
+        case "placeBuilding":
+            if ("skip" in choice) return d.seat === seat ? null : "not-your-decision";
+            return validatePlaceBuilding(state, seat, choice.hex);
+        case "rewardOrder": return validateRewardOrder(state, seat, choice.next);
         default: {
             const unhandled: never = choice;
             return unhandled;
@@ -75,6 +80,8 @@ export function applyDecide(state: GameState, seat: Seat, choice: DecisionChoice
         case "cityTile": return applyCityTile(state, seat, choice.tile);
         case "cityTile": return applyCityTile(state, seat, choice.tile);
         case "neutralBuilding": return "skip" in choice ? applySkip(state) : applyNeutralBuilding(state, seat, choice.hex);
+        case "placeBuilding": return "skip" in choice ? applySkip(state) : applyPlaceBuilding(state, seat, choice.hex);
+        case "rewardOrder": return applyRewardOrder(state, seat, choice.next);
         default: {
             const unhandled: never = choice;
             throw new Error(`不认识的决策：${JSON.stringify(unhandled)}`);

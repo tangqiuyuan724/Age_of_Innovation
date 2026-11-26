@@ -80,6 +80,19 @@ describe("MoveSchema：指令的格式检查", () => {
         expect(MoveSchema.safeParse({ t: "decide", id: "x", choice: { kind: "neutralBuilding" } }).success).toBe(false);
     });
 
+    it("宫殿特殊行动带 hex、放行会、选奖励顺序", () => {
+        const good: Move[] = [
+            { t: "specialAction", source: "palace:3", hex: "C6" },
+            { t: "specialAction", source: "palace:4" },
+            { t: "decide", id: "palace-30", choice: { kind: "placeBuilding", hex: "E3" } },
+            { t: "decide", id: "palace-30", choice: { kind: "placeBuilding", skip: true } },
+            { t: "decide", id: "palace-30", choice: { kind: "rewardOrder", next: "bridges" } },
+        ];
+        for (const move of good) expect(MoveSchema.parse(move)).toEqual(move);
+        expect(MoveSchema.safeParse({ t: "decide", id: "x", choice: { kind: "rewardOrder", next: "coins" } }).success).toBe(false);
+        expect(MoveSchema.safeParse({ t: "specialAction", source: "palace:3", hex: "河" }).success).toBe(false);
+    });
+
     it("多出来的字段会被去掉", () => {
         expect(MoveSchema.parse({ t: "endTurn", cheat: 999 })).toEqual({ t: "endTurn" });
     });

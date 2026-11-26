@@ -1,5 +1,7 @@
 import { CITY_MIN_BUILDINGS, CITY_MIN_POWER, DISCIPLINES, STRUCTURE_POWER } from "./constants.js";
 import { CITY_TILES, CITY_TILE_IDS } from "./content/cityTiles.js";
+import { PALACE_TILES } from "./content/palaceTiles.js";
+import { activePalace } from "./palace.js";
 import { groupHexes, isAdjacent } from "./map.js";
 import { geometryOf, structuresOf } from "./reach.js";
 import { gainResources } from "./resources.js";
@@ -62,9 +64,12 @@ function joinCity(hexes: Record<HexId, HexState>, ids: HexId[], cityId: number):
  * seat 的建筑或桥变了以后，整理 seat 的城市：
  *  1. 和城市连着（直接相邻或者有桥）的建筑，归入那座城市
  *  2. 剩下的建筑里，满足组城条件的组成新城市，选城市板块的决策插到队列最前面，马上选
+ * 宫殿板块 8：组成城市只要 6 能量值（M3-2）
  */
 export function updateCities(state: GameState, seat: Seat): Applied {
     const geo = geometryOf(state);
+    const palace = activePalace(state.players[seat]);
+    const minPower = (palace === null ? undefined : PALACE_TILES[palace].cityPower) ?? CITY_MIN_POWER;
     const bridges = state.bridges.filter((b) => b.owner === seat);
     const linked = (a: HexId, b: HexId) => isAdjacent(geo, bridges, a, b);
     let hexes = state.hexes;
@@ -82,7 +87,7 @@ export function updateCities(state: GameState, seat: Seat): Applied {
     // 2. 组成新的城市
     const events: GameEvent[] = [];
     const decisions: Decision[] = [];
-    let group = findCityCandidate(geo, hexes, bridges, seat);
+    let group = findCityCandidate(geo, hexes, bridges, seat, minPower);
     while (group !== null) {
         const id = cities.length;
         hexes = joinCity(hexes, group, id);
@@ -91,7 +96,7 @@ export function updateCities(state: GameState, seat: Seat): Applied {
         // 城市板块被拿光的那种不能选；全部拿光了就没有决策（21 张，实际上拿不完）
         const options = CITY_TILE_IDS.filter((t) => state.board.cityTilesLeft[t] > 0);
         if (options.length > 0) decisions.push({ id: `city-${id}`, seat, kind: "cityTile", cityId: id, options });
-        group = findCityCandidate(geo, hexes, bridges, seat);
+        group = findCityCandidate(geo, hexes, bridges, seat, minPower);
     }
 
     if (hexes === state.hexes) return { state, events: [] };

@@ -1,13 +1,18 @@
 // 主行动"特殊行动"：橙色八边形，每轮一次，不用付任何东西。source 说明是哪一个：
 //  - "bonus:板块编号"：回合奖励板块上的，有 3 个：免费 1 铲改造并建造、免费建桥、任选学科前进 1 级
 //  - "competency:板块编号"：能力板块上的（M3-1），现在只有"获得 4 能量"
-// 以后宫殿、创新板块上也会有特殊行动，在这里加新的来源。
+//  - "palace:板块编号"：宫殿板块上的（M3-2），宫殿建好以后才能用。宫殿板块 3、4 要用 hex 说明对哪座建筑做
+// 以后创新板块、派系的特殊行动也在这里加新的来源。
 // 特殊行动随时能做（每轮一次），排出来的铲子、建桥、学科前进的决策都可以选放弃。
 import { BONUS_TILES } from "./content/bonusTiles.js";
 import { COMPETENCIES } from "./content/competencies.js";
+import { PALACE_TILES, type PalaceSpecial } from "./content/palaceTiles.js";
+import { activePalace } from "./palace.js";
 import { gainResources } from "./resources.js";
 import { checkMainAction, type Applied } from "./turn.js";
-import type { BonusTileId, CompetencyId, Decision, GameEvent, GameState, PlayerState, RuleError, Seat } from "./types.js";
+import type {
+    BonusTileId, CompetencyId, Decision, GameEvent, GameState, HexId, HexState, PlayerState, RuleError, Seat,
+} from "./types.js";
 
 /** source 是 "bonus:板块编号"，而且正是这位玩家手上那块：返回板块编号，否则返回 null */
 function bonusTileOf(state: GameState, seat: Seat, source: string): BonusTileId | null {
@@ -20,47 +25,102 @@ function competencyOf(state: GameState, seat: Seat, source: string): CompetencyI
     return state.players[seat].competencies.find((c) => source === `competency:${c}`) ?? null;
 }
 
+/** source 是 "palace:板块编号"，而且是这位玩家已经建好的宫殿：返回这块宫殿板块的特殊行动，否则返回 undefined */
+function palaceSpecialOf(state: GameState, seat: Seat, source: string): PalaceSpecial | undefined {
+    const tile = activePalace(state.players[seat]);
+    return tile !== null && source === `palace:${tile}` ? PALACE_TILES[tile].special : undefined;
+}
+
 /** 这个来源有没有特殊行动 */
 function hasSpecial(state: GameState, seat: Seat, source: string): boolean {
     const tile = bonusTileOf(state, seat, source);
     if (tile !== null) return BONUS_TILES[tile].special !== undefined;
     const competency = competencyOf(state, seat, source);
     if (competency !== null) return COMPETENCIES[competency].special !== undefined;
-    return false;
+    return palaceSpecialOf(state, seat, source) !== undefined;
 }
 
-export function validateSpecialAction(state: GameState, seat: Seat, source: string): RuleError | null {
+/**
+ * 宫殿板块 3、4 对 hex 上的建筑做事，检查 hex：
+ *  - 3（学校变回行会）：一定要填 hex，是自己的学校（不能是中立的），规划板上还有行会
+ *  - 4（工坊免费升成行会）：可以不填（放弃升级），填了就是自己的工坊（不能是中立的），规划板上还有行会
+ * 别的特殊行动不能填 hex
+ */
+function validateHex(state: GameState, seat: Seat, special: PalaceSpecial | undefined, hex: HexId | undefined): RuleError | null {
+    const building = special?.building;
+    if (building === undefined) return hex === undefined ? null : "bad-move";
+    if (hex === undefined) return building === "downgradeSchool" ? "bad-move" : null;
+    const s = state.hexes[hex]?.structure;
+    if (s === undefined || s === null || s.owner !== seat) return "no-own-building";
+    if (s.neutral || s.type !== (building === "downgradeSchool" ? "school" : "workshop")) return "cannot-upgrade";
+    if (state.players[seat].buildingsLeft.guild === 0) return "limit-reached";
+    return null;
+}
+
+export function validateSpecialAction(state: GameState, seat: Seat, source: string, hex?: HexId): RuleError | null {
     const error = checkMainAction(state, seat);
     if (error !== null) return error;
     // 不是自己手上的板块、这个板块没有特殊行动、写错格式
     if (!hasSpecial(state, seat, source)) return "bad-move";
     if (state.players[seat].specialsUsed.includes(source)) return "action-taken";
-    return null;
+    return validateHex(state, seat, palaceSpecialOf(state, seat, source), hex);
 }
 
 /** 做特殊行动：记下本轮用过了，按种类排一个决策或者直接拿东西。调用前先用 validateSpecialAction 检查 */
-export function applySpecialAction(state: GameState, seat: Seat, source: string): Applied {
+export function applySpecialAction(state: GameState, seat: Seat, source: string, hex?: HexId): Applied {
     const pending: Decision[] = [...state.pending];
     const events: GameEvent[] = [];
     let player: PlayerState = { ...state.players[seat], specialsUsed: [...state.players[seat].specialsUsed, source] };
+    let hexes = state.hexes;
+    let builtHexes = state.turn!.builtHexes;
     const id = `special-${state.version}`;
+    const gain = (bundle: Parameters<typeof gainResources>[1]) => {
+        const gained = gainResources(player, bundle);
+        player = gained.player;
+        events.push({ type: "resources", seat, delta: bundle, reason: "specialAction" });
+        if (gained.bookChoices > 0) pending.push({ id: `${id}-books`, seat, kind: "bookColor", count: gained.bookChoices });
+    };
+    /** hex 上自己的建筑换成行会：from 放回规划板，行会从规划板上拿走，算建了一座行会（邻居吸能） */
+    const toGuild = (at: HexId): HexState => {
+        const h = hexes[at];
+        const from = h.structure!.type;
+        const left = player.buildingsLeft;
+        player = { ...player, buildingsLeft: { ...left, guild: left.guild - 1, [from]: left[from as keyof typeof left] + 1 } };
+        builtHexes = [...builtHexes, at];
+        return { ...h, structure: { ...h.structure!, type: "guild" } };
+    };
+
     const tile = bonusTileOf(state, seat, source);
+    const competency = competencyOf(state, seat, source);
+    const palace = palaceSpecialOf(state, seat, source);
     if (tile !== null) {
         const special = BONUS_TILES[tile].special;
         if (special === "spade") pending.push({ id, seat, kind: "spades", spades: 1, canBuild: true });
         if (special === "bridge") pending.push({ id, seat, kind: "bridge" });
         if (special === "level") pending.push({ id, seat, kind: "scienceLevels", levels: 1 });
-    } else {
-        const gain = COMPETENCIES[competencyOf(state, seat, source)!].special!;
-        player = gainResources(player, gain).player;
-        events.push({ type: "resources", seat, delta: gain, reason: "specialAction" });
+    } else if (competency !== null) {
+        gain(COMPETENCIES[competency].special!);
+    } else if (palace !== undefined) {
+        if (palace.gain !== undefined) gain(palace.gain);
+        if (palace.spades !== undefined) pending.push({ id, seat, kind: "spades", spades: palace.spades, canBuild: true });
+        if (palace.levels !== undefined) pending.push({ id, seat, kind: "scienceLevels", levels: palace.levels });
+        if (palace.building === "downgradeSchool") {
+            hexes = { ...hexes, [hex!]: toGuild(hex!) };
+            events.push({ type: "downgraded", seat, hex: hex!, from: "school", to: "guild" });
+            gain({ vp: 3, tools: 1 });
+        }
+        if (palace.building === "upgradeWorkshop" && hex !== undefined) {
+            hexes = { ...hexes, [hex]: toGuild(hex) };
+            events.push({ type: "upgraded", seat, hex, from: "workshop", to: "guild" });
+        }
     }
     return {
         state: {
             ...state,
+            hexes,
             players: state.players.map((p) => (p.seat === seat ? player : p)),
             pending,
-            turn: { ...state.turn!, mainActionDone: true },
+            turn: { ...state.turn!, mainActionDone: true, builtHexes },
         },
         events,
     };

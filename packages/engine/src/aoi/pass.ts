@@ -7,6 +7,7 @@
 import { DISCIPLINES, LAST_ROUND } from "./constants.js";
 import { BONUS_TILES } from "./content/bonusTiles.js";
 import { COMPETENCIES } from "./content/competencies.js";
+import { palacePassVp } from "./palace.js";
 import { sacrificePower } from "./power.js";
 import { structuresOf } from "./reach.js";
 import { checkMainAction, type Applied } from "./turn.js";
@@ -64,6 +65,11 @@ export function applyPass(state: GameState, seat: Seat, bonusTile: BonusTileId |
     if (fromCompetencies > 0) {
         player = { ...player, vp: player.vp + fromCompetencies };
         events.push({ type: "resources", seat, delta: { vp: fromCompetencies }, reason: "competencyPass" });
+    }
+    const fromPalace = palacePassVp(state, seat);
+    if (fromPalace > 0) {
+        player = { ...player, vp: player.vp + fromPalace };
+        events.push({ type: "resources", seat, delta: { vp: fromPalace }, reason: "palacePass" });
     }
 
     // 2、3. 换回合奖励板块（第 6 轮不换）

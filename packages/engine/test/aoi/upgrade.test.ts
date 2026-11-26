@@ -76,7 +76,7 @@ describe("升级成宫殿：选宫殿板块", () => {
         ]);
     });
     it("轮抽开局时宫殿板块已经在手上：不用再选", () => {
-        const drafted = withPlayer(g, plains, { palaceTile: 5 });
+        const drafted = withPlayer(g, plains, { palaceTile: 1 }); // 1 号建好时没有要选的东西
         expect(applyUpgrade(drafted, plains, "C6", "palace").state.pending).toEqual([]);
     });
     it("选场上有的：可以；选场上没有的：invalid-choice；别人来选：not-your-decision", () => {

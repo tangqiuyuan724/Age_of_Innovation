@@ -24,6 +24,7 @@ export * from "./scholar.js";
 export * from "./competency.js";
 export * from "./neutral.js";
 export * from "./annex.js";
+export * from "./palace.js";
 export * from "./tracks.js";
 export * from "./bridge.js";
 export * from "./powerActions.js";

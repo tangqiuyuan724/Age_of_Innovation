@@ -3,10 +3,11 @@ import { competencyOptions } from "./competency.js";
 import { UPGRADE_COST, UPGRADE_FROM } from "./constants.js";
 import { isAdjacent } from "./map.js";
 import { geometryOf } from "./reach.js";
+import { palaceBonus } from "./palace.js";
 import { negateBundle, payResources } from "./resources.js";
 import { checkMainAction, type Applied } from "./turn.js";
 import type {
-    BuildingType, Decision, GameState, HexId, PalaceTileId, PlayerState, ResourceBundle, RuleError, Seat,
+    BuildingType, Decision, GameEvent, GameState, HexId, PalaceTileId, PlayerState, ResourceBundle, RuleError, Seat,
 } from "./types.js";
 
 /** 可以升级成的建筑：UPGRADE_FROM 的键，也就是 "guild" | "school" | "palace" | "university" */
@@ -36,7 +37,7 @@ export function validateUpgrade(state: GameState, seat: Seat, hex: HexId, to: Up
 
 /**
  * 升级：新建筑从规划板上拿走，旧建筑放回规划板。调用前先用 validateUpgrade 检查。
- * 升级成宫殿时，还没有宫殿板块的人（固定组合开局）要选一个。
+ * 升级成宫殿时，还没有宫殿板块的人（固定组合开局）要选一个；已经有宫殿板块的人（轮抽开局）马上拿建宫殿的奖励。
  * 升级成学校、大学时，选一张能力板块。
  */
 export function applyUpgrade(state: GameState, seat: Seat, hex: HexId, to: UpgradeTarget): Applied {
@@ -59,19 +60,20 @@ export function applyUpgrade(state: GameState, seat: Seat, hex: HexId, to: Upgra
         if (options.length > 0) pending.push({ id: `competency-${state.version}`, seat, kind: "competency", options });
     }
     const turn = state.turn!;
-    return {
-        state: {
-            ...state,
-            hexes: { ...state.hexes, [hex]: { ...h, structure: { ...h.structure!, type: to } } },
-            players: state.players.map((q) => (q.seat === seat ? player : q)),
-            pending,
-            turn: { ...turn, mainActionDone: true, builtHexes: [...turn.builtHexes, hex] },
-        },
-        events: [
-            { type: "upgraded", seat, hex, from, to },
-            { type: "resources", seat, delta: negateBundle(cost), reason: "upgrade" },
-        ],
+    const upgraded: GameState = {
+        ...state,
+        hexes: { ...state.hexes, [hex]: { ...h, structure: { ...h.structure!, type: to } } },
+        players: state.players.map((q) => (q.seat === seat ? player : q)),
+        pending,
+        turn: { ...turn, mainActionDone: true, builtHexes: [...turn.builtHexes, hex] },
     };
+    const events: GameEvent[] = [
+        { type: "upgraded", seat, hex, from, to },
+        { type: "resources", seat, delta: negateBundle(cost), reason: "upgrade" },
+    ];
+    if (to !== "palace") return { state: upgraded, events };
+    const bonus = palaceBonus(upgraded, seat); // 还没有宫殿板块时什么都不做
+    return { state: bonus.state, events: [...events, ...bonus.events] };
 }
 
 // ---------- 决策：选宫殿板块 ----------
@@ -84,12 +86,11 @@ export function validatePalaceTile(state: GameState, seat: Seat, tile: PalaceTil
     return null;
 }
 
-/** 选宫殿板块：归这位玩家，从场上拿走。调用前先用 validatePalaceTile 检查 */
+/** 选宫殿板块：归这位玩家，从场上拿走，马上拿建宫殿的奖励。调用前先用 validatePalaceTile 检查 */
 export function applyPalaceTile(state: GameState, seat: Seat, tile: PalaceTileId): Applied {
     const players = state.players.map((p) => (p.seat === seat ? { ...p, palaceTile: tile } : p));
     const palaceTilesAvailable = state.board.palaceTilesAvailable.filter((t) => t !== tile);
-    return {
-        state: { ...state, players, board: { ...state.board, palaceTilesAvailable }, pending: state.pending.slice(1) },
-        events: [{ type: "tileTaken", seat, tile: String(tile), kind: "palace" }],
-    };
+    const taken: GameState = { ...state, players, board: { ...state.board, palaceTilesAvailable }, pending: state.pending.slice(1) };
+    const bonus = palaceBonus(taken, seat);
+    return { state: bonus.state, events: [{ type: "tileTaken", seat, tile: String(tile), kind: "palace" }, ...bonus.events] };
 }
