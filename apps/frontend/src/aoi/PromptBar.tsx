@@ -170,6 +170,8 @@ function DecisionControls({ state, d, hexName, send }: {
                 </span>
             );
         }
+        case "neutralBuilding":
+            return <span className="prompt-buttons">{hint("在地图上点一个金框格子；不是家园地形的话要用工具买铲子")}{option("skip", { kind: "neutralBuilding", skip: true }, "不放")}</span>;
         case "pickSet":
         case "draftPick":
             return <span className="prompt-buttons">{hint("在地图下面选")}</span>;

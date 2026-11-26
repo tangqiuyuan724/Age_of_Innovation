@@ -21,7 +21,7 @@ function player(p: Partial<PlayerState> & Pick<PlayerState, "seat" | "faction" |
         keys: 0,
         buildingsLeft: { workshop: 9, guild: 4, school: 3, university: 1, palace: 1 },
         palaceTile: null, innovations: [], competencies: [], cityTiles: [], bonusTile: null,
-        specialsUsed: [], passed: false,
+        specialsUsed: [], annexes: 0, passed: false,
         ...p,
     };
 }

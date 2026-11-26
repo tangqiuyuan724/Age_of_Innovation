@@ -2,14 +2,16 @@
 // 前端自己不写任何规则：费用用引擎的函数算，能不能做由 validateMove 说了算。
 // 引擎还没实现的指令，validateMove 会返回 "bad-move"，界面上就显示"引擎还没实现"。
 import {
-    BONUS_TILES, BOOK_ACTION_COST, BUILD_WORKSHOP_COST, DISCIPLINES, LAST_ROUND, POWER_ACTION_COST, SCHOLAR_SPACE_LEVELS,
-    UPGRADE_FROM,
-    addBundles, bridgeOptions, spadeCost, spadesBuildCost, terrainDistance, terraformToward, upgradeCost, validateMove,
+    BONUS_TILES, BOOK_ACTION_COST, BUILD_WORKSHOP_COST, COMPETENCIES, DISCIPLINES, LAST_ROUND, POWER_ACTION_COST,
+    SCHOLAR_SPACE_LEVELS, UPGRADE_FROM,
+    addBundles, bridgeOptions, neutralBuildingCost, spadeCost, spadesBuildCost, terrainDistance, terraformToward,
+    upgradeCost, validateMove,
     type BookActionId, type BookPayment, type Discipline, type GameState, type HexId, type MapGeometry, type Move,
     type PlayerState, type PowerActionId, type ResourceBundle, type RuleError, type Seat, type Terrain,
 } from "@aoi/engine/aoi";
 import {
-    BONUS_TILE_LABEL, BOOK_ACTION_LABEL, POWER_ACTION_LABEL, SPECIAL_ACTION_LABEL, STRUCTURE_NAME, TERRAIN_NAME,
+    BONUS_TILE_LABEL, BOOK_ACTION_LABEL, COMPETENCY_LABEL, POWER_ACTION_LABEL, SPECIAL_ACTION_LABEL, STRUCTURE_NAME,
+    TERRAIN_NAME,
 } from "./labels.ts";
 
 /** 现在该谁操作：队列里有待决策就是第一个决策的人，否则是当前回合的人；都没有返回 null */
@@ -36,8 +38,8 @@ const UPGRADE_TARGETS = Object.keys(UPGRADE_FROM) as (keyof typeof UPGRADE_FROM)
 
 /**
  * 点了地图上的一个格子以后，seat 在这里能做的事：
- *  - 待决策是"放初始工坊""用免费铲子""建桥"时：在这一格回应决策
- *  - 自己的回合：空地可以改造（改几铲都行）、改完可以建工坊；自己的建筑可以升级
+ *  - 待决策是"放初始工坊""用免费铲子""建桥""放中立建筑"时：在这一格回应决策
+ *  - 自己的回合：空地可以改造（改几铲都行）、改完可以建工坊；自己的建筑可以升级、放附楼
  * hexName 把引擎编号换成版图上印的名字，用在"和某格之间建桥"这种按钮上
  */
 export function hexChoices(state: GameState, seat: Seat, hex: HexId, hexName: (id: HexId) => string = (id) => id): Choice[] {
@@ -52,6 +54,14 @@ export function hexChoices(state: GameState, seat: Seat, hex: HexId, hexName: (i
             return [choice(state, seat, "在这里放初始工坊", { t: "decide", id: d.id, choice: { kind: "initialWorkshop", hex } })];
         }
         if (d.kind === "spades") return spadeChoices(state, seat, hex, d.id, d.spades, d.canBuild);
+        if (d.kind === "neutralBuilding") {
+            const distance = terrainDistance(h.terrain, p.homeTerrain);
+            const what = `中立${STRUCTURE_NAME[d.structure]}`;
+            return [choice(state, seat,
+                distance === 0 ? `在这里放${what}` : `改成${TERRAIN_NAME[p.homeTerrain]}（买 ${distance} 铲），放${what}`,
+                { t: "decide", id: d.id, choice: { kind: "neutralBuilding", hex } },
+                h.structure === null ? neutralBuildingCost(state, seat, hex) : {})];
+        }
         if (d.kind === "bridge") {
             return bridgeOptions(state, seat)
                 .filter((o) => o.a === hex || o.b === hex)
@@ -75,14 +85,19 @@ export function hexChoices(state: GameState, seat: Seat, hex: HexId, hexName: (i
             addBundles(spadeCost(p, distance), BUILD_WORKSHOP_COST)));
         return result;
     }
-    if (h.structure.owner === seat && !h.structure.neutral) {
+    if (h.structure.owner !== seat) return [];
+    const result: Choice[] = [];
+    if (!h.structure.neutral) {
         const from = h.structure.type;
-        return UPGRADE_TARGETS
-            .filter((to) => UPGRADE_FROM[to] === from)
-            .map((to) => choice(state, seat, `升级成${STRUCTURE_NAME[to]}`, { t: "upgrade", hex, to },
-                upgradeCost(state, seat, hex, to)));
+        for (const to of UPGRADE_TARGETS.filter((t) => UPGRADE_FROM[t] === from)) {
+            result.push(choice(state, seat, `升级成${STRUCTURE_NAME[to]}`, { t: "upgrade", hex, to }, upgradeCost(state, seat, hex, to)));
+        }
     }
-    return [];
+    // 手上有附楼才给这个按钮，免得每座建筑都多一个灰按钮
+    if (p.annexes > 0 && !h.structure.annex) {
+        result.push(choice(state, seat, `放附楼（手上还有 ${p.annexes} 个）`, { t: "placeAnnex", hex }));
+    }
+    return result;
 }
 
 /**
@@ -110,11 +125,11 @@ function spadeChoices(state: GameState, seat: Seat, hex: HexId, id: string, spad
     return result;
 }
 
-/** 待决策是"放初始工坊""用免费铲子""建桥"时，地图上哪些格子可以点 */
+/** 待决策是"放初始工坊""用免费铲子""建桥""放中立建筑"时，地图上哪些格子可以点 */
 export function decisionTargets(state: GameState, geo: MapGeometry, seat: Seat): Set<HexId> {
     const d = state.pending[0];
     const targets = new Set<HexId>();
-    if (d === undefined || d.seat !== seat || !["initialWorkshop", "spades", "bridge"].includes(d.kind)) return targets;
+    if (d === undefined || d.seat !== seat || !["initialWorkshop", "spades", "bridge", "neutralBuilding"].includes(d.kind)) return targets;
     for (const h of geo.hexes) {
         if (h.river) continue;
         if (hexChoices(state, seat, h.id).some((c) => c.error === null)) targets.add(h.id);
@@ -156,12 +171,21 @@ export function bookActionChoices(state: GameState, seat: Seat): Choice[] {
     });
 }
 
-/** 特殊行动：现在只有回合奖励板块上的（宫殿、能力、大创板块、派系的在 M3） */
+/** 特殊行动：回合奖励板块上的、能力板块上的（宫殿、大创板块、派系的在后面几课） */
 export function specialActionChoices(state: GameState, seat: Seat): Choice[] {
-    const tile = state.players[seat]?.bonusTile;
-    const special = tile == null ? undefined : BONUS_TILES[tile].special;
-    if (tile == null || special === undefined) return [];
-    return [choice(state, seat, SPECIAL_ACTION_LABEL[special], { t: "specialAction", source: `bonus:${tile}` })];
+    const p = state.players[seat];
+    if (p === undefined) return [];
+    const result: Choice[] = [];
+    const special = p.bonusTile === null ? undefined : BONUS_TILES[p.bonusTile].special;
+    if (p.bonusTile !== null && special !== undefined) {
+        result.push(choice(state, seat, SPECIAL_ACTION_LABEL[special], { t: "specialAction", source: `bonus:${p.bonusTile}` }));
+    }
+    for (const c of p.competencies) {
+        if (COMPETENCIES[c].special === undefined) continue;
+        result.push(choice(state, seat, `能力板块「${COMPETENCY_LABEL[c].short}」：${COMPETENCY_LABEL[c].text.replace(/^特殊行动：/, "")}`,
+            { t: "specialAction", source: `competency:${c}` }));
+    }
+    return result;
 }
 
 /** pass 的选项：第 1~5 轮从场上拿一块回合奖励板块（连同上面的金币）；第 6 轮只有一个不拿板块的选项 */

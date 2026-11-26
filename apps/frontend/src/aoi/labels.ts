@@ -103,16 +103,16 @@ export function reasonText(e: RuleError): string {
 export const COMPETENCY_LABEL: Record<CompetencyId, { short: string; text: string }> = {
     incomeBookPower: { short: "书和能量", text: "收入：1 本任选颜色的书、1 能量" },
     bonusToolVpCoins: { short: "工具、分、金币", text: "立即：1 工具、5 分、2 金币" },
-    passLowestScience: { short: "最低学科", text: "pass 时：按自己最低的学科等级得分" },
+    passLowestScience: { short: "最低学科", text: "pass 时：最低的那门学科有几级就得几分" },
     incomeToolLevel: { short: "工具和学科", text: "收入：1 工具，任选学科前进 1 级" },
     bonusSpades: { short: "两把铲子", text: "立即：一次改造并建造，带 2 把免费铲子" },
-    tower: { short: "塔楼", text: "立即：建一座中立塔楼；收入 2 能量、2 金币" },
+    tower: { short: "塔楼", text: "立即：建一座中立塔楼（能量值 2，可以不放）；收入 2 能量、2 金币" },
     incomeVpCoins: { short: "分和金币", text: "收入：3 分、2 金币" },
     passCityVp: { short: "城市得分", text: "pass 时：每个城市板块 2 分" },
     borderWorkshopVp: { short: "边缘工坊", text: "在版图边缘的格子上建工坊得 3 分" },
     actionPower4: { short: "4 能量", text: "特殊行动：获得 4 能量" },
     scholarVp: { short: "学者得分", text: "派学者（含退回学者）得 2 分" },
-    annexes: { short: "附楼", text: "立即：2 个中立附楼" },
+    annexes: { short: "附楼", text: "立即：2 个中立附楼。每放一个用一次主行动：放在自己没有附楼的建筑上，能量值 +1，组城时算 2 座" },
 };
 
 /** 10 个回合奖励板块：short 是短名字（自己起的），text 是板块上印的内容 */

@@ -131,6 +131,11 @@ export function CubeIcon({ color, size = 20 }: { color: string; size?: number })
     );
 }
 
+/** 中立附楼：一个浅色木头小方块（手上还没放出去的） */
+export function AnnexIcon({ size = 22 }: { size?: number }) {
+    return <CubeIcon color={NEUTRAL_WOOD} size={size} />;
+}
+
 /** 桥：一根木条 */
 export function BridgeIcon({ color, size = 40 }: { color: string; size?: number }) {
     return (

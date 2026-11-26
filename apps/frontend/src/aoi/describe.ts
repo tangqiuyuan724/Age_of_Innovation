@@ -2,7 +2,7 @@
 // labels.ts 放"一个 id 对应一个名字"的表，这里放"拼句子"的函数。
 import {
     DISCIPLINES,
-    type BonusTileId, type BookColor, type Decision, type DraftItem, type GameEvent, type HexId, type Move, type ResourceBundle, type Seat,
+    type BonusTileId, type BookColor, type CompetencyId, type Decision, type DraftItem, type GameEvent, type HexId, type Move, type ResourceBundle, type Seat,
 } from "@aoi/engine/aoi";
 import {
     BONUS_TILE_LABEL, BOOK_ACTION_LABEL, BOOK_NAME, CITY_TILE_LABEL, COMPETENCY_LABEL, CONVERSION_LABEL, DISCIPLINE_NAME,
@@ -52,6 +52,10 @@ const REASON: Record<string, string> = {
     advanceTrack: "推进轨道",
     trackReward: "轨道奖励",
     competency: "能力板块",
+    competencyBonus: "能力板块",
+    competencyPass: "能力板块 pass 奖励",
+    competencyAction: "能力板块",
+    specialAction: "特殊行动",
     income: "收入",
     bookColor: "选书",
     powerAction: "能量行动",
@@ -68,10 +72,12 @@ const REASON: Record<string, string> = {
     finalResources: "终局计分：剩余资源",
 };
 
-/** 特殊行动的来源 "bonus:板块编号" 写成人看的名字；以后别的来源（M3）在这里加 */
+/** 特殊行动的来源 "bonus:板块编号"、"competency:板块编号" 写成人看的名字；以后别的来源在这里加 */
 function specialSourceName(source: string): string {
-    const id = source.startsWith("bonus:") ? source.slice("bonus:".length) : "";
-    return id in BONUS_TILE_LABEL ? `回合奖励板块「${BONUS_TILE_LABEL[id as BonusTileId].short}」` : source;
+    const [kind, id] = source.split(":");
+    if (kind === "bonus" && id in BONUS_TILE_LABEL) return `回合奖励板块「${BONUS_TILE_LABEL[id as BonusTileId].short}」`;
+    if (kind === "competency" && id in COMPETENCY_LABEL) return `能力板块「${COMPETENCY_LABEL[id as CompetencyId].short}」`;
+    return source;
 }
 
 function draftItemName(item: DraftItem): string {
@@ -98,6 +104,7 @@ export function describeDecision(d: Decision, name: (seat: Seat) => string): str
         case "cityTile": return "选择一个城市板块";
         case "bookColor": return `获得 ${d.count} 本书，选择颜色`;
         case "draftPick": return "轮抽：从规划板、派系、回合奖励板块、宫殿板块里拿一样";
+        case "neutralBuilding": return `放一座中立${STRUCTURE_NAME[d.structure]}（可以不放，不放的话以后也不能再放）`;
         default: {
             // 穷尽检查：接口里新增了一种决策而这里没处理时，这一行会报类型错误
             const unhandled: never = d;
@@ -128,6 +135,7 @@ export function describeMove(m: Move, n: Namer): string {
             return `书本行动：${BOOK_ACTION_LABEL[m.id]}${guild}，付 ${describeBundle({ books: m.books })}`;
         }
         case "specialAction": return `特殊行动：${specialSourceName(m.source)}`;
+        case "placeAnnex": return `在 ${n.hex(m.hex)} 放附楼`;
         case "pass": return m.bonusTile ? `pass，拿回合奖励板块「${BONUS_TILE_LABEL[m.bonusTile].short}」` : "pass（最后一轮，碗 II 的能量自动牺牲）";
         case "endTurn": return "结束回合";
         case "decide": {
@@ -144,6 +152,7 @@ export function describeMove(m: Move, n: Namer): string {
                 case "competency": return `拿能力板块「${COMPETENCY_LABEL[c.tile].short}」`;
                 case "palaceTile": return `拿宫殿板块 #${c.tile}`;
                 case "cityTile": return `拿城市板块「${CITY_TILE_LABEL[c.tile] ?? c.tile}」`;
+                case "neutralBuilding": return "skip" in c ? "不放中立建筑" : `在 ${n.hex(c.hex)} 放中立建筑`;
             }
         }
     }
@@ -185,6 +194,7 @@ export function describeEvent(e: GameEvent, n: Namer): string {
             return `${n.name(e.seat)}拿了${TILE_KIND[e.kind]}${tile.startsWith("「") ? "" : " "}${tile}`;
         }
         case "passed": return `${n.name(e.seat)}结束本轮`;
+        case "annexPlaced": return `${n.name(e.seat)}在 ${n.hex(e.hex)} 放了附楼`;
         case "gameEnded": {
             const top = Math.max(...e.scores.map((s) => s.total));
             const winners = e.scores.filter((s) => s.total === top).map((s) => n.name(s.seat));

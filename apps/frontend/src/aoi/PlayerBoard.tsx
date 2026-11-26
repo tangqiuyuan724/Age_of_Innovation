@@ -6,7 +6,7 @@ import { TERRAIN_COLOR } from "./colors.ts";
 import { assetUrl, reportMissing } from "./assets.ts";
 import { describeBundle } from "./describe.ts";
 import { COMPETENCY_LABEL, STRUCTURE_NAME, TERRAIN_NAME, factionName } from "./labels.ts";
-import { Art, BridgeIcon, Disc, FactionToken, Piece, ScholarIcon } from "./pieces.tsx";
+import { AnnexIcon, Art, BridgeIcon, Disc, FactionToken, Piece, ScholarIcon } from "./pieces.tsx";
 
 // 规划板的图是 1400 × 734 像素，7 块规划板的排法一样。下面的坐标都是在图上量的，
 // 叠在图上的 SVG 用同样的坐标系（viewBox），所以图怎么缩放，棋子都摆在对的地方。
@@ -115,7 +115,7 @@ export function PlayerBoard({ p, name, isMe }: Props) {
                 ))}
             </svg>
 
-            {/* 板子下面一条：能力板块、供应区里的学者、还没用的桥 */}
+            {/* 板子下面一条：能力板块、供应区里的学者、还没用的桥、手上的附楼 */}
             <div className="pboard-supply">
                 <ul className="pboard-comps" aria-label="能力板块">
                     {p.competencies.map((c) => (
@@ -128,6 +128,11 @@ export function PlayerBoard({ p, name, isMe }: Props) {
                 <span className="pboard-pile" title={`还没用的桥：${p.bridges} 座`} aria-label={`还没用的桥 ${p.bridges} 座`}>
                     {Array.from({ length: p.bridges }, (_, i) => <BridgeIcon key={i} color={color} size={46} />)}
                 </span>
+                {p.annexes > 0 && (
+                    <span className="pboard-pile" title={`手上的附楼：${p.annexes} 个。点地图上自己的建筑放附楼（用一次主行动）`} aria-label={`手上的附楼 ${p.annexes} 个`}>
+                        {Array.from({ length: p.annexes }, (_, i) => <AnnexIcon key={i} size={26} />)}
+                    </span>
+                )}
             </div>
         </section>
     );
