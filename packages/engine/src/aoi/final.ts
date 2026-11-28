@@ -1,26 +1,32 @@
 // 终局计分：第 6 轮所有人 pass 以后算，算完游戏结束。
-//  - 区域：自己的建筑里，互相"够得着"的（相邻、过桥、航行范围内隔河）连成一片，最大那片有几座。
+//  - 区域：自己的建筑里，互相"够得着"的（相邻、过桥、航行范围内隔河；宫殿板块 9 飞得到的也算）连成一片，最大那片有几座。
 //    按座数排名，第 1、2、3 名 18、12、6 分，并列的平分（向下取整）
 //  - 学科：每门学科按等级排名，8、4、2 分，并列的平分；0 级不参加
 //  - 资源：金币、工具、书、学者、碗 III 里的能量各算 1 金币，每 5 金币 1 分
 // 双人局的特殊规则（中立学科标记、区域计分板块）在 M3 加。
 import { AREA_SCORE_POINTS, COINS_PER_VP, DISCIPLINES, SCIENCE_SCORE_POINTS } from "./constants.js";
-import { groupHexes, reachFrom } from "./map.js";
+import { flightVp } from "./flight.js";
+import { flightFrom, groupHexes, reachFrom } from "./map.js";
 import { geometryOf, structuresOf } from "./reach.js";
 import { rankPoints } from "./scoring.js";
 import type { Applied } from "./turn.js";
 import type { FinalScore, GameEvent, GameState, HexId, PlayerState, Seat } from "./types.js";
 
 /**
- * 最大一片建筑有几座。两座建筑"够得着"：一座在另一座的可达范围里（航行等级按玩家现在的航行轨算）。
- * 一座建筑都没有时是 0
+ * 最大一片建筑有几座。两座建筑"够得着"：一座在另一座的可达范围里（航行等级按玩家现在的航行轨算），
+ * 或者有飞行能力（宫殿板块 9）、飞得到（不用付学者）。一座建筑都没有时是 0
  */
 export function largestArea(state: GameState, seat: Seat): number {
     const geo = geometryOf(state);
     const own = structuresOf(state, seat);
     const bridges = state.bridges.filter((b) => b.owner === seat);
     const sailing = state.players[seat].sailing;
-    const reach = new Map(own.map((h) => [h, new Set(reachFrom(geo, h, sailing, bridges))]));
+    const fly = flightVp(state.players[seat]) !== null;
+    // 每座建筑够得着的格子：可达范围；有飞行能力的，再加上飞得到的
+    const reach = new Map(own.map((h) => {
+        const near = reachFrom(geo, h, sailing, bridges);
+        return [h, new Set(fly ? [...near, ...flightFrom(geo, h)] : near)];
+    }));
     const linked = (a: HexId, b: HexId) => reach.get(a)!.has(b);
     return Math.max(0, ...groupHexes(own, linked).map((group) => group.length));
 }

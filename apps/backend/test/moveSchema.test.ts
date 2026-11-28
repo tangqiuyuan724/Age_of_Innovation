@@ -93,6 +93,18 @@ describe("MoveSchema：指令的格式检查", () => {
         expect(MoveSchema.safeParse({ t: "specialAction", source: "palace:3", hex: "河" }).success).toBe(false);
     });
 
+    it("飞过去改造并建造、隔一格河组城", () => {
+        const good: Move[] = [
+            { t: "terraformAndBuild", hex: "E3", spades: 0, build: true, flight: true },
+            { t: "decide", id: "sp", choice: { kind: "spades", hex: "E4", build: false, flight: true } },
+            { t: "riverCity", river: "G9" },
+        ];
+        for (const move of good) expect(MoveSchema.parse(move)).toEqual(move);
+        expect(MoveSchema.safeParse({ t: "terraformAndBuild", hex: "E3", spades: 0, build: true, flight: "yes" }).success).toBe(false);
+        expect(MoveSchema.safeParse({ t: "riverCity" }).success).toBe(false);
+        expect(MoveSchema.safeParse({ t: "decide", id: "x", choice: { kind: "riverCity", skip: true } }).success).toBe(false);
+    });
+
     it("多出来的字段会被去掉", () => {
         expect(MoveSchema.parse({ t: "endTurn", cheat: 999 })).toEqual({ t: "endTurn" });
     });

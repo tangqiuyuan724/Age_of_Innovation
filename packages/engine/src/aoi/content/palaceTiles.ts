@@ -60,6 +60,12 @@ export interface PalaceTileDef {
     action?: { action: ScoreAction; vp: number };
     /** 组成城市只要这么多能量值（平常是 7） */
     cityPower?: number;
+    /** 改造并建造时可以飞过 1~2 格：付 1 学者，得 vp 分（flight.ts） */
+    flight?: { vp: number };
+    /** 建宫殿时航行轨免费前进这么多格，每格照常拿奖励 */
+    freeSailing?: number;
+    /** 组成城市时可以无视一格河（city.ts） */
+    riverCity?: boolean;
 }
 
 export const PALACE_TILES: Record<PalaceTileId, PalaceTileDef> = {
@@ -71,12 +77,12 @@ export const PALACE_TILES: Record<PalaceTileId, PalaceTileDef> = {
     6: { id: 6, special: { levels: 2 } },
     7: { id: 7, pass: { building: "school", vp: 3 } },
     8: { id: 8, cityPower: 6 },
-    9: { id: 9 },   // 飞行：M3-3
+    9: { id: 9, flight: { vp: 5 } },
     10: { id: 10, bonus: { power: 12, books: { gray: 2 } } },
     11: { id: 11, bonusExtra: "cityTile" },
     12: { id: 12, action: { action: "workshop", vp: 2 } },
     13: { id: 13, special: { gain: { coins: 3, books: { gray: 1 } } }, action: { action: "guild", vp: 3 } },
-    14: { id: 14 }, // 隔一格河组成城市、航行轨免费前进 2 格：M3-3
+    14: { id: 14, freeSailing: 2, riverCity: true },
     15: { id: 15, bonusExtra: "spadesBridgesBooks" },
     16: { id: 16, bonusExtra: "guildAnywhere" },
     17: { id: 17, bonus: { vp: 10 } },

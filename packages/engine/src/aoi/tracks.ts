@@ -56,3 +56,25 @@ export function applyAdvanceTrack(state: GameState, seat: Seat, track: Track): A
         events,
     };
 }
+
+/**
+ * 轨道免费前进 steps 格（到顶了就停），每一格照常拿奖励（宫殿板块 14）。
+ * 奖励里有任选颜色的书时，选颜色的决策（编号 id）插在队列最前面
+ */
+export function advanceTrackFree(state: GameState, seat: Seat, track: Track, steps: number, id: string): Applied {
+    const p = state.players[seat];
+    const rewards = trackRewards(p, track);
+    const to = Math.min(p[track] + steps, rewards.length - 1);
+    if (to === p[track]) return { state, events: [] };
+    let player: PlayerState = { ...p, [track]: to };
+    let books = 0;
+    const events: GameEvent[] = [{ type: "track", seat, track, from: p[track], to }];
+    for (let level = p[track] + 1; level <= to; level++) {
+        const gained = gainResources(player, rewards[level]);
+        player = gained.player;
+        books += gained.bookChoices;
+        if (Object.keys(rewards[level]).length > 0) events.push({ type: "resources", seat, delta: rewards[level], reason: "trackReward" });
+    }
+    const pending: Decision[] = books > 0 ? [{ id, seat, kind: "bookColor", count: books }, ...state.pending] : state.pending;
+    return { state: { ...state, players: state.players.map((q) => (q.seat === seat ? player : q)), pending }, events };
+}

@@ -7,6 +7,7 @@ import { CITY_TILE_IDS } from "./content/cityTiles.js";
 import { PALACE_TILES } from "./content/palaceTiles.js";
 import { competencyOptions } from "./competency.js";
 import { gainResources } from "./resources.js";
+import { advanceTrackFree } from "./tracks.js";
 import type { Applied } from "./turn.js";
 import type {
     Decision, GameEvent, GameState, HexId, PalaceTileId, PlayerState, RewardPackage, RuleError, Seat,
@@ -45,10 +46,13 @@ export function palaceBonus(state: GameState, seat: Seat): Applied {
     }
     if (def.bonusExtra === "guildAnywhere") next.push({ id, seat, kind: "placeBuilding", structure: "guild" });
     if (def.bonusExtra === "spadesBridgesBooks") next.push({ id, seat, kind: "rewardOrder", rewards: ["spades", "bridges", "books"] });
-    return {
-        state: { ...state, players: state.players.map((q) => (q.seat === seat ? player : q)), pending: [...next, ...state.pending] },
-        events,
+    const after: GameState = {
+        ...state, players: state.players.map((q) => (q.seat === seat ? player : q)), pending: [...next, ...state.pending],
     };
+    if (def.freeSailing === undefined) return { state: after, events };
+    // 宫殿板块 14：航行轨免费前进
+    const sailed = advanceTrackFree(after, seat, "sailing", def.freeSailing, `${id}-sailing`);
+    return { state: sailed.state, events: [...events, ...sailed.events] };
 }
 
 // ---------- 决策：从规划板上拿一座建筑，放到任意一个空的家园地形格上 ----------

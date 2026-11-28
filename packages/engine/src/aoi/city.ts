@@ -2,11 +2,11 @@ import { CITY_MIN_BUILDINGS, CITY_MIN_POWER, DISCIPLINES, STRUCTURE_POWER } from
 import { CITY_TILES, CITY_TILE_IDS } from "./content/cityTiles.js";
 import { PALACE_TILES } from "./content/palaceTiles.js";
 import { activePalace } from "./palace.js";
-import { groupHexes, isAdjacent } from "./map.js";
+import { groupHexes, isAdjacent, neighbors } from "./map.js";
 import { geometryOf, structuresOf } from "./reach.js";
 import { gainResources } from "./resources.js";
 import { advanceScience } from "./science.js";
-import type { Applied } from "./turn.js";
+import { checkFreeAction, type Applied } from "./turn.js";
 import type {
     Bridge, CityTileId, Decision, GameEvent, GameState, HexId, HexState, MapGeometry, PlayerState, RuleError, Seat, Structure,
 } from "./types.js";
@@ -21,10 +21,33 @@ export function structureCount(s: Structure): number {
     return s.annex ? 2 : 1;
 }
 
+/** seat 还没归入城市的建筑所在的格子 */
+function freeStructures(hexes: Record<HexId, HexState>, seat: Seat): HexId[] {
+    return Object.keys(hexes)
+        .filter((id) => {
+            const s = hexes[id].structure;
+            return s !== null && s.owner === seat && s.city === null;
+        })
+        .sort();
+}
+
+/**
+ * 这一组建筑满不满足组城条件：能量值合计 ≥ minPower，且座数 ≥ 要求：
+ * 一般 4 座；组里有大学 3 座；组里有纪念碑 2 座
+ */
+function isCityGroup(hexes: Record<HexId, HexState>, group: HexId[], minPower: number): boolean {
+    const structures = group.map((id) => hexes[id].structure!);
+    const power = structures.reduce((sum, s) => sum + structurePower(s), 0);
+    const count = structures.reduce((sum, s) => sum + structureCount(s), 0);
+    let required = CITY_MIN_BUILDINGS;
+    if (structures.some((s) => s.type === "university")) required = 3;
+    if (structures.some((s) => s.type === "monument")) required = 2;
+    return power >= minPower && count >= required;
+}
+
 /**
  * 找出 seat 还没归入城市的建筑里，第一组满足组城条件的；没有则返回 null。
- * 条件：直接相邻（含桥）连成一组，能量值合计 ≥ minPower，且座数 ≥ 要求：
- * 一般 4 座；组里有大学 3 座；组里有纪念碑 2 座。
+ * 一组：直接相邻（含桥）连在一起的建筑
  */
 export function findCityCandidate(
     geo: MapGeometry,
@@ -33,22 +56,77 @@ export function findCityCandidate(
     seat: Seat,
     minPower = CITY_MIN_POWER,
 ): HexId[] | null {
-    const mine = Object.keys(hexes)
-        .filter((id) => {
-            const s = hexes[id].structure;
-            return s !== null && s.owner === seat && s.city === null;
-        })
-        .sort();
-    for (const group of groupHexes(mine, (a, b) => isAdjacent(geo, bridges, a, b))) {
-        const structures = group.map((id) => hexes[id].structure!);
-        const power = structures.reduce((sum, s) => sum + structurePower(s), 0);
-        const count = structures.reduce((sum, s) => sum + structureCount(s), 0);
-        let required = CITY_MIN_BUILDINGS;
-        if (structures.some((s) => s.type === "university")) required = 3;
-        if (structures.some((s) => s.type === "monument")) required = 2;
-        if (power >= minPower && count >= required) return group;
-    }
+    const groups = groupHexes(freeStructures(hexes, seat), (a, b) => isAdjacent(geo, bridges, a, b));
+    return groups.find((group) => isCityGroup(hexes, group, minPower)) ?? null;
+}
+
+/** 组成城市要多少能量值：平常 7，宫殿板块 8 只要 6（M3-2） */
+function cityMinPower(p: PlayerState): number {
+    const palace = activePalace(p);
+    return (palace === null ? undefined : PALACE_TILES[palace].cityPower) ?? CITY_MIN_POWER;
+}
+
+// ---------- 宫殿板块 14：隔一格河组成城市（M3-3） ----------
+
+/**
+ * 无视河流格 river 时连成的一组：seat 还没归入城市的建筑里，和 river 相邻的那几组合在一起（不含 river 本身）。
+ * 和 river 相邻的不到两组时，无视它也连不起什么，返回 null
+ */
+export function riverGroup(
+    geo: MapGeometry, hexes: Record<HexId, HexState>, bridges: Bridge[], seat: Seat, river: HexId,
+): HexId[] | null {
+    const around = neighbors(geo, river);
+    const groups = groupHexes(freeStructures(hexes, seat), (a, b) => isAdjacent(geo, bridges, a, b))
+        .filter((group) => group.some((id) => around.includes(id)));
+    return groups.length < 2 ? null : groups.flat().sort();
+}
+
+/**
+ * seat 现在可以无视哪些河流格组成城市：无视这一格以后连成的一组满足组城条件。
+ * 要有这个能力（宫殿板块 14）、在行动阶段；已经被一座城市用过的河流格不能再用
+ */
+export function riverCityOptions(state: GameState, seat: Seat): HexId[] {
+    const p = state.players[seat];
+    const palace = activePalace(p);
+    if (palace === null || PALACE_TILES[palace].riverCity !== true || state.phase !== "actions") return [];
+    const geo = geometryOf(state);
+    const bridges = state.bridges.filter((b) => b.owner === seat);
+    const used = state.cities.map((c) => c.river);
+    return geo.hexes
+        .filter((h) => h.river && !used.includes(h.id))
+        .map((h) => h.id)
+        .filter((river) => {
+            const group = riverGroup(geo, state.hexes, bridges, seat, river);
+            return group !== null && isCityGroup(state.hexes, group, cityMinPower(p));
+        });
+}
+
+/** 指令 riverCity：自由行动的通用检查（轮到自己、行动阶段、没有人在等决定），再看这格河能不能用 */
+export function validateRiverCity(state: GameState, seat: Seat, river: HexId): RuleError | null {
+    const error = checkFreeAction(state, seat);
+    if (error !== null) return error;
+    if (!riverCityOptions(state, seat).includes(river)) return "invalid-choice";
     return null;
+}
+
+/**
+ * 隔着河流格 river 组成城市：城市板块放在这格河上，接着选城市板块（插在队列最前面）。
+ * 剩下的建筑还能隔河组城的话，玩家自己再点一次。调用前先用 validateRiverCity 检查
+ */
+export function applyRiverCity(state: GameState, seat: Seat, river: HexId): Applied {
+    const bridges = state.bridges.filter((b) => b.owner === seat);
+    const group = riverGroup(geometryOf(state), state.hexes, bridges, seat, river)!;
+    const id = state.cities.length;
+    const after: GameState = {
+        ...state,
+        hexes: joinCity(state.hexes, group, id),
+        cities: [...state.cities, { id, owner: seat, hexes: group, tile: null, river }],
+    };
+    const tile = cityTileDecision(after, seat, id);
+    return {
+        state: { ...after, pending: tile === null ? state.pending : [tile, ...state.pending] },
+        events: [{ type: "cityFounded", seat, cityId: id, hexes: group, river }],
+    };
 }
 
 // ---------- 组成城市、选城市板块 ----------
@@ -60,16 +138,21 @@ function joinCity(hexes: Record<HexId, HexState>, ids: HexId[], cityId: number):
     return result;
 }
 
+/** 新城市选城市板块的决策。城市板块被拿光的那种不能选；全部拿光了返回 null（21 张，实际上拿不完） */
+function cityTileDecision(state: GameState, seat: Seat, cityId: number): Decision | null {
+    const options = CITY_TILE_IDS.filter((t) => state.board.cityTilesLeft[t] > 0);
+    return options.length === 0 ? null : { id: `city-${cityId}`, seat, kind: "cityTile", cityId, options };
+}
+
 /**
  * seat 的建筑或桥变了以后，整理 seat 的城市：
  *  1. 和城市连着（直接相邻或者有桥）的建筑，归入那座城市
  *  2. 剩下的建筑里，满足组城条件的组成新城市，选城市板块的决策插到队列最前面，马上选
- * 宫殿板块 8：组成城市只要 6 能量值（M3-2）
+ * 隔一格河组城（宫殿板块 14）不在这里：要玩家自己点（指令 riverCity）
  */
 export function updateCities(state: GameState, seat: Seat): Applied {
     const geo = geometryOf(state);
-    const palace = activePalace(state.players[seat]);
-    const minPower = (palace === null ? undefined : PALACE_TILES[palace].cityPower) ?? CITY_MIN_POWER;
+    const minPower = cityMinPower(state.players[seat]);
     const bridges = state.bridges.filter((b) => b.owner === seat);
     const linked = (a: HexId, b: HexId) => isAdjacent(geo, bridges, a, b);
     let hexes = state.hexes;
@@ -93,9 +176,8 @@ export function updateCities(state: GameState, seat: Seat): Applied {
         hexes = joinCity(hexes, group, id);
         cities = [...cities, { id, owner: seat, hexes: group, tile: null }];
         events.push({ type: "cityFounded", seat, cityId: id, hexes: group });
-        // 城市板块被拿光的那种不能选；全部拿光了就没有决策（21 张，实际上拿不完）
-        const options = CITY_TILE_IDS.filter((t) => state.board.cityTilesLeft[t] > 0);
-        if (options.length > 0) decisions.push({ id: `city-${id}`, seat, kind: "cityTile", cityId: id, options });
+        const tile = cityTileDecision(state, seat, id);
+        if (tile !== null) decisions.push(tile);
         group = findCityCandidate(geo, hexes, bridges, seat, minPower);
     }
 

@@ -38,7 +38,7 @@ const DecisionChoice = z.union([
     z.object({ kind: z.literal("pickSet"), set: z.number().int() }),
     z.object({ kind: z.literal("initialWorkshop"), hex: HexId }),
     z.object({ kind: z.literal("leech"), accept: z.boolean() }),
-    z.object({ kind: z.literal("spades"), hex: HexId, build: z.boolean() }),
+    z.object({ kind: z.literal("spades"), hex: HexId, build: z.boolean(), flight: z.boolean().optional() }),
     z.object({ kind: z.literal("spades"), skip: z.literal(true) }),
     z.object({ kind: z.literal("bridge"), a: HexId, b: HexId }),
     z.object({ kind: z.literal("bridge"), skip: z.literal(true) }),
@@ -50,24 +50,25 @@ const DecisionChoice = z.union([
     z.object({ kind: z.literal("palaceTile"), tile: z.number().int() }),
     z.object({ kind: z.literal("cityTile"), tile: z.enum(CITY_TILE_IDS) }),
     z.object({ kind: z.literal("neutralBuilding"), hex: HexId }),
-        z.object({ kind: z.literal("neutralBuilding"), skip: z.literal(true) }),
+    z.object({ kind: z.literal("neutralBuilding"), skip: z.literal(true) }),
     z.object({ kind: z.literal("placeBuilding"), hex: HexId }),
     z.object({ kind: z.literal("placeBuilding"), skip: z.literal(true) }),
     z.object({ kind: z.literal("rewardOrder"), next: z.enum(["spades", "bridges", "books"]) }),
 ]);
 
-/** 一条指令。按 t 分成 14 种，和接口里的 Move 一一对应 */
+/** 一条指令。按 t 分成 15 种，和接口里的 Move 一一对应 */
 export const MoveSchema = z.discriminatedUnion("t", [
     z.object({ t: z.literal("convert"), conversion: z.enum(CONVERSION_IDS), times: Times, color: Discipline.optional() }),
     z.object({ t: z.literal("sacrificePower"), times: Times }),
-    z.object({ t: z.literal("terraformAndBuild"), hex: HexId, spades: z.number().int().min(0).max(7), build: z.boolean() }),
+    z.object({ t: z.literal("riverCity"), river: HexId }),
+    z.object({ t: z.literal("terraformAndBuild"), hex: HexId, spades: z.number().int().min(0).max(7), build: z.boolean(), flight: z.boolean().optional() }),
     z.object({ t: z.literal("upgrade"), hex: HexId, to: z.enum(UPGRADE_TO) }),
     z.object({ t: z.literal("advanceTrack"), track: z.enum(["sailing", "terraforming"]) }),
     z.object({ t: z.literal("sendScholar"), discipline: Discipline, space: z.union([z.number().int().min(0).max(3), z.literal("return")]) }),
     z.object({ t: z.literal("developInnovation"), tile: z.string().max(40), books: Books }),
     z.object({ t: z.literal("powerAction"), id: z.enum(POWER_ACTION_IDS) }),
     z.object({ t: z.literal("bookAction"), id: z.enum(BOOK_ACTION_IDS), books: Books, hex: HexId.optional() }),
-        z.object({ t: z.literal("specialAction"), source: z.string().max(40), hex: HexId.optional() }),
+    z.object({ t: z.literal("specialAction"), source: z.string().max(40), hex: HexId.optional() }),
     z.object({ t: z.literal("placeAnnex"), hex: HexId }),
     z.object({ t: z.literal("pass"), bonusTile: z.enum(BONUS_TILE_IDS).nullable() }),
     z.object({ t: z.literal("endTurn") }),

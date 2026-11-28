@@ -88,6 +88,26 @@ export function reachFrom(geo: MapGeometry, from: HexId, sailing: number, bridge
     return [...found].sort();
 }
 
+/**
+ * 从格子 from 出发，飞过 1~2 格（陆地、河流都行）能落到的陆地格，也就是走 3 步以内能到的陆地格（不含自己）。
+ * 宫殿板块 9 的飞行用。走 1 步就到的（相邻的）也在里面，要不要排除由调用的地方决定
+ */
+export function flightFrom(geo: MapGeometry, from: HexId): HexId[] {
+    const seen = new Set<HexId>([from]);
+    let frontier: HexId[] = [from];
+    for (let step = 0; step < 3; step++) {
+        const next: HexId[] = [];
+        for (const id of frontier) {
+            for (const n of neighbors(geo, id)) {
+                if (!seen.has(n)) { seen.add(n); next.push(n); }
+            }
+        }
+        frontier = next;
+    }
+    seen.delete(from);
+    return [...seen].filter((id) => !geo.byId[id].river).sort();
+}
+
 /** 从多个格子（通常是玩家的所有建筑）出发，可达范围的并集 */
 export function hexesInReach(geo: MapGeometry, sources: HexId[], sailing: number, bridges: Bridge[]): HexId[] {
     const all = new Set<HexId>();

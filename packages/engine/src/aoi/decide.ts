@@ -6,6 +6,7 @@ import { applyCityTile, validateCityTile } from "./city.js";
 import { applyCompetency, validateCompetency } from "./competency.js";
 import { BUILD_WORKSHOP_COST, DISCIPLINES } from "./constants.js";
 import { applyLeech, validateLeech } from "./leech.js";
+import { payFlight, validateFlight } from "./flight.js";
 import { applyNeutralBuilding, validateNeutralBuilding } from "./neutral.js";
 import { applyPlaceBuilding, applyRewardOrder, validatePlaceBuilding, validateRewardOrder } from "./palace.js";
 import { isInReach } from "./reach.js";
@@ -41,7 +42,7 @@ export function validateDecide(state: GameState, seat: Seat, id: string, choice:
         case "competency": return validateCompetency(state, seat, choice.tile);
         case "spades":
             if ("skip" in choice) return d.seat === seat ? null : "not-your-decision";
-            return validateSpades(state, seat, choice.hex, choice.build);
+            return validateSpades(state, seat, choice.hex, choice.build, choice.flight);
         case "bridge":
             if ("skip" in choice) return d.seat === seat ? null : "not-your-decision";
             return validateBridge(state, seat, choice.a, choice.b);
@@ -75,9 +76,8 @@ export function applyDecide(state: GameState, seat: Seat, choice: DecisionChoice
         case "palaceTile": return applyPalaceTile(state, seat, choice.tile);
         case "scienceLevels": return "skip" in choice ? applySkip(state) : applyScienceLevels(state, seat, choice.discipline);
         case "competency": return applyCompetency(state, seat, choice.tile);
-        case "spades": return "skip" in choice ? applySkip(state) : applySpades(state, seat, choice.hex, choice.build);
+        case "spades": return "skip" in choice ? applySkip(state) : applySpades(state, seat, choice.hex, choice.build, choice.flight);
         case "bridge": return "skip" in choice ? applySkip(state) : applyBridge(state, seat, choice.a, choice.b);
-        case "cityTile": return applyCityTile(state, seat, choice.tile);
         case "cityTile": return applyCityTile(state, seat, choice.tile);
         case "neutralBuilding": return "skip" in choice ? applySkip(state) : applyNeutralBuilding(state, seat, choice.hex);
         case "placeBuilding": return "skip" in choice ? applySkip(state) : applyPlaceBuilding(state, seat, choice.hex);
@@ -130,8 +130,9 @@ export function spadesBuildCost(p: PlayerState, free: number, distance: number):
 /**
  * 免费铲子用在哪一格。build 为真时，改成家园地形后顺带建一个工坊：
  * 免费铲子不够的部分用工具补。不建工坊时只用免费铲子，不能另外买铲子。
+ * flight 为真时飞过去（宫殿板块 9），这次改造并建造已经飞过的不能再飞
  */
-export function validateSpades(state: GameState, seat: Seat, hex: HexId, build: boolean): RuleError | null {
+export function validateSpades(state: GameState, seat: Seat, hex: HexId, build: boolean, flight = false): RuleError | null {
     const d = state.pending[0];
     if (d === undefined || d.kind !== "spades") return "wrong-phase";
     if (d.seat !== seat) return "not-your-decision";
@@ -142,7 +143,13 @@ export function validateSpades(state: GameState, seat: Seat, hex: HexId, build: 
     if (h.structure !== null) return "hex-occupied";
     const distance = terrainDistance(h.terrain, p.homeTerrain);
     if (distance === 0) return "invalid-choice"; // 已经是家园地形，铲子没地方用
-    if (!isInReach(state, seat, hex)) return "not-in-reach";
+    if (flight) {
+        if (d.flown === true) return "invalid-choice";
+        const flightError = validateFlight(state, seat, hex);
+        if (flightError !== null) return flightError;
+    } else if (!isInReach(state, seat, hex)) {
+        return "not-in-reach";
+    }
     if (build) {
         if (p.buildingsLeft.workshop === 0) return "limit-reached";
         if (payResources(p, spadesBuildCost(p, d.spades, distance)) === null) return "insufficient-resources";
@@ -151,10 +158,10 @@ export function validateSpades(state: GameState, seat: Seat, hex: HexId, build: 
 }
 
 /**
- * 在 hex 用免费铲子，build 为真时顺带建工坊。
- * 一格用不完的铲子排成新的决策，留给下一格；下一格只能改造，不能再建工坊。
+ * 在 hex 用免费铲子，build 为真时顺带建工坊，flight 为真时飞过去。
+ * 一格用不完的铲子排成新的决策，留给下一格；下一格只能改造，不能再建工坊（飞过了也不能再飞）。
  */
-export function applySpades(state: GameState, seat: Seat, hex: HexId, build: boolean): Applied {
+export function applySpades(state: GameState, seat: Seat, hex: HexId, build: boolean, flight = false): Applied {
     const d = state.pending[0];
     if (d.kind !== "spades") throw new Error("队列第一个不是免费铲子");
     const p = state.players[seat];
@@ -176,11 +183,16 @@ export function applySpades(state: GameState, seat: Seat, hex: HexId, build: boo
         events.push({ type: "built", seat, hex, structure: "workshop" });
         events.push({ type: "resources", seat, delta: negateBundle(cost), reason: "build" });
     }
+    if (flight) {
+        const flown = payFlight(player);
+        player = flown.player;
+        events.push(flown.event);
+    }
 
     const rest = state.pending.slice(1);
     const left = Math.max(0, d.spades - distance);
     const pending: Decision[] = left > 0
-        ? [{ ...d, id: `${d.id}-rest`, spades: left, canBuild: false }, ...rest]
+        ? [{ ...d, id: `${d.id}-rest`, spades: left, canBuild: false, ...(flight ? { flown: true } : {}) }, ...rest]
         : rest;
     return {
         state: {

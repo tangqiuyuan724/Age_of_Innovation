@@ -1,5 +1,6 @@
 // 主行动"改造并建造"：把一格的地形朝自己的家园地形改造，改成家园地形后可以建工坊。
 import { BUILD_WORKSHOP_COST, TOOLS_PER_SPADE } from "./constants.js";
+import { payFlight, validateFlight } from "./flight.js";
 import { isInReach } from "./reach.js";
 import { addBundles, negateBundle, payResources } from "./resources.js";
 import { terrainDistance, terraformToward } from "./terrain.js";
@@ -12,7 +13,7 @@ export function spadeCost(p: PlayerState, spades: number): ResourceBundle {
 }
 
 export function validateTerraformAndBuild(
-    state: GameState, seat: Seat, hex: HexId, spades: number, build: boolean,
+    state: GameState, seat: Seat, hex: HexId, spades: number, build: boolean, flight = false,
 ): RuleError | null {
     const error = checkMainAction(state, seat);
     if (error !== null) return error;
@@ -20,7 +21,12 @@ export function validateTerraformAndBuild(
     const h = state.hexes[hex];
     if (h === undefined) return "bad-move";
     if (h.structure !== null) return "hex-occupied";
-    if (!isInReach(state, seat, hex)) return "not-in-reach";
+    if (flight) {
+        const flightError = validateFlight(state, seat, hex);
+        if (flightError !== null) return flightError;
+    } else if (!isInReach(state, seat, hex)) {
+        return "not-in-reach";
+    }
 
     const distance = terrainDistance(h.terrain, p.homeTerrain);
     if (!Number.isInteger(spades) || spades < 0 || spades > distance) return "bad-move";
@@ -34,9 +40,9 @@ export function validateTerraformAndBuild(
     return null;
 }
 
-/** 改造（可以只改一部分），并且可以选择建工坊。调用前先用 validateTerraformAndBuild 检查 */
+/** 改造（可以只改一部分），并且可以选择建工坊；flight 为真时飞过去。调用前先用 validateTerraformAndBuild 检查 */
 export function applyTerraformAndBuild(
-    state: GameState, seat: Seat, hex: HexId, spades: number, build: boolean,
+    state: GameState, seat: Seat, hex: HexId, spades: number, build: boolean, flight = false,
 ): Applied {
     const p = state.players[seat];
     const h = state.hexes[hex];
@@ -51,6 +57,11 @@ export function applyTerraformAndBuild(
         events.push({ type: "built", seat, hex, structure: "workshop" });
     }
     events.push({ type: "resources", seat, delta: negateBundle(cost), reason: build ? "build" : "terraform" });
+    if (flight) {
+        const flown = payFlight(player);
+        player = flown.player;
+        events.push(flown.event);
+    }
 
     const structure: Structure | null = build
         ? { owner: seat, type: "workshop", neutral: false, annex: false, city: null }

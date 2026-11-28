@@ -5,7 +5,7 @@
 // 所有类型都必须能直接 JSON 序列化：不用 class、Map、Set、Date。
 // ============================================================
 
-export const CONTRACT_VERSION = 10;
+export const CONTRACT_VERSION = 12;
 
 // ---------- 基础 ----------
 
@@ -69,7 +69,6 @@ export type FactionId =
 export type PlanningId = Terrain;
 export type PalaceTileId = number; // 宫殿板块 1~17，效果见 content/palaceTiles.ts
 export type InnovationId = string;  // 大创板块
-/** 12 种能力板块（每种 4 张）。效果在 M3 实现，这一课只用到编号。顺序和图片编号 #1~#12 一样 */
 /** 12 种能力板块（每种 4 张）。效果见 content/competencies.ts。顺序和图片编号 #1~#12 一样 */
 export type CompetencyId =
     | "incomeBookPower"   // #1 收入：1 本任选颜色的书、1 能量
@@ -225,6 +224,8 @@ export interface City {
     owner: Seat;
     hexes: HexId[];
     tile: CityTileId | null;   // 选城市板块之前为 null
+    /** 宫殿板块 14 隔着一格河组成的城市：隔着的那格河（城市板块放在这一格上）。普通的城市没有这一项 */
+    river?: HexId;
 }
 
 // ---------- 玩家 ----------
@@ -420,7 +421,8 @@ export type Decision =
     | (DecisionBase & { kind: "pickSet"; options: SetupSetId[] })   // 选择开局组合
     | (DecisionBase & { kind: "initialWorkshop" })  // 放初始工坊
     | (DecisionBase & { kind: "leech"; from: Seat; power: number; vpCost: number }) // 吸能
-    | (DecisionBase & { kind: "spades"; spades: number; canBuild: boolean })    // 使用免费铲子
+    /** 使用免费铲子。flown：这次改造并建造已经飞过一次了（宫殿板块 9），剩下的铲子不能再飞 */
+    | (DecisionBase & { kind: "spades"; spades: number; canBuild: boolean; flown?: boolean })
     | (DecisionBase & { kind: "bridge" })   // 建桥
     | (DecisionBase & { kind: "scienceLevels"; levels: number })    // 选科学轨前进
     | (DecisionBase & { kind: "competency"; options: CompetencyId[] })  // 选能力板块
@@ -440,7 +442,7 @@ export type DecisionChoice =
     | { kind: "pickSet"; set: SetupSetId }
     | { kind: "initialWorkshop"; hex: HexId }
     | { kind: "leech"; accept: boolean }
-    | { kind: "spades"; hex: HexId; build: boolean }
+    | { kind: "spades"; hex: HexId; build: boolean; flight?: boolean } // flight：飞过去（宫殿板块 9）
     | { kind: "spades"; skip: true }
     | { kind: "bridge"; a: HexId; b: HexId }
     | { kind: "bridge"; skip: true } // 放弃建桥
@@ -466,8 +468,11 @@ export type Move =
     // 自由行动：自己回合内，主行动前后都能做
     | { t: "convert"; conversion: ConversionId; times: number; color?: Discipline } // 资源转换
     | { t: "sacrificePower"; times: number }    // 爆能
+    /** 隔着一格河组成城市（宫殿板块 14）。自由行动：自己的回合里，主行动前后都能做 */
+    | { t: "riverCity"; river: HexId }
     // 主行动：每回合一个
-    | { t: "terraformAndBuild"; hex: HexId; spades: number; build: boolean }    // 改造和建筑
+    /** 改造和建筑。flight：飞过去（宫殿板块 9，付 1 学者、得 5 分），不飞可以不写 */
+    | { t: "terraformAndBuild"; hex: HexId; spades: number; build: boolean; flight?: boolean }
     | { t: "upgrade"; hex: HexId; to: "guild" | "school" | "palace" | "university" }    // 升级建筑
     | { t: "advanceTrack"; track: "sailing" | "terraforming" }  // 升级航行/改造轨
     | { t: "sendScholar"; discipline: Discipline; space: number | "return" }    // 学者爬轨
@@ -475,7 +480,7 @@ export type Move =
     | { t: "powerAction"; id: PowerActionId }   // 能量行动
     /** freeGuild（免费把工坊升成行会）要用 hex 说明升哪一个；别的书本行动不填 hex */
     | { t: "bookAction"; id: BookActionId; books: BookPayment; hex?: HexId }
-    /** source：特殊行动从哪来。回合奖励板块上的写成 "bonus:板块编号"（比如 "bonus:spadeAction"），能力板块上的写成 "competency:板块编号" */
+    /** source：特殊行动从哪来。回合奖励板块上的写成 "bonus:板块编号"（比如 "bonus:spadeAction"），能力板块上的写成 "competency:板块编号"，宫殿板块上的写成 "palace:板块编号" */
     /** 宫殿板块 3、4 的特殊行动要用 hex 说明对哪座建筑做；别的特殊行动不填 hex */
     | { t: "specialAction"; source: string; hex?: HexId }
     /** 把一个手上的中立附楼放到自己的一座建筑上（这座建筑还没有附楼） */
@@ -497,7 +502,7 @@ export type GameEvent =
     | { type: "bridgeBuilt"; seat: Seat; a: HexId; b: HexId }   // 建桥
     | { type: "leech"; seat: Seat; from: Seat; power: number; vpCost: number; accepted: boolean }   // 吸能结果
     | { type: "science"; seat: Seat; discipline: Discipline; from: number; to: number } // 学科前进
-    | { type: "cityFounded"; seat: Seat; cityId: number; hexes: HexId[] }   // 组成城市
+    | { type: "cityFounded"; seat: Seat; cityId: number; hexes: HexId[]; river?: HexId }   // 组成城市（river：隔着这格河，宫殿板块 14）
     | { type: "track"; seat: Seat; track: "sailing" | "terraforming"; from: number; to: number }   // 航行轨、改造轨前进
     | { type: "scholarSent"; seat: Seat; discipline: Discipline; space: number | "return" }   // 派学者
     | { type: "tileTaken"; seat: Seat; tile: string; kind: "palace" | "innovation" | "competency" | "city" | "bonus" }  // 拿了板块

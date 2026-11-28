@@ -3,7 +3,7 @@
 import { applyPlaceAnnex, validatePlaceAnnex } from "./annex.js";
 import { applyBookAction, validateBookAction } from "./bookActions.js";
 import { applyTerraformAndBuild, validateTerraformAndBuild } from "./build.js";
-import { updateCities } from "./city.js";
+import { applyRiverCity, updateCities, validateRiverCity } from "./city.js";
 import { DISCIPLINES } from "./constants.js";
 import { convert } from "./convert.js";
 import { applyDecide, validateDecide } from "./decide.js";
@@ -25,7 +25,8 @@ export function validateMove(state: GameState, seat: Seat, move: Move): RuleErro
     switch (move.t) {
         case "convert": return validateConvert(state, seat, move);
         case "sacrificePower": return validateSacrifice(state, seat, move.times);
-        case "terraformAndBuild": return validateTerraformAndBuild(state, seat, move.hex, move.spades, move.build);
+        case "riverCity": return validateRiverCity(state, seat, move.river);
+        case "terraformAndBuild": return validateTerraformAndBuild(state, seat, move.hex, move.spades, move.build, move.flight);
         case "upgrade": return validateUpgrade(state, seat, move.hex, move.to);
         case "endTurn": return validateEndTurn(state, seat);
         case "decide": return validateDecide(state, seat, move.id, move.choice);
@@ -84,7 +85,8 @@ function dispatch(state: GameState, seat: Seat, move: Move): Applied {
     switch (move.t) {
         case "convert": return applyConvert(state, seat, move);
         case "sacrificePower": return applySacrifice(state, seat, move.times);
-        case "terraformAndBuild": return applyTerraformAndBuild(state, seat, move.hex, move.spades, move.build);
+        case "riverCity": return applyRiverCity(state, seat, move.river);
+        case "terraformAndBuild": return applyTerraformAndBuild(state, seat, move.hex, move.spades, move.build, move.flight);
         case "upgrade": return applyUpgrade(state, seat, move.hex, move.to);
         case "endTurn": return applyEndTurn(state, seat);
         case "decide": return applyDecide(state, seat, move.choice);

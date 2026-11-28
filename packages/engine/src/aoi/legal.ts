@@ -1,7 +1,7 @@
 // 列出某位玩家现在能做的所有指令。做法很笨但不会错：把"可能的指令"都列出来，再一条条问 validateMove。
 // 用处：前端高亮能点的东西；测试里的随机对局机器人。
 //  - 有人在等决定时，只有那个人能回应第一个决定
-//  - 自由行动（转换、牺牲能量）只列"做 1 次"的
+//  - 自由行动（转换、牺牲能量）只列"做 1 次"的；隔河组城每格能用的河一条
 //  - 书本行动、选书的颜色列出所有付法 / 分法
 import { BOOK_ACTION_COST, DISCIPLINES, LAST_ROUND, POWER_ACTION_COST, UPGRADE_FROM } from "./constants.js";
 import { COMPETENCIES } from "./content/competencies.js";
@@ -9,6 +9,7 @@ import { PALACE_TILES } from "./content/palaceTiles.js";
 import { activePalace } from "./palace.js";
 import { CONVERSIONS } from "./convert.js";
 import { bridgeOptions } from "./bridge.js";
+import { riverCityOptions } from "./city.js";
 import { validateMove } from "./move.js";
 import { terrainDistance } from "./terrain.js";
 import type {
@@ -73,6 +74,8 @@ function decisionMoves(state: GameState, d: Decision): Move[] {
                 ...landHexes(state).flatMap((hex) => [
                     decide({ kind: "spades", hex, build: false }),
                     decide({ kind: "spades", hex, build: true }),
+                    decide({ kind: "spades", hex, build: false, flight: true }),
+                    decide({ kind: "spades", hex, build: true, flight: true }),
                 ]),
                 decide({ kind: "spades", skip: true }),
             ];
@@ -118,14 +121,21 @@ function turnMoves(state: GameState, seat: Seat): Move[] {
     const p = state.players[seat];
     const moves: Move[] = [];
 
-    // 改造并建造：每个空的陆地格，改 1 铲、2 铲……一直到改成家园地形；改好了可以顺带建工坊
+    // 改造并建造：每个空的陆地格，改 1 铲、2 铲……一直到改成家园地形；改好了可以顺带建工坊。
+    // 每一种都再列一条飞过去的（宫殿板块 9）
     for (const hex of landHexes(state)) {
         const h = state.hexes[hex];
         if (h.structure !== null) continue;
         const distance = terrainDistance(h.terrain, p.homeTerrain);
         for (let spades = 0; spades <= distance; spades++) {
-            if (spades > 0) moves.push({ t: "terraformAndBuild", hex, spades, build: false });
-            if (spades === distance) moves.push({ t: "terraformAndBuild", hex, spades, build: true });
+            if (spades > 0) {
+                moves.push({ t: "terraformAndBuild", hex, spades, build: false });
+                moves.push({ t: "terraformAndBuild", hex, spades, build: false, flight: true });
+            }
+            if (spades === distance) {
+                moves.push({ t: "terraformAndBuild", hex, spades, build: true });
+                moves.push({ t: "terraformAndBuild", hex, spades, build: true, flight: true });
+            }
         }
     }
     // 升级：自己的每座建筑，升成每一种
@@ -181,6 +191,7 @@ function turnMoves(state: GameState, seat: Seat): Move[] {
         }
     }
     moves.push({ t: "sacrificePower", times: 1 });
+    for (const river of riverCityOptions(state, seat)) moves.push({ t: "riverCity", river });
     return moves;
 }
 

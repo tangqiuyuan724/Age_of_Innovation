@@ -54,7 +54,7 @@ export function scienceBonusOf(state: GameState, seat: Seat): { gain: ResourceBu
  *  3. 场上每块回合奖励板块上放 1 金币
  */
 export function endActions(state: GameState): Applied {
-        if (state.round === LAST_ROUND) return endGame(state);
+    if (state.round === LAST_ROUND) return endGame(state);
     const events: GameEvent[] = [{ type: "phase", round: state.round, phase: "scienceBonus" }];
     const pending: Decision[] = [...state.pending];
     let players: PlayerState[] = state.players;
