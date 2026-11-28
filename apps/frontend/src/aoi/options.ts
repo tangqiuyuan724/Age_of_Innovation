@@ -4,10 +4,10 @@
 import {
     BONUS_TILES, BOOK_ACTION_COST, BUILD_WORKSHOP_COST, COMPETENCIES, DISCIPLINES, LAST_ROUND, PALACE_TILES,
     POWER_ACTION_COST, SCHOLAR_SPACE_LEVELS, UPGRADE_FROM,
-    activePalace, addBundles, bridgeOptions, neutralBuildingCost, spadeCost, spadesBuildCost, terrainDistance,
-    terraformToward, upgradeCost, validateMove,
-    type BookActionId, type BookPayment, type Discipline, type GameState, type HexId, type MapGeometry, type Move,
-    type PlayerState, type PowerActionId, type ResourceBundle, type RuleError, type Seat, type Terrain,
+    activePalace, addBundles, bridgeOptions, flightVp, neutralBuildingCost, spadeCost, spadesBuildCost, terrainDistance,
+    terraformToward, upgradeCost, validateFlight, validateMove,
+    type BookActionId, type BookPayment, type Decision, type Discipline, type GameState, type HexId, type MapGeometry,
+    type Move, type PlayerState, type PowerActionId, type ResourceBundle, type RuleError, type Seat, type Terrain,
 } from "@aoi/engine/aoi";
 import {
     BONUS_TILE_LABEL, BOOK_ACTION_LABEL, COMPETENCY_LABEL, PALACE_TILE_EFFECT, POWER_ACTION_LABEL, SPECIAL_ACTION_LABEL,
@@ -53,7 +53,7 @@ export function hexChoices(state: GameState, seat: Seat, hex: HexId, hexName: (i
         if (d.kind === "initialWorkshop") {
             return [choice(state, seat, "在这里放初始工坊", { t: "decide", id: d.id, choice: { kind: "initialWorkshop", hex } })];
         }
-        if (d.kind === "spades") return spadeChoices(state, seat, hex, d.id, d.spades, d.canBuild);
+        if (d.kind === "spades") return spadeChoices(state, seat, hex, d);
         if (d.kind === "neutralBuilding") {
             const distance = terrainDistance(h.terrain, p.homeTerrain);
             const what = `中立${STRUCTURE_NAME[d.structure]}`;
@@ -86,7 +86,7 @@ export function hexChoices(state: GameState, seat: Seat, hex: HexId, hexName: (i
         result.push(choice(state, seat, distance === 0 ? "建工坊" : `改造 ${distance} 铲并建工坊`,
             { t: "terraformAndBuild", hex, spades: distance, build: true },
             addBundles(spadeCost(p, distance), BUILD_WORKSHOP_COST)));
-        return result;
+        return [...result, ...flightChoices(state, seat, hex, result)];
     }
     if (h.structure.owner !== seat) return [];
     const result: Choice[] = [];
@@ -112,10 +112,27 @@ export function hexChoices(state: GameState, seat: Seat, hex: HexId, hexName: (i
 }
 
 /**
- * 免费铲子用在 hex 的两种做法：只改造（只用免费铲子，能改多少改多少），改到家园地形再建工坊（铲子不够用工具补）。
- * 按钮上写清楚会变成什么地形、会不会剩铲子
+ * 宫殿板块 9：能飞到 hex 的话，每个选项再加一个"飞过去"的版本（多付 1 学者，得 5 分）。
+ * 相邻的格子不用飞、太远的飞不到，这两种不列；只是学者不够的照样列出来（按钮变灰，写着原因）
  */
-function spadeChoices(state: GameState, seat: Seat, hex: HexId, id: string, spades: number, canBuild: boolean): Choice[] {
+function flightChoices(state: GameState, seat: Seat, hex: HexId, base: Choice[]): Choice[] {
+    const vp = flightVp(state.players[seat]);
+    const error = validateFlight(state, seat, hex);
+    if (vp === null || (error !== null && error !== "insufficient-resources")) return [];
+    const fly = (m: Move): Move => {
+        if (m.t === "terraformAndBuild") return { ...m, flight: true };
+        if (m.t === "decide" && m.choice.kind === "spades" && !("skip" in m.choice)) return { ...m, choice: { ...m.choice, flight: true } };
+        return m;
+    };
+    return base.map((c) => choice(state, seat, `飞过去，${c.label}（付 1 学者，得 ${vp} 分）`, fly(c.move), addBundles(c.cost, { scholars: 1 })));
+}
+
+/**
+ * 免费铲子用在 hex 的两种做法：只改造（只用免费铲子，能改多少改多少），改到家园地形再建工坊（铲子不够用工具补）。
+ * 按钮上写清楚会变成什么地形、会不会剩铲子。这次改造并建造还没飞过的话，再加上飞过去的版本
+ */
+function spadeChoices(state: GameState, seat: Seat, hex: HexId, d: Extract<Decision, { kind: "spades" }>): Choice[] {
+    const { id, spades, canBuild } = d;
     const p = state.players[seat];
     const h = state.hexes[hex];
     const distance = terrainDistance(h.terrain, p.homeTerrain);
@@ -133,10 +150,10 @@ function spadeChoices(state: GameState, seat: Seat, hex: HexId, id: string, spad
             { t: "decide", id, choice: { kind: "spades", hex, build: true } },
             spadesBuildCost(p, spades, distance)));
     }
-    return result;
+    return d.flown === true ? result : [...result, ...flightChoices(state, seat, hex, result)];
 }
 
-/** 待决策是"放初始工坊""用免费铲子""建桥""放中立建筑"时，地图上哪些格子可以点 */
+/** 待决策是"放初始工坊""用免费铲子""建桥""放中立建筑""放建筑"时，地图上哪些格子可以点 */
 export function decisionTargets(state: GameState, geo: MapGeometry, seat: Seat): Set<HexId> {
     const d = state.pending[0];
     const targets = new Set<HexId>();

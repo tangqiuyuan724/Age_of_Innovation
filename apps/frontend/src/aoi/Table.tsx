@@ -1,6 +1,7 @@
 import "./aoi.css";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import type { GameState, HexId, Move, Seat } from "@aoi/engine/aoi";
+import { getLegalMoves, type GameState, type HexId, type Move, type Seat } from "@aoi/engine/aoi";
+import { HEX_KINDS, NO_MENU, menuTargets, type MenuState } from "./actionMenu.ts";
 import { ActionRow } from "./ActionRow.tsx";
 import { useMissingAssets } from "./assets.ts";
 import type { Namer } from "./describe.ts";
@@ -63,6 +64,8 @@ export function Table({ state, name, me, send, log, notice, onCloseNotice, tools
     const [selected, setSelected] = useState<HexId | null>(null);
     // pass 的时候先进入"选回合奖励板块"
     const [passing, setPassing] = useState(false);
+    // 提示条上的行动列表停在哪一步（选了哪种行动、哪一格）
+    const [menu, setMenu] = useState<MenuState>(NO_MENU);
     // 游戏结束时盖在桌面上的计分表。收起以后，点提示条上的"看终局计分"再打开
     const ended = state.phase === "ended" && state.finalScores !== null;
     const [showFinal, setShowFinal] = useState(true);
@@ -71,11 +74,13 @@ export function Table({ state, name, me, send, log, notice, onCloseNotice, tools
     useEffect(() => {
         setViewed(me);
         setSelected(null);
+        setMenu(NO_MENU);
     }, [me]);
-    // 每执行一步（version 变了），关掉格子卡片和 pass 选择，免得上面的选项已经过时
+    // 每执行一步（version 变了），关掉格子卡片、pass 选择，行动列表回到第一步，免得上面的选项已经过时
     useEffect(() => {
         setSelected(null);
         setPassing(false);
+        setMenu(NO_MENU);
     }, [state.version]);
     // 刚结束（或者撤销回去再走到结束）时自动打开计分表
     useEffect(() => {
@@ -88,8 +93,21 @@ export function Table({ state, name, me, send, log, notice, onCloseNotice, tools
     // 能做主行动：轮到操作的人、还没做主行动、没有人在等决定、不在选 pass 板块
     const canAct = actor !== null && state.turn?.seat === actor && !state.turn.mainActionDone && state.pending.length === 0;
 
+    // 轮到操作的人、没有人在等决定：问引擎现在能做哪些指令，行动列表按这个列
+    const myTurn = actor !== null && state.phase === "actions" && state.turn?.seat === actor && state.pending.length === 0;
+    const legal = useMemo(() => (myTurn ? getLegalMoves(state, actor!) : []), [myTurn, state, actor]);
+    // 行动列表选了一种要选格子的行动：能选的格子
+    const menuHexes = useMemo(
+        () => (myTurn && menu.kind !== null && HEX_KINDS.includes(menu.kind) ? menuTargets(state, actor!, legal, menu.kind) : []),
+        [myTurn, menu.kind, state, actor, legal],
+    );
+
     const reach = useMemo(() => reachableEmpty(geo, state, viewed), [geo, state, viewed]);
-    const targets = useMemo(() => (actor !== null ? decisionTargets(state, geo, actor) : new Set<HexId>()), [actor, state, geo]);
+    // 地图上描金框的格子：行动列表要选的格子，或者待决策能点的格子
+    const targets = useMemo(() => {
+        if (menuHexes.length > 0) return new Set(menuHexes);
+        return actor !== null ? decisionTargets(state, geo, actor) : new Set<HexId>();
+    }, [menuHexes, actor, state, geo]);
     // 放初始工坊、用免费铲子时，地图上只画能点的格子，不画可达范围，免得太乱
     const showReach = targets.size === 0 && state.phase !== "setup";
     const viewedPlayer = state.players[viewed];
@@ -99,7 +117,8 @@ export function Table({ state, name, me, send, log, notice, onCloseNotice, tools
         <div className="aoi-root table">
             <PromptBar
                 state={state} actor={actor} name={name} hexName={namer.hex} send={send}
-                passing={passing && canAct} onPassing={setPassing} tools={tools} lobbyLink={lobbyLink}
+                legal={legal} menu={menu} onMenu={setMenu}
+                passing={passing && canAct} onPassing={(on) => { setPassing(on); setMenu(NO_MENU); }} tools={tools} lobbyLink={lobbyLink}
                 onShowFinal={ended ? () => setShowFinal(true) : undefined}
             />
 
@@ -128,8 +147,16 @@ export function Table({ state, name, me, send, log, notice, onCloseNotice, tools
                         geo={geo} state={state} name={name}
                         reach={showReach ? reach : []}
                         targets={targets}
-                        selected={selected}
-                        onHexClick={(id) => setSelected(id === selected ? null : id)}
+                        selected={selected ?? menu.hex}
+                        onHexClick={(id) => {
+                            // 行动列表正在选格子：点金框格子就是选它；点别的格子照常打开格子卡片
+                            if (menuHexes.includes(id)) {
+                                setMenu({ ...NO_MENU, kind: menu.kind, hex: id });
+                                setSelected(null);
+                            } else {
+                                setSelected(id === selected ? null : id);
+                            }
+                        }}
                     />
                     {/* 回合轨和行动格叠在地图贴图对应的位置上 */}
                     <RoundTrack state={state} />
@@ -144,7 +171,9 @@ export function Table({ state, name, me, send, log, notice, onCloseNotice, tools
                     )}
                 </div>
                 {showReach && viewedPlayer && (
-                    <p className="map-legend">虚线框：{name(viewed)}能到达的空格和改造要几铲。点任意格子看详情{send ? "、在那里行动" : ""}</p>
+                    <p className="map-legend">
+                        虚线框：{name(viewed)}能到达的空格和改造要几铲{reach.some((r) => r.flight) ? "（写着“飞”的要飞过去：付 1 学者，得 5 分）" : ""}。点任意格子看详情{send ? "、在那里行动" : ""}
+                    </p>
                 )}
             </main>
 

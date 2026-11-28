@@ -2,7 +2,7 @@
 // 规则本身（邻接、可达范围）全部调用引擎函数，这里只负责换算成屏幕坐标。
 import type { CSSProperties } from "react";
 import {
-    MAPS, hexesInReach, parseMap, reachRange, structuresOf, terrainDistance,
+    MAPS, hexesInReach, neighbors, parseMap, reachRange, structuresOf, terrainDistance, validateFlight,
     type GameState, type HexId, type MapGeometry, type Seat,
 } from "@aoi/engine/aoi";
 
@@ -84,6 +84,7 @@ export function hexPoints(cx: number, cy: number, r: number): string {
  * 版图上印的编号：每行只数陆地格，河流不占号。
  * 引擎的 HexId 连河流一起数，所以两者会不一样，例如引擎的 A3 在版图上印的是 A2。
  * 界面上给玩家看版图编号，鼠标悬停时再附上引擎编号，方便对照日志。
+ * 河流格版图上没有编号，写成"C5、D5、E4 之间的河"（隔河组城时要说是哪一格河）
  */
 export function boardLabels(geo: MapGeometry): Record<HexId, string> {
     const labels: Record<HexId, string> = {};
@@ -93,6 +94,11 @@ export function boardLabels(geo: MapGeometry): Record<HexId, string> {
         countInRow[h.row] = (countInRow[h.row] ?? 0) + 1;
         labels[h.id] = String.fromCharCode(65 + h.row) + countInRow[h.row];
     }
+    for (const h of geo.hexes) {
+        if (!h.river) continue;
+        const land = neighbors(geo, h.id).filter((id) => !geo.byId[id].river).map((id) => labels[id]);
+        labels[h.id] = land.length > 0 ? `${land.join("、")} 之间的河` : "河";
+    }
     return labels;
 }
 
@@ -100,20 +106,29 @@ export interface ReachableHex {
     id: HexId;
     /** 改造成这位玩家的家园地形要几铲；0 表示可以直接建 */
     spades: number;
+    /** 要飞过去才能到（宫殿板块 9） */
+    flight?: boolean;
 }
 
 /**
  * 某个玩家可达范围内、还没有建筑的格子。这是"TA 能在哪建造"的第一步答案。
  * 用的是引擎的 structuresOf 和 reachRange，和引擎判断"够不够得着"的算法完全一样
- * （包括回合奖励板块"河边工坊"给的航行 +1）
+ * （包括回合奖励板块"河边工坊"给的航行 +1）。
+ * 有飞行能力（宫殿板块 9）、手上有学者时，再加上只有飞过去才能到的空格
  */
 export function reachableEmpty(geo: MapGeometry, state: GameState, seat: Seat): ReachableHex[] {
     const p = state.players[seat];
     if (p === undefined) return [];   // 开局还没选完，玩家还不存在
     const ownBridges = state.bridges.filter((b) => b.owner === seat);
-    return hexesInReach(geo, structuresOf(state, seat), reachRange(p), ownBridges)
-        .filter((id) => state.hexes[id] && state.hexes[id].structure === null)
-        .map((id) => ({ id, spades: terrainDistance(state.hexes[id].terrain, p.homeTerrain) }));
+    const empty = (id: HexId) => state.hexes[id] !== undefined && state.hexes[id].structure === null;
+    const spades = (id: HexId) => terrainDistance(state.hexes[id].terrain, p.homeTerrain);
+    const reach = hexesInReach(geo, structuresOf(state, seat), reachRange(p), ownBridges).filter(empty);
+    const flight = Object.keys(state.hexes)
+        .filter((id) => empty(id) && !reach.includes(id) && validateFlight(state, seat, id) === null);
+    return [
+        ...reach.map((id) => ({ id, spades: spades(id) })),
+        ...flight.map((id) => ({ id, spades: spades(id), flight: true })),
+    ];
 }
 
 /**

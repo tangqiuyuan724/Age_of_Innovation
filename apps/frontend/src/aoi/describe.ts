@@ -61,6 +61,7 @@ const REASON: Record<string, string> = {
     palaceBonus: "建宫殿",
     palacePass: "宫殿板块 pass 奖励",
     palaceAction: "宫殿板块",
+    flight: "飞行",
     specialAction: "特殊行动",
     income: "收入",
     bookColor: "选书",
@@ -134,9 +135,12 @@ export function describeMove(m: Move, n: Namer): string {
         case "convert":
             return `转换 ${CONVERSION_LABEL[m.conversion]}${m.times > 1 ? ` ×${m.times}` : ""}${m.color ? `（${BOOK_NAME[m.color]}）` : ""}`;
         case "sacrificePower": return `牺牲能量 ×${m.times}`;
-        case "terraformAndBuild":
-            if (m.spades === 0) return `在 ${n.hex(m.hex)} 建工坊`;
-            return `改造 ${n.hex(m.hex)}（${m.spades} 铲）${m.build ? "并建工坊" : ""}`;
+        case "riverCity": return `隔着 ${n.hex(m.river)}组成城市`;
+        case "terraformAndBuild": {
+            const fly = m.flight ? "飞过去，" : "";
+            if (m.spades === 0) return `${fly}在 ${n.hex(m.hex)} 建工坊`;
+            return `${fly}改造 ${n.hex(m.hex)}（${m.spades} 铲）${m.build ? "并建工坊" : ""}`;
+        }
         case "upgrade": return `把 ${n.hex(m.hex)} 升级成${STRUCTURE_NAME[m.to]}`;
         case "advanceTrack": return `推进${m.track === "sailing" ? "航行" : "改造"}轨`;
         case "sendScholar":
@@ -160,7 +164,7 @@ export function describeMove(m: Move, n: Namer): string {
                 case "draftPick": return `轮抽拿了${DRAFT_CATEGORY_NAME[c.item.category]}：${draftItemName(c.item)}`;
                 case "initialWorkshop": return `在 ${n.hex(c.hex)} 放初始工坊`;
                 case "leech": return c.accept ? "接受吸能" : "不要这次吸能";
-                case "spades": return "skip" in c ? "不用免费铲子" : `用免费铲子改造 ${n.hex(c.hex)}${c.build ? "并建工坊" : ""}`;
+                case "spades": return "skip" in c ? "不用免费铲子" : `${c.flight ? "飞过去，" : ""}用免费铲子改造 ${n.hex(c.hex)}${c.build ? "并建工坊" : ""}`;
                 case "bridge": return "skip" in c ? "放弃建桥" : `在 ${n.hex(c.a)} 和 ${n.hex(c.b)} 之间建桥`;
                 case "scienceLevels": return "skip" in c ? "放弃学科前进" : `选学科：${DISCIPLINE_NAME[c.discipline]}`;
                 case "bookColor": return `选书：${describeBundle({ books: c.books })}`;
@@ -194,7 +198,8 @@ export function describeEvent(e: GameEvent, n: Namer): string {
                 ? `${n.name(e.seat)}吸了 ${e.power} 能量${e.vpCost > 0 ? `，扣 ${e.vpCost} 分` : ""}`
                 : `${n.name(e.seat)}没要这 ${e.power} 能量`;
         case "science": return `${n.name(e.seat)}的${DISCIPLINE_NAME[e.discipline]}：${e.from} → ${e.to} 级`;
-        case "cityFounded": return `${n.name(e.seat)}组成了城市（${e.hexes.length} 个格子）`;
+        case "cityFounded":
+            return `${n.name(e.seat)}组成了城市（${e.hexes.length} 个格子${e.river === undefined ? "" : `，隔着 ${n.hex(e.river)}`}）`;
         case "track": return `${n.name(e.seat)}的${e.track === "sailing" ? "航行" : "改造"}轨：${e.from} → ${e.to} 级`;
         case "scholarSent":
             return e.space === "return"

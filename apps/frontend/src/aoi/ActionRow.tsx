@@ -113,7 +113,7 @@ interface BookActionFormProps {
  * 书本行动的表单：每种颜色付几本（一开始先填好一种付法，可以改），
  * "免费升行会"还要选升哪个工坊，也可以不升（放弃这个效果）
  */
-function BookActionForm({ state, seat, id, hexName, send, onCancel }: BookActionFormProps) {
+export function BookActionForm({ state, seat, id, hexName, send, onCancel }: BookActionFormProps) {
     const p = state.players[seat];
     const cost = BOOK_ACTION_COST[id];
     const start = autoBooks(p, cost) ?? {};

@@ -1,0 +1,112 @@
+// 行动列表：轮到自己时，先列出"能做哪几种行动"（改造并建造、升级、派学者……），不带坐标；
+// 点了一种以后，再列出这种行动的具体选项（哪一格、哪一个），地图上同时描金框。
+// "能做"由引擎的 getLegalMoves 说了算：这里只是把它给的指令按种类分组。
+import type { BookActionId, GameState, HexId, Move, Seat } from "@aoi/engine/aoi";
+import { terrainDistance } from "@aoi/engine/aoi";
+
+/** 行动的种类：行动列表上的一个按钮 */
+export type MenuKind =
+    | "build"        // 改造（并建造）
+    | "upgrade"      // 升级建筑
+    | "annex"        // 放附楼
+    | "scholar"      // 派学者
+    | "sailing"      // 推进航行轨
+    | "terraforming" // 推进改造轨
+    | "power"        // 能量行动
+    | "book"         // 书本行动
+    | "special"      // 特殊行动
+    | "pass"         // pass
+    | "riverCity"    // 隔河组城（自由行动，宫殿板块 14）
+    | "convert";     // 转换、牺牲能量（自由行动）
+
+/** 行动列表上按钮的顺序 */
+export const MENU_ORDER: MenuKind[] = [
+    "build", "upgrade", "annex", "scholar", "sailing", "terraforming", "power", "book", "special", "pass", "riverCity", "convert",
+];
+
+export const MENU_LABEL: Record<MenuKind, string> = {
+    build: "改造（并建造）",
+    upgrade: "升级建筑",
+    annex: "放附楼",
+    scholar: "派学者",
+    sailing: "推进航行轨",
+    terraforming: "推进改造轨",
+    power: "能量行动",
+    book: "书本行动",
+    special: "特殊行动",
+    pass: "pass",
+    riverCity: "隔河组城",
+    convert: "转换 / 牺牲能量",
+};
+
+/** 自由行动：主行动前后都能做 */
+export const FREE_KINDS: MenuKind[] = ["riverCity", "convert"];
+
+/** 这几种要先在地图上选一格（隔河组城选的是河流格） */
+export const HEX_KINDS: MenuKind[] = ["build", "upgrade", "annex", "special", "riverCity"];
+
+/** 行动列表现在停在哪：还没选（kind 为 null）→ 选了一种 → 选了一格 / 一个书本行动 */
+export interface MenuState {
+    kind: MenuKind | null;
+    hex: HexId | null;
+    book: BookActionId | null;
+}
+
+export const NO_MENU: MenuState = { kind: null, hex: null, book: null };
+
+/** 一条指令属于哪一种行动；结束回合、回应决定不在行动列表里，返回 null */
+export function menuKind(m: Move): MenuKind | null {
+    switch (m.t) {
+        case "terraformAndBuild": return "build";
+        case "upgrade": return "upgrade";
+        case "placeAnnex": return "annex";
+        case "sendScholar": return "scholar";
+        case "advanceTrack": return m.track;
+        case "powerAction": return "power";
+        case "bookAction": return "book";
+        case "specialAction": return "special";
+        case "pass": return "pass";
+        case "riverCity": return "riverCity";
+        case "convert":
+        case "sacrificePower": return "convert";
+        default: return null;
+    }
+}
+
+/** 现在能做的几种行动（每种至少有一条引擎认可的指令），按 MENU_ORDER 排 */
+export function menuKinds(legal: Move[]): MenuKind[] {
+    const kinds = new Set(legal.map(menuKind));
+    return MENU_ORDER.filter((k) => kinds.has(k));
+}
+
+/** 一条指令作用在哪一格；不需要选格子的返回 null */
+function moveHex(m: Move): HexId | null {
+    switch (m.t) {
+        case "terraformAndBuild":
+        case "upgrade":
+        case "placeAnnex": return m.hex;
+        case "specialAction": return m.hex ?? null;
+        case "riverCity": return m.river;
+        default: return null;
+    }
+}
+
+/** 这种行动的指令 */
+export function movesOf(legal: Move[], kind: MenuKind): Move[] {
+    return legal.filter((m) => menuKind(m) === kind);
+}
+
+/** 这种行动可以选哪几格（不重复）。改造并建造按"要改几铲"从少到多排，同样多的按地图顺序 */
+export function menuTargets(state: GameState, seat: Seat, legal: Move[], kind: MenuKind): HexId[] {
+    const hexes = [...new Set(movesOf(legal, kind).map(moveHex).filter((h): h is HexId => h !== null))];
+    if (kind !== "build") return hexes;
+    const home = state.players[seat].homeTerrain;
+    const need = (h: HexId) => terrainDistance(state.hexes[h].terrain, home);
+    return hexes.sort((a, b) => need(a) - need(b));
+}
+
+/** 改造并建造：这一格只能飞过去（宫殿板块 9） */
+export function onlyByFlight(legal: Move[], hex: HexId): boolean {
+    const here = legal.filter((m) => m.t === "terraformAndBuild" && m.hex === hex);
+    return here.length > 0 && here.every((m) => m.t === "terraformAndBuild" && m.flight === true);
+}

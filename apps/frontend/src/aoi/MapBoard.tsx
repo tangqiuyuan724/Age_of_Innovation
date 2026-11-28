@@ -13,9 +13,9 @@ interface Props {
     geo: MapGeometry;
     state: GameState;
     name: (seat: Seat) => string;
-    /** 正在查看谁：TA 能到达的空格画虚线框，写上要几铲 */
+    /** 正在查看谁：TA 能到达的空格画虚线框，写上要几铲（要飞过去的写"飞"） */
     reach: ReachableHex[];
-    /** 现在可以点的格子（放初始工坊、用免费铲子、建桥），画金色实线框 */
+    /** 现在可以点的格子（放初始工坊、用免费铲子、建桥），画金色实线框；隔河组城时是能用的河流格 */
     targets: Set<HexId>;
     selected: HexId | null;
     /** 点了一个陆地格 */
@@ -28,7 +28,7 @@ interface Props {
  */
 export function MapBoard({ geo, state, name, reach, targets, selected, onHexClick }: Props) {
     const labels = boardLabels(geo);
-    const reachById = new Map(reach.map((r) => [r.id, r.spades]));
+    const reachById = new Map(reach.map((r) => [r.id, r]));
     const land = geo.hexes.filter((h) => !h.river);
     const color = (seat: Seat) => TERRAIN_COLOR[state.players[seat].homeTerrain];
 
@@ -85,10 +85,10 @@ export function MapBoard({ geo, state, name, reach, targets, selected, onHexClic
                 })}
             </g>
 
-            {/* 第 3 层：城市轮廓。深色粗线 + 中间一道金线 */}
+            {/* 第 3 层：城市轮廓。深色粗线 + 中间一道金线。隔河组成的城市（宫殿板块 14）把那格河也圈进去 */}
             <g aria-hidden className="city-outline">
                 {state.cities.map((city) => {
-                    const d = outlinePath(geo, city.hexes, HEX_R - 2.5);
+                    const d = outlinePath(geo, city.river === undefined ? city.hexes : [...city.hexes, city.river], HEX_R - 2.5);
                     return (
                         <g key={city.id}>
                             <title>{`${name(city.owner)}的城市`}</title>
@@ -103,11 +103,12 @@ export function MapBoard({ geo, state, name, reach, targets, selected, onHexClic
             <g aria-hidden className="reach">
                 {land.filter((h) => reachById.has(h.id)).map((h) => {
                     const c = hexCenter(h.row, h.col);
-                    const spades = reachById.get(h.id)!;
+                    const { spades, flight } = reachById.get(h.id)!;
+                    const text = spades === 0 ? "可建" : `${spades} 铲`;
                     return (
                         <g key={h.id} data-hex={h.id}>
                             <polygon points={hexPoints(c.x, c.y, HEX_R * 0.84)} />
-                            <text x={c.x} y={c.y + HEX_R * 0.12}>{spades === 0 ? "可建" : `${spades} 铲`}</text>
+                            <text x={c.x} y={c.y + HEX_R * 0.12}>{flight ? `飞·${text}` : text}</text>
                         </g>
                     );
                 })}
@@ -157,7 +158,7 @@ export function MapBoard({ geo, state, name, reach, targets, selected, onHexClic
 
             {/* 第 7 层：现在可以点的格子（金色实线框）、选中的格子（白色粗框） */}
             <g aria-hidden className="targets">
-                {land.filter((h) => targets.has(h.id)).map((h) => {
+                {geo.hexes.filter((h) => targets.has(h.id)).map((h) => {
                     const c = hexCenter(h.row, h.col);
                     return <polygon key={h.id} data-hex={h.id} points={hexPoints(c.x, c.y, HEX_R * 0.8)} />;
                 })}

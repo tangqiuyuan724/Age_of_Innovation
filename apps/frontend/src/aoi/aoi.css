@@ -458,6 +458,11 @@ body:has(.aoi-root) {
 .free-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .free-panel input { width: 4.2em; }
 
+/* 行动列表（ActionMenu.tsx）：派学者每门学科的两个按钮挨在一起；付书的小面板挂在提示条下面 */
+.menu-group { display: inline-flex; gap: 4px; }
+.menu-pop { position: relative; align-self: stretch; }
+.prompt .bookform { z-index: 35; top: calc(100% + 8px); width: max-content; }
+
 /* 随机走的小面板，也挂在按钮下面 */
 .autoplay { position: relative; }
 .autoplay-panel { position: absolute; z-index: 35; top: calc(100% + 8px); right: 0; width: max-content; }
