@@ -71,6 +71,17 @@ export class GameStore {
             .run(code, seq, seat, JSON.stringify(move));
     }
 
+    /**
+     * 撤销用：删掉最后一步。seq 必须正好是最后一步的 seq（就是撤销前局面的版本号），
+     * 不是最后一步、或者没有这一步时抛错，什么都不删
+     */
+    removeLastMove(code: string, seq: number): void {
+        const result = this.db
+            .prepare("DELETE FROM moves WHERE code = ? AND seq = ? AND seq = (SELECT MAX(seq) FROM moves WHERE code = ?)")
+            .run(code, seq, code);
+        if (result.changes !== 1) throw new Error(`${code} 的最后一步不是第 ${seq} 步`);
+    }
+
     /** 这个房间码有没有存档 */
     has(code: string): boolean {
         return this.db.prepare("SELECT 1 FROM games WHERE code = ?").get(code) !== undefined;

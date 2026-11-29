@@ -2,7 +2,7 @@
 // 服务器说了算：客户端只发"我想做什么"，服务器用引擎检查、执行，再把新局面发给所有人。
 import { randomUUID } from "node:crypto";
 import {
-    applyMove, createGame, toPublicState, validateMove,
+    applyMove, createGame, toPublicState, validateMove, validateUndo,
     type GameEvent, type GameState, type Move, type Seat, type SetupMode,
 } from "@aoi/engine/aoi";
 import { Client, CloseCode, Room, validate } from "colyseus";
@@ -55,6 +55,11 @@ const MoveMessage = z.object({
     version: z.number().int().min(0),
 });
 
+/** "undo" 的消息格式：客户端看到的局面版本号。撤销的是这个版本的最后一步 */
+const UndoMessage = z.object({
+    version: z.number().int().min(0),
+});
+
 /** 执行过的一步：谁、什么指令、引擎说发生了什么。前端拿来写日志 */
 export interface LoggedStep {
     seat: Seat;
@@ -66,6 +71,11 @@ export interface LoggedStep {
 export interface Snapshot {
     state: GameState;
     step: LoggedStep | null;
+}
+
+/** 撤销以后广播一次：退回去以后的局面。前端把日志的最后一步去掉 */
+export interface Undone {
+    state: GameState;
 }
 
 /** "sync" 的回复：现在的局面（还没开局是 null）和从开局到现在的每一步 */
@@ -153,6 +163,33 @@ export class GameRoom extends Room<{ state: RoomMeta }> {
             this.steps.push(step);
             this.syncMeta();
             this.broadcastSnapshot(step);
+            return { version: state.version };
+        }),
+
+        // 撤销自己这一回合里走的最后一步（规则见引擎的 undo.ts）
+        undo: validate(UndoMessage, (client, msg, ctx) => {
+            if (!this.game) return ctx.reject("not-started");
+
+            const player = this.state.players.get(client.sessionId);
+            if (!player) return ctx.reject("not-seated");
+            if (msg.version !== this.game.version) return ctx.reject("stale-version");
+
+            const error = validateUndo(this.game, player.seat, this.steps.at(-1));
+            if (error) return ctx.reject(error);
+
+            // 先从存档里删掉最后一步，删成功了再用存档重放出撤销以后的局面
+            try {
+                store.removeLastMove(this.roomId, this.game.version);
+            } catch (e) {
+                console.error(e);
+                return ctx.reject("save-failed");
+            }
+            const { state, steps } = replay(store.load(this.roomId)!);
+            this.game = state;
+            this.steps = steps;
+            this.syncMeta();
+            const undone: Undone = { state: toPublicState(state) };
+            this.broadcast("undone", undone);
             return { version: state.version };
         }),
 

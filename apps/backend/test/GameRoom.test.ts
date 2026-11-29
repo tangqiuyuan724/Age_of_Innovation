@@ -3,7 +3,7 @@ import { ColyseusTestServer, boot } from "@colyseus/testing";
 import { getLegalMoves, type GameState, type Move, type Seat } from "@aoi/engine/aoi";
 import { matchMaker } from "colyseus";
 import appConfig from "../src/app.config.js";
-import { SEAT_TAKEN, type GameRoom, type Snapshot, type SyncReply } from "../src/rooms/GameRoom.js";
+import { SEAT_TAKEN, type GameRoom, type Snapshot, type SyncReply, type Undone } from "../src/rooms/GameRoom.js";
 import { store } from "../src/rooms/store.js";
 
 /** 每个人的座位令牌（真正的浏览器里是随机生成的） */
@@ -284,5 +284,72 @@ describe("GameRoom", () => {
         await clients[0].request("start", { setupMode: "sets" });
         await expect(colyseus.sdk.create("game", { nickname: "Alice", seatToken: token("Alice"), resume: room.roomId })).rejects.toThrow("room-exists");
         await expect(colyseus.sdk.create("game", { nickname: "Alice", seatToken: token("Alice"), resume: "ZZZZZ" })).rejects.toThrow("not-found");
+    });
+
+    /**
+     * 两个人开一局，随便走到行动阶段、轮到某人还没做主行动、也没有人在做决定的时候。
+     * 返回现在的局面、轮到的人（me）和另一个人（other）
+     */
+    async function toActions() {
+        const { room, clients } = await roomWith("Alice", "Bob");
+        await clients[0].request("start", { setupMode: "sets" });
+        const bySeat = new Map(clients.map((c) => [room.state.players.get(c.sessionId)!.seat, c]));
+        const random = randomFrom(5);
+        let state = (await clients[0].request("sync")).state!;
+        while (!(state.phase === "actions" && state.pending.length === 0 && !state.turn!.mainActionDone)) {
+            const seat = actingSeat(state);
+            await bySeat.get(seat)!.request("move", { move: pick(state, getLegalMoves(state, seat), random), version: state.version });
+            state = (await bySeat.get(seat)!.request("sync")).state!;
+        }
+        const me = bySeat.get(state.turn!.seat)!;
+        const other = clients.find((c) => c !== me)!;
+        return { room, state, me, other };
+    }
+
+    /** 一个主行动（不是 pass）：建造、升级、派学者……里随便一个 */
+    const mainAction = (state: GameState) =>
+        getLegalMoves(state, state.turn!.seat).find((m) => !["pass", "endTurn", "convert", "sacrificePower"].includes(m.t))!;
+
+    it("撤销：自己回合里刚走的一步撤掉，所有人收到退回去的局面，存档里也删掉了", async () => {
+        const { room, state: before, me, other } = await toActions();
+        const v = before.version;
+        const move = mainAction(before);
+        await me.request("move", { move, version: v });
+
+        const undone = other.waitForMessage("undone");
+        expect(await me.request("undo", { version: v + 1 })).toEqual({ version: v });
+        const sent: Undone = await undone;
+        expect(sent.state).toEqual(before);   // 和走这一步之前一模一样
+        expect(room.state.version).toBe(v);
+        expect(store.load(room.roomId)!.moves).toHaveLength(v);
+        const reply: SyncReply = await other.request("sync");
+        expect(reply.state).toEqual(before);
+        expect(reply.steps).toHaveLength(v);
+
+        // 撤销以后接着走，存档接着记
+        expect(await me.request("move", { move, version: v })).toEqual({ version: v + 1 });
+        expect(store.load(room.roomId)!.moves).toHaveLength(v + 1);
+    });
+
+    it("撤销：版本号要对；别人不能撤；结束回合以后谁都不能撤", async () => {
+        const { state, me, other } = await toActions();
+        const v = state.version;
+        // 还没走：没有能撤的
+        await expect(me.request("undo", { version: v })).rejects.toMatchObject({ reason: "nothing-to-undo" });
+
+        await me.request("move", { move: mainAction(state), version: v });
+        await expect(me.request("undo", { version: v })).rejects.toMatchObject({ reason: "stale-version" });
+        await expect(other.request("undo", { version: v + 1 })).rejects.toMatchObject({ reason: "not-your-turn" });
+
+        // 主行动可能引出要自己做的决定（比如选能力板块）：随便选完，再结束回合
+        let now = (await me.request("sync")).state!;
+        while (now.pending.length > 0) {
+            await me.request("move", { move: getLegalMoves(now, now.pending[0].seat)[0], version: now.version });
+            now = (await me.request("sync")).state!;
+        }
+        await me.request("move", { move: { t: "endTurn" }, version: now.version });
+        const after = (await me.request("sync")).state!;
+        // 结束回合以后马上轮到别人了（就算别人还要先决定吸不吸能）：不能撤
+        await expect(me.request("undo", { version: after.version })).rejects.toMatchObject({ reason: "not-your-turn" });
     });
 });

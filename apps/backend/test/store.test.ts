@@ -64,4 +64,27 @@ describe("GameStore：存档", () => {
         expect(store.load("AAAAA")!.moves).toHaveLength(1);
         expect(store.load("BBBBB")!.moves).toHaveLength(0);
     });
+
+    it("撤销：删掉最后一步", () => {
+        const store = new GameStore(":memory:");
+        store.createGame("ABCDE", options, "seed-1", seats);
+        store.appendMove("ABCDE", 1, 1, pick);
+        store.appendMove("ABCDE", 2, 0, pass);
+        store.removeLastMove("ABCDE", 2);
+        expect(store.load("ABCDE")!.moves).toEqual([{ seat: 1, move: pick }]);
+        // 删掉以后，同一个 seq 可以重新写（撤销以后再走一步）
+        store.appendMove("ABCDE", 2, 1, pass);
+        expect(store.load("ABCDE")!.moves).toHaveLength(2);
+    });
+
+    it("撤销：不是最后一步、没有这一步，都抛错，什么都不删", () => {
+        const store = new GameStore(":memory:");
+        store.createGame("ABCDE", options, "seed-1", seats);
+        store.appendMove("ABCDE", 1, 1, pick);
+        store.appendMove("ABCDE", 2, 0, pass);
+        expect(() => store.removeLastMove("ABCDE", 1)).toThrow();
+        expect(() => store.removeLastMove("ABCDE", 3)).toThrow();
+        expect(() => store.removeLastMove("ZZZZZ", 2)).toThrow();
+        expect(store.load("ABCDE")!.moves).toHaveLength(2);
+    });
 });

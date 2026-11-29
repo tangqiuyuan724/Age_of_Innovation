@@ -5,7 +5,7 @@
 // 所有类型都必须能直接 JSON 序列化：不用 class、Map、Set、Date。
 // ============================================================
 
-export const CONTRACT_VERSION = 15;
+export const CONTRACT_VERSION = 16;
 
 // ---------- 基础 ----------
 
@@ -612,5 +612,6 @@ export type RuleError =
     | "action-taken"    // 这个行动本轮已经被用过了
     | "tile-unavailable"    // 这个板块已经没有了
     | "space-occupied"  // 这个学者格已经有人了
+    | "nothing-to-undo" // 没有能撤销的步（只能撤销自己这一回合里走的）
     | "invalid-choice"  // 选择无效	
     | "bad-move";   // 操作格式不对
