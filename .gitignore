@@ -11,3 +11,5 @@ docs
 Claude outputs
 apps/backend/data/
 大创造时代开局工具（含DIY种族+能力板等）1126.html
+tools/deploy/server.env
+backups/

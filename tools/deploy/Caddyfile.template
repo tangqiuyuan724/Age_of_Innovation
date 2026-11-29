@@ -1,0 +1,26 @@
+# 网页服务器 Caddy 的配置模板。
+# deploy.sh 和 set-password.sh 会把 __DOMAIN__ 这些空填好，写到服务器的 /etc/caddy/Caddyfile。
+# 要改配置就改这个文件再跑 deploy.sh，别直接改服务器上的。
+#
+# Caddy 会自动给网址申请 HTTPS 证书，还会自动续期。
+
+__DOMAIN__ {
+	encode zstd gzip
+
+	# 游戏服务器：网页（net.ts）连的是 wss://网址/colyseus，
+	# 这里去掉 /colyseus 前缀，转给本机 2567 端口上的 Colyseus。
+	# 这部分不设密码：这里只有对局数据，没有贴图；而且 Safari 连 WebSocket 时不一定会带上密码。
+	handle_path /colyseus/* {
+		reverse_proxy localhost:2567
+	}
+
+	# 网页和贴图：要密码（浏览器弹窗）
+	handle {
+		basic_auth {
+			__USER__ __HASH__
+		}
+		root * /srv/aoi/current/web
+		try_files {path} /index.html
+		file_server
+	}
+}

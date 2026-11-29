@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# 在服务器上运行（setup-server.sh 会把它传上去，用 sudo 运行）。
+# 把一台新装的 Ubuntu 准备好：装 Node、pm2、Caddy、sqlite3，开防火墙，建目录，设每天备份。
+# 重复运行也没关系：已经做过的步骤会跳过。
+set -euo pipefail
+
+AOI_USER="${1:-ubuntu}"     # 平时登录、跑游戏服务器的用户（setup-server.sh 传进来）
+AOI_ROOT=/srv/aoi
+NODE_MAJOR=22
+export DEBIAN_FRONTEND=noninteractive
+
+step() { printf '\n\033[1;34m[服务器] %s\033[0m\n' "$*"; }
+
+step "时区设成北京时间（备份文件名里的日期用它）"
+timedatectl set-timezone Asia/Shanghai || true
+systemctl restart cron || true   # 定时任务按新时区算
+
+step "内存小于 2GB 的话，加 2GB 交换空间（swap），免得装依赖时内存不够"
+mem_kb=$(awk '/MemTotal/ {print $2}' /proc/meminfo)
+if [ "$mem_kb" -lt 2000000 ] && ! swapon --show | grep -q /swapfile; then
+    fallocate -l 2G /swapfile
+    chmod 600 /swapfile
+    mkswap /swapfile
+    swapon /swapfile
+    grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+    echo "加好了"
+else
+    echo "不用加"
+fi
+
+step "装基础工具"
+apt-get update -y
+apt-get install -y curl ca-certificates gnupg debian-keyring debian-archive-keyring \
+    apt-transport-https sqlite3 iptables-persistent netfilter-persistent
+
+step "装 Node.js $NODE_MAJOR"
+if command -v node >/dev/null && [ "$(node -p 'process.versions.node.split(".")[0]')" = "$NODE_MAJOR" ]; then
+    echo "已经有了：$(node -v)"
+else
+    curl -fsSL "https://deb.nodesource.com/setup_${NODE_MAJOR}.x" | bash -
+    apt-get install -y nodejs
+    node -v
+fi
+
+step "装 pm2（让游戏服务器一直跑着），并设成开机自动启动"
+command -v pm2 >/dev/null || npm install -g pm2
+pm2 startup systemd -u "$AOI_USER" --hp "$(getent passwd "$AOI_USER" | cut -d: -f6)" >/dev/null
+echo "好了"
+
+step "装 Caddy（网页服务器，自动 HTTPS）"
+if command -v caddy >/dev/null; then
+    echo "已经有了：$(caddy version)"
+else
+    curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' \
+        | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+    curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' \
+        > /etc/apt/sources.list.d/caddy-stable.list
+    chmod o+r /usr/share/keyrings/caddy-stable-archive-keyring.gpg /etc/apt/sources.list.d/caddy-stable.list
+    apt-get update -y
+    apt-get install -y caddy
+fi
+
+step "打开防火墙的 80、443 端口（甲骨文的 Ubuntu 默认只开了 22）"
+for port in 80 443; do
+    if iptables -C INPUT -p tcp -m state --state NEW --dport "$port" -j ACCEPT 2>/dev/null; then
+        echo "$port 已经开了"
+    else
+        # 要插在那条“其余全部拒绝”（REJECT）规则前面才有用
+        line=$(iptables -L INPUT --line-numbers -n | awk '$2 == "REJECT" { print $1; exit }')
+        if [ -n "$line" ]; then
+            iptables -I INPUT "$line" -p tcp -m state --state NEW --dport "$port" -j ACCEPT
+        else
+            iptables -A INPUT -p tcp -m state --state NEW --dport "$port" -j ACCEPT
+        fi
+        echo "$port 打开了"
+    fi
+done
+netfilter-persistent save   # 存起来，重启以后还在
+
+step "建目录 $AOI_ROOT"
+mkdir -p "$AOI_ROOT/releases" "$AOI_ROOT/data" "$AOI_ROOT/backups"
+chown -R "$AOI_USER:$AOI_USER" "$AOI_ROOT"
+chmod 755 "$AOI_ROOT" "$AOI_ROOT/releases"          # Caddy 要能读到网页文件
+chmod 750 "$AOI_ROOT/data" "$AOI_ROOT/backups"      # 存档只有自己能看
+ls -l "$AOI_ROOT"
+
+step "每天凌晨 4 点备份一次存档"
+cron_line="0 4 * * * bash $AOI_ROOT/current/tools/deploy/server-backup.sh >> $AOI_ROOT/backups/backup.log 2>&1"
+( crontab -u "$AOI_USER" -l 2>/dev/null | grep -v 'server-backup.sh' || true; echo "$cron_line" ) | crontab -u "$AOI_USER" -
+crontab -u "$AOI_USER" -l
+
+step "服务器准备好了"

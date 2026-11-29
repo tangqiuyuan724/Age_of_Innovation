@@ -19,8 +19,16 @@ import type { default as server } from "@aoi/backend/app.config";
 import type { GameRoom as ServerGameRoom, LoggedStep, Snapshot, SyncReply, Undone } from "@aoi/backend/rooms/GameRoom";
 import { RULE_ERROR_TEXT } from "./aoi/labels.ts";
 
-// 服务器和网页在同一台电脑上（或者同一个局域网地址）
-const SERVER_URL = `${location.protocol === "https:" ? "wss" : "ws"}://${location.hostname}:2567`;
+/**
+ * 游戏服务器的地址：
+ *  - 开发时（npm run dev:client）：网页在 3000 端口，服务器在同一台电脑（或同一个局域网地址）的 2567 端口
+ *  - 部署以后（npm run build 打包出来的）：网页和服务器是同一个网址，服务器挂在 /colyseus 下面，
+ *    由服务器上的 Caddy 转给 2567 端口（见 tools/deploy/Caddyfile.template）
+ */
+const WS = location.protocol === "https:" ? "wss" : "ws";
+const SERVER_URL = import.meta.env.DEV
+    ? `${WS}://${location.hostname}:2567`
+    : `${WS}://${location.host}/colyseus`;
 const sdk = new ColyseusSDK<typeof server>(SERVER_URL);
 
 type GameRoom = Room<ServerGameRoom>;

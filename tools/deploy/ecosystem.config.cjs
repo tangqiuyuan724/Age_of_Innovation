@@ -1,0 +1,25 @@
+// pm2 的配置：让游戏服务器在服务器上一直跑着，崩了自动重启，服务器重启以后也自动起来。
+// deploy.sh 会用它：pm2 startOrReload /srv/aoi/current/tools/deploy/ecosystem.config.cjs
+//
+// （apps/backend/ecosystem.config.cjs 是 Colyseus 模板给 Colyseus Cloud 用的，我们不用它）
+module.exports = {
+    apps: [
+        {
+            name: "aoi",
+            // current 总是指向最新上传的那个版本
+            cwd: "/srv/aoi/current/apps/backend",
+            script: "src/index.ts",
+            // 和开发时一样用 tsx 直接跑 TypeScript，不用先编译
+            interpreter: "node",
+            interpreter_args: "--import tsx",
+            env: {
+                NODE_ENV: "production",
+                PORT: "2567",
+            },
+            // 内存涨到 500MB 就重启一下（正常大约 150MB）
+            max_memory_restart: "500M",
+            // 重启时给它 5 秒把房间收尾
+            kill_timeout: 5000,
+        },
+    ],
+};
