@@ -1,6 +1,6 @@
 // 开局：摆版图、选规划板和派系（固定组合或轮抽两种方式）、放初始工坊。
 import {
-    BRIDGES_TOTAL, BUILDINGS_TOTAL, COMPETENCY_COPIES, DISCIPLINES, DRAFT_EXTRA, SCHOLARS_TOTAL, STARTING_POWER,
+    AREA_SCORE_TILES, BRIDGES_TOTAL, BUILDINGS_TOTAL, COMPETENCY_COPIES, DISCIPLINES, DRAFT_EXTRA, SCHOLARS_TOTAL, STARTING_POWER,
     STARTING_VP,
 } from "./constants.js";
 import { BONUS_TILE_IDS } from "./content/bonusTiles.js";
@@ -18,6 +18,7 @@ import { factionOf } from "./faction.js";
 import { initialHexes, parseMap } from "./map.js";
 import { addBundles, gainResources } from "./resources.js";
 import { randomInt, seedFromString, shuffle } from "./rng.js";
+import { neutralFaction, startingScholarSpaces } from "./twoPlayer.js";
 import {
     CONTRACT_VERSION,
     type BonusTileId, type CityTileId, type CompetencyId, type Decision, type DraftCategory, type DraftItem, type DraftPicks, type DraftPool,
@@ -85,6 +86,8 @@ export function createGame(options: SetupOptions, seed: string): GameState {
     const competencyGrid = layCompetencies(take(COMPETENCY_IDS));
     // 创新板块最后洗：放在别的东西后面，同一个种子开出来的局别的地方都和以前一样
     const innovationDisplay = layInnovations(take(INNOVATION_IDS), n);
+    // 双人局再抽一块区域计分板块，摆好中立派系（twoPlayer.ts）。放在最后抽，3~5 人局开出来的和以前一样
+    const neutral = n === 2 ? neutralFaction(take(AREA_SCORE_TILES)[0], roundScores) : null;
 
     const state: GameState = {
         contractVersion: CONTRACT_VERSION,
@@ -107,12 +110,7 @@ export function createGame(options: SetupOptions, seed: string): GameState {
             powerActionsUsed: [],
             bookActions,
             bookActionsUsed: [],
-            scholarSpaces: {
-                banking: [null, null, null, null],
-                law: [null, null, null, null],
-                engineering: [null, null, null, null],
-                medicine: [null, null, null, null],
-            },
+            scholarSpaces: startingScholarSpaces(n === 2),
             level12: { banking: null, law: null, engineering: null, medicine: null },
             roundScores,
             finalRoundScore,
@@ -122,6 +120,7 @@ export function createGame(options: SetupOptions, seed: string): GameState {
             competenciesLeft: Object.fromEntries(COMPETENCY_IDS.map((id) => [id, COMPETENCY_COPIES])) as Record<CompetencyId, number>,
             palaceTilesAvailable: palaceTiles,
             cityTilesLeft: Object.fromEntries(CITY_TILE_IDS.map((id) => [id, CITY_TILE_COPIES])) as Record<CityTileId, number>,
+            neutral,
         },
         finalScores: null,
     };

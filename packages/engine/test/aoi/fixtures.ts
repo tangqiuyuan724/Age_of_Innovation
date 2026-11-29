@@ -30,11 +30,11 @@ const START: Partial<Record<Terrain, HexId[]>> = {
 };
 
 /**
- * 开出一局 3 人游戏：选组合 → 放初始工坊 → 第 1 轮收入，停在行动阶段第一个人的回合。
- * picks 是依次选的组合编号；选了荒地（5）、沙漠（4）的话，停在开局决策那里
+ * 开出一局游戏：选组合 → 放初始工坊 → 第 1 轮收入，停在行动阶段第一个人的回合。
+ * picks 是依次选的组合编号，选几个就是几人局（不写是 3 人局）；选了荒地（5）、沙漠（4）的话，停在开局决策那里
  */
 export function readyGame(picks: number[] = [0, 1, 2]): GameState {
-    const base = createGame({ playerCount: 3, mapId: "aoi-base", setupMode: { kind: "sets" } }, "m14");
+    const base = createGame({ playerCount: picks.length, mapId: "aoi-base", setupMode: { kind: "sets" } }, "m14");
     let state: GameState = {
         ...base,
         board: { ...base.board, setupSets: SETS.map((s, i) => ({ ...s, id: i, takenBy: null })) },

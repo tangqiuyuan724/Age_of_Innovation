@@ -5,7 +5,7 @@
 // 所有类型都必须能直接 JSON 序列化：不用 class、Map、Set、Date。
 // ============================================================
 
-export const CONTRACT_VERSION = 14;
+export const CONTRACT_VERSION = 15;
 
 // ---------- 基础 ----------
 
@@ -355,6 +355,22 @@ export interface InnovationSpace {
     takenBy: Seat | null;
 }
 
+/** 学者格上放着谁的学者："neutral" 是双人局中立派系的，null 是空格 */
+export type ScholarSpaceOwner = Seat | "neutral" | null;
+
+/**
+ * 双人局的中立派系（规则书"双人游戏"）：不行动、不得分，只在终局计分时和两个人一起排名区域和学科
+ */
+export interface NeutralFaction {
+    /**
+     * 区域计分板块上的数字，当作它最大一片建筑有几座。
+     * 板块第 6 轮开始时才翻开，在那之前发给客户端时是 null
+     */
+    area: number | null;
+    /** 4 门学科的等级（开局就算好了，之后不变） */
+    science: Record<Discipline, number>;
+}
+
 export interface BoardState {
     /** 固定组合开局的 7 组选择（选完后留着，前端可以显示谁选了什么）；轮抽开局时为空数组 */
     setupSets: SetupSet[];
@@ -364,8 +380,8 @@ export interface BoardState {
     /** 本局翻开的 3 个书本行动 */
     bookActions: BookActionId[];
     bookActionsUsed: BookActionId[];  // 已用的书本行动
-    /** 每门学科下的 4 个学者格，记录放在那里的座位 */
-    scholarSpaces: Record<Discipline, (Seat | null)[]>;
+    /** 每门学科下的 4 个学者格，记录放在那里的座位（双人局有一格是中立派系的） */
+    scholarSpaces: Record<Discipline, ScholarSpaceOwner[]>;
     /** 每门学科第 12 级被谁占了 */
     level12: Record<Discipline, Seat | null>;
     /** 第 1~6 轮的回合计分板块 */
@@ -386,6 +402,8 @@ export interface BoardState {
     competenciesLeft: Record<CompetencyId, number>; // 剩余的能力板块（开局各 4 张）
     palaceTilesAvailable: PalaceTileId[];   // 可选的宫殿板块
     cityTilesLeft: Record<CityTileId, number>;  // 剩余的城市板块
+    /** 双人局的中立派系；3~5 人局是 null */
+    neutral: NeutralFaction | null;
 }
 
 // ---------- 流程 ----------
@@ -570,6 +588,7 @@ export type GameEvent =
     | { type: "annexPlaced"; seat: Seat; hex: HexId }  // 放了附楼
     | { type: "towerSwapped"; seat: Seat; tower: HexId; guild: HexId }  // 奥马尔（DIY）：tower 格上的塔和 guild 格上的行会对调了
     | { type: "downgraded"; seat: Seat; hex: HexId; from: BuildingType; to: BuildingType }  // 建筑降级（宫殿板块 3：学校变回行会）
+    | { type: "areaTileRevealed"; area: number }  // 双人局第 6 轮开始时翻开区域计分板块
     | { type: "gameEnded"; scores: FinalScore[] };  // 游戏结束
 
 // ---------- 违规原因（服务器 ctx.reject 的 reason） ----------

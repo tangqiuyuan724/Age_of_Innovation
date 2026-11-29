@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { applyMove, createGame, getLegalMoves, type GameState, type Move, type Seat, type SetupOptions } from "@aoi/engine/aoi";
-import { replay } from "../src/rooms/replay.js";
+import { recordGame, recordedGameJson, replay } from "../src/rooms/replay.js";
 import type { SavedGame } from "../src/rooms/store.js";
 
 /** 测试用的随机数：同一个种子每次挑的都一样 */
@@ -54,5 +54,31 @@ describe("replay：用存档把局面重新算出来", () => {
         const broken = [...live.moves];
         broken[4] = { seat: broken[4].seat, move: { t: "pass", bonusTile: null } };
         expect(() => replay(saved(broken))).toThrow("第 5 步");
+    });
+});
+
+describe("recordGame：把打完的一局导出来", () => {
+    const two: SetupOptions = { playerCount: 2, mapId: "aoi-base", setupMode: { kind: "sets" } };
+    const finished = playRandom(two, "record-test", 5000);
+    const game: SavedGame = {
+        code: "FGHJK", options: two, seed: "record-test", contractVersion: 15, moves: finished.moves,
+        seats: [{ seat: 0, nickname: "甲", seatToken: "secret-0" }, { seat: 1, nickname: "乙", seatToken: "secret-1" }],
+    };
+
+    it("打完的局：带上终局分，不带座位令牌", () => {
+        expect(finished.state.phase).toBe("ended");
+        const recorded = recordGame(game);
+        expect(recorded.finalScores).toEqual(finished.state.finalScores);
+        expect(recorded.moves).toEqual(finished.moves);
+        expect(JSON.stringify(recorded)).not.toContain("secret");
+    });
+    it("没打完的局：抛错", () => {
+        expect(() => recordGame({ ...game, moves: finished.moves.slice(0, 30) })).toThrow("还没打完");
+    });
+    it("写成的 JSON 读回来和原来一样；每一步占一行", () => {
+        const recorded = recordGame(game);
+        const text = recordedGameJson(recorded);
+        expect(JSON.parse(text)).toEqual(recorded);
+        expect(text.split("\n").filter((line) => line.startsWith("    {\"seat\"")).length).toBe(recorded.moves.length);
     });
 });

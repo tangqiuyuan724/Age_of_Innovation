@@ -67,6 +67,13 @@ export const AREA_SCORE_POINTS: readonly number[] = [18, 12, 6];    // 区域分
 export const SCIENCE_SCORE_POINTS: readonly number[] = [8, 4, 2];   // 学科分数
 export const COINS_PER_VP = 5;  // 1vp/5c
 
+/** 双人局的 4 块区域计分板块上印的数字。来源：规则书"双人游戏"（板块背面一样，抽一块背面朝上放着） */
+export const AREA_SCORE_TILES: readonly number[] = [12, 13, 14, 15];
+/** 双人局中立派系的学科标记开局放在几级 */
+export const NEUTRAL_START_LEVEL = 2;
+/** 双人局中立派系的学者放在每门学科的第几个学者格（下标，0 是升 3 级的那格）：放在第一个升 2 级的格子 */
+export const NEUTRAL_SCHOLAR_SPACE = 1;
+
 /** 每种建筑的总数，也就是规划板上这一行的格子数。来源：规划板 */
 export const BUILDINGS_TOTAL: Record<BuildingType, number> = {
     workshop: 9, guild: 4, school: 3, university: 1, palace: 1,

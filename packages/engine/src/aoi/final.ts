@@ -3,7 +3,7 @@
 //    按座数排名，第 1、2、3 名 18、12、6 分，并列的平分（向下取整）
 //  - 学科：每门学科按等级排名，8、4、2 分，并列的平分；0 级不参加
 //  - 资源：金币、工具、书、学者、碗 III 里的能量各算 1 金币，每 5 金币 1 分
-// 双人局的特殊规则（中立学科标记、区域计分板块）在 M3 加。
+// 双人局：中立派系也一起排名（区域按区域计分板块上的数字，学科按它的学科标记），但它自己不得分（twoPlayer.ts）
 import { AREA_SCORE_POINTS, COINS_PER_VP, DISCIPLINES, SCIENCE_SCORE_POINTS } from "./constants.js";
 import { flightVp } from "./flight.js";
 import { factionOf } from "./faction.js";
@@ -41,10 +41,17 @@ export function resourceValue(p: PlayerState): number {
 
 /** 算出每个人的终局分：breakdown 里 game 是游戏中拿到的分，另外三项是终局加的分 */
 export function finalScores(state: GameState): FinalScore[] {
-    const area = rankPoints(state.players.map((p) => largestArea(state, p.seat)), AREA_SCORE_POINTS);
+    // 双人局把中立派系排在最后面一起比；排完它那一份不要（下面只按玩家的下标取）
+    const neutral = state.board.neutral;
+    const withNeutral = (values: number[], value: number) => (neutral === null ? values : [...values, value]);
+    const area = rankPoints(
+        withNeutral(state.players.map((p) => largestArea(state, p.seat)), neutral?.area ?? 0),
+        AREA_SCORE_POINTS,
+    );
     const science = state.players.map(() => 0);
     for (const d of DISCIPLINES) {
-        rankPoints(state.players.map((p) => p.science[d]), SCIENCE_SCORE_POINTS).forEach((vp, i) => (science[i] += vp));
+        const points = rankPoints(withNeutral(state.players.map((p) => p.science[d]), neutral?.science[d] ?? 0), SCIENCE_SCORE_POINTS);
+        state.players.forEach((_, i) => (science[i] += points[i]));
     }
     return state.players.map((p, i) => {
         const breakdown = {

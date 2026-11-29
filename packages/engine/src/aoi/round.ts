@@ -18,6 +18,9 @@ import type { Decision, GameEvent, GameState, PlayerState, ResourceBundle, Seat 
  */
 export function startRound(state: GameState): Applied {
     const events: GameEvent[] = [{ type: "phase", round: state.round, phase: "income" }];
+    // 双人局：第 6 轮开始时翻开区域计分板块
+    const neutral = state.board.neutral;
+    if (neutral !== null && state.round === LAST_ROUND) events.push({ type: "areaTileRevealed", area: neutral.area! });
     for (const p of state.players) {
         const income = incomeOf(p);
         if (Object.keys(income).length > 0) events.push({ type: "resources", seat: p.seat, delta: income, reason: "income" });
