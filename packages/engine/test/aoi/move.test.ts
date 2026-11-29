@@ -31,9 +31,6 @@ describe("validateMove / applyMove：按指令种类分给各自的函数", () =
         expect(validateMove(state, swamp, answer)).toBeNull();
         expect(applyMove(state, swamp, answer).state.pending).toEqual([]);
     });
-    it("还没实现的主行动（研发创新板块在 M3）：bad-move", () => {
-        expect(validateMove(game, first, { t: "developInnovation", tile: "x", books: {} })).toBe("bad-move");
-    });
     it("每执行一条指令，version 加 1；传入的状态不变", () => {
         const { state } = applyMove(game, first, toCoin);
         expect(state.version).toBe(game.version + 1);

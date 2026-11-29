@@ -4,7 +4,7 @@ import { describe, it, expect } from "vitest";
 import {
     BRIDGES_TOTAL, BUILDINGS_TOTAL, DISCIPLINES, SCHOLARS_TOTAL, SCIENCE_MAX,
     applyMove, createGame, getLegalMoves,
-    type BuildingType, type GameState, type Move, type SetupMode,
+    type BuildingType, type GameState, type Move, type PlayerState, type SetupMode,
 } from "../../src/aoi/index.ts";
 
 /** 测试自己用的随机数（和引擎的分开）：同一个种子每次挑的都一样，出了错能重现 */
@@ -40,6 +40,11 @@ function pick(state: GameState, moves: Move[], random: () => number): Move {
     if (builds.length > 0 && random() < 0.7) return any(builds);
     if (main.length === 0 || (passes.length > 0 && random() < 0.15)) return any(passes);
     return any(main);
+}
+
+/** 能量指示物一共几个。创新板块"宫殿"另外放进碗 III 的 3 个不算 */
+function tokens(p: PlayerState): number {
+    return p.power[0] + p.power[1] + p.power[2] - (p.innovations.includes("palace") ? 3 : 0);
 }
 
 /** 每一步之后都要成立的事。出错时抛出的信息里写着是哪一条 */
@@ -85,12 +90,12 @@ function playOut(playerCount: number, setupMode: SetupMode, seed: number): { sta
         const seat = state.pending[0]?.seat ?? state.turn!.seat;
         const moves = getLegalMoves(state, seat);
         expect(moves.length, `${label}：座位 ${seat} 没有能做的事，卡住了`).toBeGreaterThan(0);
-        // 能量碗里的能量只会因为牺牲变少，不会凭空变多
-        const before = state.players.map((p) => p.power[0] + p.power[1] + p.power[2]);
+        // 能量碗里的能量只会因为牺牲变少，不会凭空变多（创新板块"宫殿"给的 3 个除外）
+        const before = state.players.map(tokens);
         state = applyMove(state, seat, pick(state, moves, random)).state;
         state.players.forEach((p, i) => {
             if (i >= before.length) return; // 开局刚选完组合，这一步之前还没有这位玩家
-            expect(p.power[0] + p.power[1] + p.power[2], `${label}：座位 ${i} 的能量变多了`).toBeLessThanOrEqual(before[i]);
+            expect(tokens(p), `${label}：座位 ${i} 的能量变多了`).toBeLessThanOrEqual(before[i]);
         });
         checkInvariants(state, label);
         steps++;
@@ -107,15 +112,15 @@ describe("随机对局", () => {
     // 每种开法打两局（种子不同）
     cases.flatMap(([playerCount, setupMode], i) => [[playerCount, setupMode, i + 1], [playerCount, setupMode, i + 101]] as const)
         .forEach(([playerCount, setupMode, seed]) => {
-        it(`${playerCount} 人、${setupMode.kind === "sets" ? "固定组合" : "轮抽"}、种子 ${seed}：打到第 6 轮结束，终局分对得上`, () => {
-            const { state } = playOut(playerCount, setupMode, seed);
-            expect(state.round).toBe(6);
-            expect(state.finalScores).toHaveLength(playerCount);
-            for (const s of state.finalScores!) {
-                const b = s.breakdown;
-                expect(s.total).toBe(b.game + b.area + b.science + b.resources);
-                expect(state.players[s.seat].vp).toBe(s.total);
-            }
+            it(`${playerCount} 人、${setupMode.kind === "sets" ? "固定组合" : "轮抽"}、种子 ${seed}：打到第 6 轮结束，终局分对得上`, () => {
+                const { state } = playOut(playerCount, setupMode, seed);
+                expect(state.round).toBe(6);
+                expect(state.finalScores).toHaveLength(playerCount);
+                for (const s of state.finalScores!) {
+                    const b = s.breakdown;
+                    expect(s.total).toBe(b.game + b.area + b.science + b.resources);
+                    expect(state.players[s.seat].vp).toBe(s.total);
+                }
+            });
         });
-    });
 });

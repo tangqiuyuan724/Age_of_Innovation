@@ -12,6 +12,7 @@ import { BOOK_ACTION_IDS } from "./content/tiles.js";
 import { FINAL_ROUND_SCORE_IDS, ROUND_SCORE_IDS, pickFinalRoundScore, pickRoundScores } from "./content/roundScores.js";
 import { CITY_TILE_COPIES, CITY_TILE_IDS } from "./content/cityTiles.js";
 import { COMPETENCY_IDS, layCompetencies } from "./content/competencies.js";
+import { INNOVATION_IDS, layInnovations } from "./content/innovations.js";
 import { initialHexes, parseMap } from "./map.js";
 import { addBundles, gainResources } from "./resources.js";
 import { randomInt, seedFromString, shuffle } from "./rng.js";
@@ -79,6 +80,9 @@ export function createGame(options: SetupOptions, seed: string): GameState {
     const roundScores = pickRoundScores(take(ROUND_SCORE_IDS));
     // 终局回合计分板块不能和第 6 轮的回合计分板块是同一种建筑
     const finalRoundScore = pickFinalRoundScore(take(FINAL_ROUND_SCORE_IDS), roundScores[5]);
+    const competencyGrid = layCompetencies(take(COMPETENCY_IDS));
+    // 创新板块最后洗：放在别的东西后面，同一个种子开出来的局别的地方都和以前一样
+    const innovationDisplay = layInnovations(take(INNOVATION_IDS), n);
 
     const state: GameState = {
         contractVersion: CONTRACT_VERSION,
@@ -111,8 +115,8 @@ export function createGame(options: SetupOptions, seed: string): GameState {
             roundScores,
             finalRoundScore,
             bonusTiles: bonusOnBoard.map((id) => ({ id, coins: 1 })),
-            innovationsAvailable: [],
-            competencyGrid: layCompetencies(take(COMPETENCY_IDS)),
+            innovationDisplay,
+            competencyGrid,
             competenciesLeft: Object.fromEntries(COMPETENCY_IDS.map((id) => [id, COMPETENCY_COPIES])) as Record<CompetencyId, number>,
             palaceTilesAvailable: palaceTiles,
             cityTilesLeft: Object.fromEntries(CITY_TILE_IDS.map((id) => [id, CITY_TILE_COPIES])) as Record<CityTileId, number>,

@@ -8,6 +8,7 @@ import { DISCIPLINES } from "./constants.js";
 import { convert } from "./convert.js";
 import { applyDecide, validateDecide } from "./decide.js";
 import { applyEndTurn, validateEndTurn } from "./endturn.js";
+import { applyDevelopInnovation, validateDevelopInnovation } from "./innovation.js";
 import { applyPass, validatePass } from "./pass.js";
 import { sacrificePower } from "./power.js";
 import { applyPowerAction, validatePowerAction } from "./powerActions.js";
@@ -37,9 +38,7 @@ export function validateMove(state: GameState, seat: Seat, move: Move): RuleErro
         case "specialAction": return validateSpecialAction(state, seat, move.source, move.hex);
         case "placeAnnex": return validatePlaceAnnex(state, seat, move.hex);
         case "pass": return validatePass(state, seat, move.bonusTile);
-        // 研发创新板块在 M3-3 实现
-        case "developInnovation":
-            return "bad-move";
+        case "developInnovation": return validateDevelopInnovation(state, seat, move.tile, move.books);
         default: {
             const unhandled: never = move;
             return unhandled;
@@ -97,8 +96,11 @@ function dispatch(state: GameState, seat: Seat, move: Move): Applied {
         case "specialAction": return applySpecialAction(state, seat, move.source, move.hex);
         case "placeAnnex": return applyPlaceAnnex(state, seat, move.hex);
         case "pass": return applyPass(state, seat, move.bonusTile);
-        default:
-            throw new Error(`还没实现的指令：${move.t}`);
+        case "developInnovation": return applyDevelopInnovation(state, seat, move.tile, move.books);
+        default: {
+            const unhandled: never = move;
+            throw new Error(`不认识的指令：${JSON.stringify(unhandled)}`);
+        }
     }
 }
 

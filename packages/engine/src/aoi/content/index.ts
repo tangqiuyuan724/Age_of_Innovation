@@ -7,3 +7,4 @@ export * from "./maps.js";
 export * from "./competencies.js";
 export * from "./roundScores.js";
 export * from "./cityTiles.js";
+export * from "./innovations.js";

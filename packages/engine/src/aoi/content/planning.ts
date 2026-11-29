@@ -28,6 +28,8 @@ export interface PlanningDisplay {
      */
     sailingRewards: ResourceBundle[];
     terraformingRewards: ResourceBundle[];
+    /** 规划板右边放创新板块的 3 格，从下往上：放上去要另付几本任选颜色的书 */
+    innovationBooks: number[];
 }
 
 const TOOL: ResourceBundle = { tools: 1 };
@@ -56,6 +58,7 @@ function display(id: PlanningId, overrides: Partial<PlanningDisplay> = {}): Plan
         terraformingCost: { coins: 5, tools: 1, scholars: 1 },
         sailingRewards: [{}, { vp: 2 }, { books: { gray: 2 } }, { vp: 4 }],
         terraformingRewards: [{}, { books: { gray: 2 } }, { vp: 6 }],
+        innovationBooks: [0, 1, 2],
         ...overrides,
     };
 }
@@ -74,7 +77,8 @@ export const PLANNING_DISPLAYS: Record<PlanningId, PlanningDisplay> = {
             guild: [{ power: 1, coins: 3 }, ...STANDARD_INCOME.guild.slice(1)],
         },
     }),
-    wasteland: display("wasteland", { start: { books: { gray: 1 }, tools: 4, coins: 15 } }),
+        // 荒地的第 2 块创新板块不用另付书
+    wasteland: display("wasteland", { start: { books: { gray: 1 }, tools: 4, coins: 15 }, innovationBooks: [0, 0, 2] }),
 };
 
 /** 7 块规划板的编号，顺序和地形轮一样 */

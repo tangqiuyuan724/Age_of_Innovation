@@ -105,6 +105,16 @@ describe("MoveSchema：指令的格式检查", () => {
         expect(MoveSchema.safeParse({ t: "decide", id: "x", choice: { kind: "riverCity", skip: true } }).success).toBe(false);
     });
 
+    it("研发创新、创新板块的特殊行动", () => {
+        const good: Move[] = [
+            { t: "developInnovation", tile: "steamPower", books: { banking: 2, law: 3 } },
+            { t: "specialAction", source: "innovation:professors" },
+        ];
+        for (const move of good) expect(MoveSchema.parse(move)).toEqual(move);
+        expect(MoveSchema.safeParse({ t: "developInnovation", tile: "rocket", books: {} }).success).toBe(false);
+        expect(MoveSchema.safeParse({ t: "developInnovation", tile: "census", books: { gray: 5 } }).success).toBe(false);
+    });
+
     it("多出来的字段会被去掉", () => {
         expect(MoveSchema.parse({ t: "endTurn", cheat: 999 })).toEqual({ t: "endTurn" });
     });

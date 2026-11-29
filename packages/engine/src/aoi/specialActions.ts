@@ -1,11 +1,13 @@
 // 主行动"特殊行动"：橙色八边形，每轮一次，不用付任何东西。source 说明是哪一个：
 //  - "bonus:板块编号"：回合奖励板块上的，有 3 个：免费 1 铲改造并建造、免费建桥、任选学科前进 1 级
-//  - "competency:板块编号"：能力板块上的（M3-1），现在只有"获得 4 能量"
-//  - "palace:板块编号"：宫殿板块上的（M3-2），宫殿建好以后才能用。宫殿板块 3、4 要用 hex 说明对哪座建筑做
-// 以后创新板块、派系的特殊行动也在这里加新的来源。
+//  - "competency:板块编号"：能力板块上的，现在只有"获得 4 能量"
+//  - "palace:板块编号"：宫殿板块上的，宫殿建好以后才能用。宫殿板块 3、4 要用 hex 说明对哪座建筑做
+//  - "innovation:板块编号"：创新板块上的，有 2 个：1 铲改造并建造、1 学者和 3 分
+// 以后派系的特殊行动也在这里加新的来源。
 // 特殊行动随时能做（每轮一次），排出来的铲子、建桥、学科前进的决策都可以选放弃。
 import { BONUS_TILES } from "./content/bonusTiles.js";
 import { COMPETENCIES } from "./content/competencies.js";
+import { INNOVATIONS, type InnovationDef } from "./content/innovations.js";
 import { PALACE_TILES, type PalaceSpecial } from "./content/palaceTiles.js";
 import { activePalace } from "./palace.js";
 import { gainResources } from "./resources.js";
@@ -31,13 +33,20 @@ function palaceSpecialOf(state: GameState, seat: Seat, source: string): PalaceSp
     return tile !== null && source === `palace:${tile}` ? PALACE_TILES[tile].special : undefined;
 }
 
+/** source 是 "innovation:板块编号"，而且这位玩家有这块：返回这块板块的特殊行动，否则返回 undefined */
+function innovationSpecialOf(state: GameState, seat: Seat, source: string): InnovationDef["special"] {
+    const tile = state.players[seat].innovations.find((i) => source === `innovation:${i}`);
+    return tile === undefined ? undefined : INNOVATIONS[tile].special;
+}
+
 /** 这个来源有没有特殊行动 */
 function hasSpecial(state: GameState, seat: Seat, source: string): boolean {
     const tile = bonusTileOf(state, seat, source);
     if (tile !== null) return BONUS_TILES[tile].special !== undefined;
     const competency = competencyOf(state, seat, source);
     if (competency !== null) return COMPETENCIES[competency].special !== undefined;
-    return palaceSpecialOf(state, seat, source) !== undefined;
+    if (palaceSpecialOf(state, seat, source) !== undefined) return true;
+    return innovationSpecialOf(state, seat, source) !== undefined;
 }
 
 /**
@@ -93,6 +102,7 @@ export function applySpecialAction(state: GameState, seat: Seat, source: string,
     const tile = bonusTileOf(state, seat, source);
     const competency = competencyOf(state, seat, source);
     const palace = palaceSpecialOf(state, seat, source);
+    const innovation = innovationSpecialOf(state, seat, source);
     if (tile !== null) {
         const special = BONUS_TILES[tile].special;
         if (special === "spade") pending.push({ id, seat, kind: "spades", spades: 1, canBuild: true });
@@ -113,6 +123,9 @@ export function applySpecialAction(state: GameState, seat: Seat, source: string,
             hexes = { ...hexes, [hex]: toGuild(hex) };
             events.push({ type: "upgraded", seat, hex, from: "workshop", to: "guild" });
         }
+    } else if (innovation !== undefined) {
+        if (innovation.gain !== undefined) gain(innovation.gain);
+        if (innovation.spades !== undefined) pending.push({ id, seat, kind: "spades", spades: innovation.spades, canBuild: true });
     }
     return {
         state: {

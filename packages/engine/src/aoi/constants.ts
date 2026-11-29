@@ -50,7 +50,9 @@ export const STARTING_POWER: Record<Terrain, PowerBowls> = {
 export const STARTING_VP = 20;
 export const SCHOLARS_TOTAL = 7;
 export const BRIDGES_TOTAL = 3;
+/** 每人最多研发 3 块创新板块（规划板右边只有 3 格）；还没建宫殿的人研发时另付 5 金币。来源：规则书"研发创新" */
 export const MAX_INNOVATIONS = 3;
+export const INNOVATION_COINS_WITHOUT_PALACE = 5;
 
 /** 学科：最高 12 级；超过 7 级需要钥匙；12 级每门学科只能一人 */
 export const SCIENCE_MAX = 12;

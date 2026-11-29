@@ -5,7 +5,7 @@
 // 所有类型都必须能直接 JSON 序列化：不用 class、Map、Set、Date。
 // ============================================================
 
-export const CONTRACT_VERSION = 12;
+export const CONTRACT_VERSION = 13;
 
 // ---------- 基础 ----------
 
@@ -68,7 +68,26 @@ export type FactionId =
 /** 规划板：7 块，每块对应一种家园地形，所以直接用地形当编号 */
 export type PlanningId = Terrain;
 export type PalaceTileId = number; // 宫殿板块 1~17，效果见 content/palaceTiles.ts
-export type InnovationId = string;  // 大创板块
+/** 18 种创新板块。效果见 content/innovations.ts。顺序和图片编号 85~102 一样 */
+export type InnovationId =
+    | "palace"         // 宫殿：放一座中立宫殿，碗 III 加 3 个能量指示物；收入 6 能量
+    | "colleges"       // 高等学院：每座学校 5 分
+    | "workshop"       // 工坊：放一座中立工坊，1 工具；收入 3 工具
+    | "libraries"      // 图书馆：最高的两门学科加起来有几级就得几分
+    | "steel"          // 炼钢厂：连着自己建筑的桥每座 6 分
+    | "school"         // 学校：放一座中立学校，拿一块能力板块
+    | "university"     // 大学：放一座中立大学（不拿能力板块）；收入 1 分、1 学者
+    | "monument"       // 纪念碑：放一座中立纪念碑，7 分
+    | "guild"          // 公会：放一座中立行会，3 金币；收入 6 金币
+    | "deusExMachina"  // 机械神：每门学科前进 2 级；特殊行动：1 铲改造并建造
+    | "tradingRoutes"  // 商贸之路：pass 时行会 1 / 2 / 3 / 4+ 座得 3 / 5 / 7 / 10 分
+    | "professors"     // 教授：特殊行动：1 学者、3 分
+    | "communications" // 通讯：建筑分成几组，每组 3 分
+    | "architecture"   // 建筑学：有几种不同形状的建筑就任选学科前进几级，另得 10 分
+    | "steamPower"     // 蒸汽动力：1 学者，航行轨、改造轨各免费前进 1 格
+    | "leagueOfCities" // 城市联盟：每个城市板块 6 分
+    | "sewerage"       // 排水系统：每座工坊 2 分
+    | "census";        // 人口普查：9~10 / 11~12 / 13+ 座建筑得 12 / 18 / 24 分
 /** 12 种能力板块（每种 4 张）。效果见 content/competencies.ts。顺序和图片编号 #1~#12 一样 */
 export type CompetencyId =
     | "incomeBookPower"   // #1 收入：1 本任选颜色的书、1 能量
@@ -263,7 +282,8 @@ export interface PlayerState {
 
     /** 宫殿板块。固定组合开局：升级宫殿时才选；轮抽开局：一开始就有，宫殿建好后才生效 */
     palaceTile: PalaceTileId | null;
-    innovations: InnovationId[];    // 大创板块
+    /** 研发了的创新板块，按放上规划板的先后（规划板右边从下往上放）。最多 3 块 */
+    innovations: InnovationId[];
     competencies: CompetencyId[];   // 能力板块
     cityTiles: CityTileId[];    // 城市板块
     bonusTile: BonusTileId | null;  // 奖励板块
@@ -321,6 +341,18 @@ export interface DraftPool {
     picks: DraftPicks[];
 }
 
+/** 创新展示区的一格，上面放着一块创新板块 */
+export interface InnovationSpace {
+    tile: InnovationId;
+    /**
+     * 研发要付的书：学科颜色是指定颜色，灰色是任选颜色。
+     * 另外，没建宫殿的人还要付 5 金币；规划板上放板块的那一格可能还要加书（见 content/planning.ts）
+     */
+    books: Partial<Record<BookColor, number>>;
+    /** 被谁拿走了；还在展示区上是 null */
+    takenBy: Seat | null;
+}
+
 export interface BoardState {
     /** 固定组合开局的 7 组选择（选完后留着，前端可以显示谁选了什么）；轮抽开局时为空数组 */
     setupSets: SetupSet[];
@@ -339,7 +371,11 @@ export interface BoardState {
     finalRoundScore: FinalRoundScoreId; // 终局回合计分板块
     /** 场上可选的回合奖励板块（含上面累积的金币） */
     bonusTiles: BonusTileOnBoard[];
-    innovationsAvailable: InnovationId[];   // 可选的大创板块
+    /**
+     * 创新展示区上半部分的格子，开局按人数摆好（content/innovations.ts 的 layInnovations）。
+     * 被拿走的格子还留着，takenBy 记下是谁拿的
+     */
+    innovationDisplay: InnovationSpace[];
     /**
      * 能力板块展示区：每门学科一列，每列从上到下 3 格，开局随机摆放。
      * 从第 1、2、3 行拿，分别得到这一列学科的 3 级 / 2 级 + 1 本书 / 1 级 + 2 本书
@@ -476,11 +512,12 @@ export type Move =
     | { t: "upgrade"; hex: HexId; to: "guild" | "school" | "palace" | "university" }    // 升级建筑
     | { t: "advanceTrack"; track: "sailing" | "terraforming" }  // 升级航行/改造轨
     | { t: "sendScholar"; discipline: Discipline; space: number | "return" }    // 学者爬轨
-    | { t: "developInnovation"; tile: InnovationId; books: BookPayment }    // 买大创
+    /** 研发创新：tile 是展示区上的哪一块；books 写清楚每种颜色付几本（规划板那一格要加的书也算在里面） */
+    | { t: "developInnovation"; tile: InnovationId; books: BookPayment }
     | { t: "powerAction"; id: PowerActionId }   // 能量行动
     /** freeGuild（免费把工坊升成行会）要用 hex 说明升哪一个；别的书本行动不填 hex */
     | { t: "bookAction"; id: BookActionId; books: BookPayment; hex?: HexId }
-    /** source：特殊行动从哪来。回合奖励板块上的写成 "bonus:板块编号"（比如 "bonus:spadeAction"），能力板块上的写成 "competency:板块编号"，宫殿板块上的写成 "palace:板块编号" */
+    /** source：特殊行动从哪来。回合奖励板块上的写成 "bonus:板块编号"（比如 "bonus:spadeAction"），能力板块上的写成 "competency:板块编号"，宫殿板块上的写成 "palace:板块编号"，创新板块上的写成 "innovation:板块编号" */
     /** 宫殿板块 3、4 的特殊行动要用 hex 说明对哪座建筑做；别的特殊行动不填 hex */
     | { t: "specialAction"; source: string; hex?: HexId }
     /** 把一个手上的中立附楼放到自己的一座建筑上（这座建筑还没有附楼） */

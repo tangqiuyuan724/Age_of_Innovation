@@ -1,12 +1,13 @@
 // 主行动"pass"：这一轮不再行动。
 //  1. 拿手上回合奖励板块的 pass 奖励（按自己的某种建筑数量得分、或者学科前进），
-//     再拿能力板块的 pass 奖励（M3-1）
+//     再拿能力板块、宫殿板块、创新板块的 pass 奖励
 //  2. 从场上拿一块新的回合奖励板块，连同上面积攒的金币（第 6 轮没有这一步）
 //  3. 旧的板块放回场上，正面朝上，上面没有金币
 //  4. 下一轮的行动顺序按 pass 的先后排
 import { DISCIPLINES, LAST_ROUND } from "./constants.js";
 import { BONUS_TILES } from "./content/bonusTiles.js";
 import { COMPETENCIES } from "./content/competencies.js";
+import { innovationPassVp } from "./innovation.js";
 import { palacePassVp } from "./palace.js";
 import { sacrificePower } from "./power.js";
 import { structuresOf } from "./reach.js";
@@ -71,6 +72,12 @@ export function applyPass(state: GameState, seat: Seat, bonusTile: BonusTileId |
         player = { ...player, vp: player.vp + fromPalace };
         events.push({ type: "resources", seat, delta: { vp: fromPalace }, reason: "palacePass" });
     }
+    const fromInnovations = innovationPassVp(state, seat);
+    if (fromInnovations > 0) {
+        player = { ...player, vp: player.vp + fromInnovations };
+        events.push({ type: "resources", seat, delta: { vp: fromInnovations }, reason: "innovationPass" });
+    }
+
 
     // 2、3. 换回合奖励板块（第 6 轮不换）
     let tiles = state.board.bonusTiles;

@@ -2,14 +2,16 @@
 // 用处：前端高亮能点的东西；测试里的随机对局机器人。
 //  - 有人在等决定时，只有那个人能回应第一个决定
 //  - 自由行动（转换、牺牲能量）只列"做 1 次"的；隔河组城每格能用的河一条
-//  - 书本行动、选书的颜色列出所有付法 / 分法
+//  - 书本行动、研发创新、选书的颜色列出所有付法 / 分法
 import { BOOK_ACTION_COST, DISCIPLINES, LAST_ROUND, POWER_ACTION_COST, UPGRADE_FROM } from "./constants.js";
 import { COMPETENCIES } from "./content/competencies.js";
+import { INNOVATIONS } from "./content/innovations.js";
 import { PALACE_TILES } from "./content/palaceTiles.js";
 import { activePalace } from "./palace.js";
 import { CONVERSIONS } from "./convert.js";
 import { bridgeOptions } from "./bridge.js";
 import { riverCityOptions } from "./city.js";
+import { innovationCost } from "./innovation.js";
 import { validateMove } from "./move.js";
 import { terrainDistance } from "./terrain.js";
 import type {
@@ -156,9 +158,18 @@ function turnMoves(state: GameState, seat: Seat): Move[] {
             if (id === "freeGuild") for (const hex of workshops) moves.push({ t: "bookAction", id, books, hex });
         }
     }
+    // 研发创新：展示区上每一块，每一种付法
+    for (const space of state.board.innovationDisplay) {
+        if (space.takenBy !== null) continue;
+        const total = Object.values(innovationCost(p, space).books).reduce((sum, n) => sum + n, 0);
+        for (const books of bookSplits(total, p.books)) moves.push({ t: "developInnovation", tile: space.tile, books });
+    }
     if (p.bonusTile !== null) moves.push({ t: "specialAction", source: `bonus:${p.bonusTile}` });
     for (const c of p.competencies) {
         if (COMPETENCIES[c].special !== undefined) moves.push({ t: "specialAction", source: `competency:${c}` });
+    }
+    for (const i of p.innovations) {
+        if (INNOVATIONS[i].special !== undefined) moves.push({ t: "specialAction", source: `innovation:${i}` });
     }
     // 宫殿板块的特殊行动；3、4 对自己的每座建筑各列一条（4 还可以不填 hex，放弃升级）
     const palace = activePalace(p);
