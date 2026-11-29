@@ -1,0 +1,137 @@
+// 派系能力（M3-5）。数据在 content/factions.ts。
+//  - factionOf：这位玩家的派系在这局实际用的那一份（官方版；开了"派系强化包""DIY 平衡"时盖上改过的项）
+//  - factionTriggers：一步做完以后，看发生了哪些事，给派系能力的奖励（applyMove 里调用）
+//  - 奥马尔（DIY）建大学时的"塔和行会对调"：决策 swapTower
+// 别的派系能力写在用到它的地方：圣者在 round.ts（科学奖励），魔术师在 powerActions.ts，
+// 哲学家、通灵者的特殊行动在 specialActions.ts。
+import { competencyOptions, competencyPosition } from "./competency.js";
+import { factionDef, type FactionDef } from "./content/factions.js";
+import { gainResources, scaleBundle } from "./resources.js";
+import { geometryOf } from "./reach.js";
+import { isRiverside } from "./roundScore.js";
+import { terrainDistance } from "./terrain.js";
+import type { Applied } from "./turn.js";
+import type { CompetencyId, Decision, GameEvent, GameState, HexId, ResourceBundle, RuleError, Seat } from "./types.js";
+
+/** seat 的派系在这局用的那一份 */
+export function factionOf(state: GameState, seat: Seat): FactionDef {
+    return factionDef(state.players[seat].faction, state.options);
+}
+
+/**
+ * 把 decisions 插到城市 cityId 的"选城市板块"决策后面；没有这个决策（城市板块拿完了）就插在最前面。
+ * 这样组成城市以后，先选城市板块，再做派系给的事
+ */
+function afterCityTile(pending: Decision[], cityId: number, decisions: Decision[]): Decision[] {
+    const i = pending.findIndex((d) => d.kind === "cityTile" && d.cityId === cityId);
+    return [...pending.slice(0, i + 1), ...decisions, ...pending.slice(i + 1)];
+}
+
+/**
+ * 这一步发生的事触发的派系能力：
+ *  - 改造了地形：每用一把铲子，得到 perSpade（哥布林）
+ *  - 在河边建了工坊：得到 riverWorkshop（航海家，开局放的工坊不算）
+ *  - 组成了城市：任选学科前进几次、几本任选颜色的书（猫人族）；
+ *    几能量，再来一次改造并建造：1 把免费铲子，建工坊不花钱（蜥蜴）
+ *  - 拿了能力板块：另外拿 1 本这一列学科的书（哲学家）
+ *  - 建了工坊、规划板上的工坊第一次都建出去了：拿一块能力板块（僧侣 DIY，一局一次）
+ * 资源马上加，事件的 reason 是 "faction"；要玩家选的排成决策
+ */
+export function factionTriggers(state: GameState, events: GameEvent[]): Applied {
+    let next = state;
+    const out: GameEvent[] = [];
+    const gain = (seat: Seat, bundle: ResourceBundle, id: string) => {
+        const gained = gainResources(next.players[seat], bundle);
+        const pending: Decision[] = gained.bookChoices > 0
+            ? [{ id: `${id}-books`, seat, kind: "bookColor", count: gained.bookChoices }, ...next.pending]
+            : next.pending;
+        next = { ...next, players: next.players.map((p) => (p.seat === seat ? gained.player : p)), pending };
+        out.push({ type: "resources", seat, delta: bundle, reason: "faction" });
+    };
+    for (const e of events) {
+        if (!("seat" in e)) continue;
+        const def = factionOf(next, e.seat);
+        const id = `faction-${state.version}-${out.length}`;
+        if (e.type === "terraformed" && def.perSpade !== undefined) {
+            gain(e.seat, scaleBundle(def.perSpade, terrainDistance(e.from, e.to)), id);
+        }
+        if (e.type === "built" && e.structure === "workshop" && def.riverWorkshop !== undefined
+            && next.phase !== "setup" && isRiverside(geometryOf(next), e.hex)) {
+            gain(e.seat, def.riverWorkshop, id);
+        }
+        if (e.type === "built" && e.structure === "workshop" && def.allWorkshopsCompetency === true) {
+            const p = next.players[e.seat];
+            const options = competencyOptions(next, e.seat);
+            if (p.buildingsLeft.workshop === 0 && p.factionBonusUsed !== true && options.length > 0) {
+                next = {
+                    ...next,
+                    players: next.players.map((q) => (q.seat === e.seat ? { ...q, factionBonusUsed: true } : q)),
+                    pending: [{ id: `${id}-competency`, seat: e.seat, kind: "competency", options }, ...next.pending],
+                };
+            }
+        }
+        if (e.type === "tileTaken" && e.kind === "competency" && def.competencyBook === true) {
+            const { discipline } = competencyPosition(next, e.tile as CompetencyId);
+            gain(e.seat, { books: { [discipline]: 1 } }, id);
+        }
+        if (e.type === "cityFounded" && def.city !== undefined) {
+            const decisions: Decision[] = [];
+            for (let i = 0; i < (def.city.levels ?? 0); i++) {
+                decisions.push({ id: `${id}-level-${i}`, seat: e.seat, kind: "scienceLevels", levels: 1 });
+            }
+            if ((def.city.power ?? 0) > 0) gain(e.seat, { power: def.city.power! }, id);
+            if (def.city.spadeAndWorkshop === true) {
+                decisions.push({ id: `${id}-spade`, seat: e.seat, kind: "spades", spades: 1, canBuild: true, freeWorkshop: true });
+            }
+            if ((def.city.books ?? 0) > 0) {
+                const books = { books: { gray: def.city.books! } };
+                next = { ...next, players: next.players.map((p) => (p.seat === e.seat ? gainResources(p, books).player : p)) };
+                out.push({ type: "resources", seat: e.seat, delta: books, reason: "faction" });
+                decisions.push({ id: `${id}-books`, seat: e.seat, kind: "bookColor", count: def.city.books! });
+            }
+            next = { ...next, pending: afterCityTile(next.pending, e.cityId, decisions) };
+        }
+    }
+    return { state: next, events: out };
+}
+
+// ---------- 奥马尔（DIY）：建大学时，塔和行会对调 ----------
+
+/** seat 现在能对调的所有（塔，行会）：自己的每一座塔配自己的每一座行会（中立的也算） */
+export function swapTowerOptions(state: GameState, seat: Seat): { tower: HexId; guild: HexId }[] {
+    const own = (type: string) => Object.keys(state.hexes).filter((h) => {
+        const s = state.hexes[h].structure;
+        return s !== null && s.owner === seat && s.type === type;
+    });
+    return own("tower").flatMap((tower) => own("guild").map((guild) => ({ tower, guild })));
+}
+
+export function validateSwapTower(state: GameState, seat: Seat, tower: HexId, guild: HexId): RuleError | null {
+    const d = state.pending[0];
+    if (d === undefined || d.kind !== "swapTower") return "wrong-phase";
+    if (d.seat !== seat) return "not-your-decision";
+    if (!swapTowerOptions(state, seat).some((o) => o.tower === tower && o.guild === guild)) return "invalid-choice";
+    return null;
+}
+
+/**
+ * 对调：两格上的建筑种类（和是不是中立）互换。城市、附楼跟着格子走，不动；
+ * 塔和行会的能量值都是 2，城市不会因此变化。不算建造（邻居不吸能、不得行动分）。
+ * 调用前先用 validateSwapTower 检查
+ */
+export function applySwapTower(state: GameState, seat: Seat, tower: HexId, guild: HexId): Applied {
+    const t = state.hexes[tower].structure!;
+    const g = state.hexes[guild].structure!;
+    return {
+        state: {
+            ...state,
+            hexes: {
+                ...state.hexes,
+                [tower]: { ...state.hexes[tower], structure: { ...t, type: g.type, neutral: g.neutral } },
+                [guild]: { ...state.hexes[guild], structure: { ...g, type: t.type, neutral: t.neutral } },
+            },
+            pending: state.pending.slice(1),
+        },
+        events: [{ type: "towerSwapped", seat, tower, guild }],
+    };
+}

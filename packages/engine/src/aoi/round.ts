@@ -3,6 +3,7 @@
 // 每执行完一条指令，applyMove 都调用 autoAdvance：没有人需要做决定的时候，游戏自己往下走。
 import { LAST_ROUND } from "./constants.js";
 import { ROUND_SCORE_TILES } from "./content/roundScores.js";
+import { factionOf } from "./faction.js";
 import { endGame } from "./final.js";
 import { collectIncome, incomeOf } from "./income.js";
 import { gainResources, scaleBundle } from "./resources.js";
@@ -38,10 +39,14 @@ export function beginActions(state: GameState): Applied {
     };
 }
 
-/** seat 这一轮的科学奖励：回合计分板块右半边的奖励，乘上学科等级里有几个 per。铲子单独拿出来 */
+/**
+ * seat 这一轮的科学奖励：回合计分板块右半边的奖励，乘上学科等级里有几个 per。铲子单独拿出来。
+ * 圣者算的时候学科等级当作高几级（超过 12 级也照算）
+ */
 export function scienceBonusOf(state: GameState, seat: Seat): { gain: ResourceBundle; spades: number } {
     const { discipline, per, reward } = ROUND_SCORE_TILES[state.board.roundScores[state.round - 1]].science;
-    const times = Math.floor(state.players[seat].science[discipline] / per);
+    const level = state.players[seat].science[discipline] + (factionOf(state, seat).scienceBonusLevels ?? 0);
+    const times = Math.floor(level / per);
     const { spades, ...gain } = scaleBundle(reward, times);
     return { gain, spades: spades ?? 0 };
 }

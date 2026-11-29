@@ -6,7 +6,8 @@
 // 双人局的特殊规则（中立学科标记、区域计分板块）在 M3 加。
 import { AREA_SCORE_POINTS, COINS_PER_VP, DISCIPLINES, SCIENCE_SCORE_POINTS } from "./constants.js";
 import { flightVp } from "./flight.js";
-import { flightFrom, groupHexes, reachFrom } from "./map.js";
+import { factionOf } from "./faction.js";
+import { flightFrom, groupHexes, reachFrom, tunnelFrom } from "./map.js";
 import { geometryOf, structuresOf } from "./reach.js";
 import { rankPoints } from "./scoring.js";
 import type { Applied } from "./turn.js";
@@ -14,7 +15,7 @@ import type { FinalScore, GameEvent, GameState, HexId, PlayerState, Seat } from 
 
 /**
  * 最大一片建筑有几座。两座建筑"够得着"：一座在另一座的可达范围里（航行等级按玩家现在的航行轨算），
- * 或者有飞行能力（宫殿板块 9）、飞得到（不用付学者）。一座建筑都没有时是 0
+ * 或者有飞行能力（宫殿板块 9）、飞得到（不用付学者），或者是鼹鼠、挖隧道挖得到（隔一格）。一座建筑都没有时是 0
  */
 export function largestArea(state: GameState, seat: Seat): number {
     const geo = geometryOf(state);
@@ -22,10 +23,11 @@ export function largestArea(state: GameState, seat: Seat): number {
     const bridges = state.bridges.filter((b) => b.owner === seat);
     const sailing = state.players[seat].sailing;
     const fly = flightVp(state.players[seat]) !== null;
-    // 每座建筑够得着的格子：可达范围；有飞行能力的，再加上飞得到的
+    const tunnel = factionOf(state, seat).tunnel !== undefined;
+    // 每座建筑够得着的格子：可达范围；有飞行能力的，再加上飞得到的；鼹鼠再加上隔一格的
     const reach = new Map(own.map((h) => {
         const near = reachFrom(geo, h, sailing, bridges);
-        return [h, new Set(fly ? [...near, ...flightFrom(geo, h)] : near)];
+        return [h, new Set([...near, ...(fly ? flightFrom(geo, h) : []), ...(tunnel ? tunnelFrom(geo, h) : [])])];
     }));
     const linked = (a: HexId, b: HexId) => reach.get(a)!.has(b);
     return Math.max(0, ...groupHexes(own, linked).map((group) => group.length));

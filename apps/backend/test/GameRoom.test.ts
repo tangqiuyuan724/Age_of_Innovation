@@ -95,6 +95,17 @@ describe("GameRoom", () => {
         await expect(alice.request("start", { setupMode: "sets" })).rejects.toMatchObject({ reason: "already-started" });
     });
 
+    it("开局可以选用派系强化包、DIY 平衡版；不选就是官方版", async () => {
+        const first = await roomWith("Alice", "Bob");
+        await first.clients[0].request("start", { setupMode: "sets", enhanced: true, diyBalance: true });
+        const on = (await first.clients[0].request("sync")).state!.options;
+        expect([on.enhanced, on.diyBalance]).toEqual([true, true]);
+        const second = await roomWith("Carol", "Dave");
+        await second.clients[0].request("start", { setupMode: "sets" });
+        const off = (await second.clients[0].request("sync")).state!.options;
+        expect([off.enhanced, off.diyBalance]).toEqual([false, false]);
+    });
+
     it("只有一个人不能开局", async () => {
         const { clients: [alice] } = await roomWith("Alice");
         await expect(alice.request("start", { setupMode: "sets" })).rejects.toMatchObject({ reason: "need-2-players" });

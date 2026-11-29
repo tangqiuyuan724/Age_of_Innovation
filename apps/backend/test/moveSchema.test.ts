@@ -115,7 +115,22 @@ describe("MoveSchema：指令的格式检查", () => {
         expect(MoveSchema.safeParse({ t: "developInnovation", tile: "census", books: { gray: 5 } }).success).toBe(false);
     });
 
+    it("派系：挖隧道、付工具建桥、魔术师做有人做过的能量行动、奥马尔对调塔和行会", () => {
+        const good: Move[] = [
+            { t: "terraformAndBuild", hex: "E7", spades: 1, build: true, tunnel: true },
+            { t: "toolBridge", a: "C6", b: "E5" },
+            { t: "powerAction", id: "coins7", occupied: true },
+            { t: "specialAction", source: "faction" },
+            { t: "decide", id: "s", choice: { kind: "spades", hex: "E7", build: false, tunnel: true } },
+            { t: "decide", id: "w", choice: { kind: "swapTower", tower: "A1", guild: "C6" } },
+            { t: "decide", id: "w", choice: { kind: "swapTower", skip: true } },
+        ];
+        for (const move of good) expect(MoveSchema.parse(move)).toEqual(move);
+        expect(MoveSchema.safeParse({ t: "toolBridge", a: "C6" }).success).toBe(false);
+    });
+
     it("多出来的字段会被去掉", () => {
+
         expect(MoveSchema.parse({ t: "endTurn", cheat: 999 })).toEqual({ t: "endTurn" });
     });
 });

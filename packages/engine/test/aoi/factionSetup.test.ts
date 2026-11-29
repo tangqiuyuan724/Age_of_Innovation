@@ -1,0 +1,168 @@
+// 开局特殊的派系：奥马尔（多放一座中立塔、收入）、发明家（选能力板块）、僧侣（只放大学）；
+// 还有 DIY 版的僧侣（工坊都建出去时拿能力板块）、奥马尔（建大学时塔和行会对调）
+import { describe, it, expect } from "vitest";
+import {
+    applyMove, applyPickSet, createGame, getLegalMoves, incomeOf, initialWorkshopOrder, validateMove,
+    type FactionId, type GameState, type HexId, type Move, type Seat,
+} from "../../src/aoi/index.ts";
+import { readyGame, seatOf, turnOf, withPlayer, withStructure } from "./fixtures.ts";
+
+/** 这位玩家家园地形的第一块空地 */
+function firstFreeHome(state: GameState, seat: Seat): HexId {
+    const home = state.players[seat].homeTerrain;
+    return Object.keys(state.hexes).find((id) => state.hexes[id].terrain === home && state.hexes[id].structure === null)!;
+}
+
+/**
+ * 开一局 3 人游戏：三人依次是平原、沼泽、森林（这三块规划板开局都没有要选的），派系是 factions。
+ * 选完组合以后停下，还没放初始工坊
+ */
+function picked(factions: FactionId[], diy = false): GameState {
+    const base = createGame({ playerCount: 3, mapId: "aoi-base", setupMode: { kind: "sets" }, diyBalance: diy }, "m14");
+    const plannings = ["plains", "swamp", "forest"] as const;
+    const sets = base.board.setupSets.map((s, i) => (i < 3 ? { ...s, planning: plannings[i], faction: factions[i] } : s));
+    let state: GameState = { ...base, board: { ...base.board, setupSets: sets } };
+    for (const id of [0, 1, 2]) state = applyPickSet(state, state.pending[0].seat, id);
+    return state;
+}
+
+/** 开局要放的建筑（工坊、奥马尔的塔、僧侣的大学）都放在第一块空地上，一直放到开局设置结束 */
+function placeAll(state: GameState): GameState {
+    let s = state;
+    while (s.phase === "setup") {
+        const d = s.pending[0];
+        const choice = d.kind === "initialWorkshop"
+            ? { kind: "initialWorkshop" as const, hex: firstFreeHome(s, d.seat) }
+            : { kind: "placeBuilding" as const, hex: firstFreeHome(s, d.seat) };
+        s = applyMove(s, d.seat, { t: "decide", id: d.id, choice }).state;
+    }
+    return s;
+}
+
+const factionSeat = (state: GameState, faction: FactionId) => state.players.findIndex((p) => p.faction === faction);
+
+describe("开局摆放", () => {
+    const start = picked(["omar", "monks", "inventors"]);
+    const omar = factionSeat(start, "omar");
+    const monks = factionSeat(start, "monks");
+    const inventors = factionSeat(start, "inventors");
+
+    it("僧侣不放初始工坊", () => {
+        const order = initialWorkshopOrder(start);
+        expect(order).toHaveLength(4);
+        expect(order).not.toContain(monks);
+    });
+    it("工坊放完以后：先放奥马尔的中立塔，再放僧侣的大学，不能放弃", () => {
+        let s = start;
+        while (s.pending[0].kind === "initialWorkshop") {
+            const d = s.pending[0];
+            s = applyMove(s, d.seat, { t: "decide", id: d.id, choice: { kind: "initialWorkshop", hex: firstFreeHome(s, d.seat) } }).state;
+        }
+        expect(s.pending).toEqual([{ id: `setup-tower-${omar}`, seat: omar, kind: "placeBuilding", structure: "tower", neutral: true }]);
+        const skip: Move = { t: "decide", id: s.pending[0].id, choice: { kind: "placeBuilding", skip: true } };
+        expect(validateMove(s, omar, skip)).toBe("invalid-choice");
+
+        const towerHex = firstFreeHome(s, omar);
+        s = applyMove(s, omar, { t: "decide", id: s.pending[0].id, choice: { kind: "placeBuilding", hex: towerHex } }).state;
+        expect(s.hexes[towerHex].structure).toEqual({ owner: omar, type: "tower", neutral: true, annex: false, city: null });
+        // 塔不从规划板上拿：规划板上只少了 2 座初始工坊
+        expect(s.players[omar].buildingsLeft).toEqual({ ...start.players[omar].buildingsLeft, workshop: start.players[omar].buildingsLeft.workshop - 2 });
+        expect(s.pending).toEqual([{ id: `setup-university-${monks}`, seat: monks, kind: "placeBuilding", structure: "university" }]);
+
+        const uniHex = firstFreeHome(s, monks);
+        s = applyMove(s, monks, { t: "decide", id: s.pending[0].id, choice: { kind: "placeBuilding", hex: uniHex } }).state;
+        expect(s.hexes[uniHex].structure).toMatchObject({ owner: monks, type: "university", neutral: false });
+        expect(s.players[monks].buildingsLeft.university).toBe(0);
+        expect(s.players[monks].buildingsLeft.workshop).toBe(9);
+        expect(s.phase).toBe("income");
+    });
+    it("开局设置结束：发明家、僧侣各选一块能力板块（按行动顺序排）", () => {
+        const s = placeAll(start);
+        const competency = s.pending.filter((d) => d.kind === "competency");
+        expect(competency.map((d) => d.seat)).toEqual(s.turnOrder.filter((seat) => seat !== omar));
+        expect(competency.map((d) => d.seat).sort()).toEqual([inventors, monks].sort());
+    });
+    it("拿到的能力板块给铲子时，开局不能顺带建工坊", () => {
+        const s = placeAll(start);
+        const id = `setup-competency-${inventors}`;
+        const only: GameState = { ...s, pending: [{ id, seat: inventors, kind: "competency", options: ["bonusSpades"] }] };
+        const after = applyMove(only, inventors, { t: "decide", id, choice: { kind: "competency", tile: "bonusSpades" } }).state;
+        expect(after.pending[0]).toMatchObject({ seat: inventors, kind: "spades", canBuild: false });
+    });
+});
+
+describe("奥马尔：每轮收入 2 能量、2 金币", () => {
+    it("比同一个玩家换成别的派系多 2 能量 2 金币", () => {
+        const game = readyGame();
+        const p = game.players[0];
+        const omar = incomeOf({ ...p, faction: "omar" });
+        const other = incomeOf({ ...p, faction: "inventors" });
+        expect((omar.coins ?? 0) - (other.coins ?? 0)).toBe(2);
+        expect((omar.power ?? 0) - (other.power ?? 0)).toBe(2);
+    });
+});
+
+describe("僧侣（DIY）：规划板上的工坊第一次都建出去时，拿一块能力板块", () => {
+    const base = readyGame();
+    const plains = seatOf(base, "plains");
+    const diy = (s: GameState): GameState => ({ ...s, options: { ...s.options, diyBalance: true } });
+    // 平原换成僧侣，只剩 1 座工坊，D5（沙漠）改 1 铲就能建
+    const lastOne = withPlayer(turnOf(base, plains), plains, {
+        faction: "monks", tools: 10, coins: 10, buildingsLeft: { ...base.players[plains].buildingsLeft, workshop: 1 },
+    });
+    const build: Move = { t: "terraformAndBuild", hex: "D5", spades: 1, build: true };
+
+    it("建完最后一座工坊：排一个选能力板块的决策，记下拿过了", () => {
+        const { state } = applyMove(diy(lastOne), plains, build);
+        expect(state.pending[0]).toMatchObject({ seat: plains, kind: "competency" });
+        expect(state.players[plains].factionBonusUsed).toBe(true);
+    });
+    it("一局只拿一次", () => {
+        const used = withPlayer(diy(lastOne), plains, { factionBonusUsed: true });
+        expect(applyMove(used, plains, build).state.pending).toEqual([]);
+    });
+    it("官方版没有这个能力", () => {
+        expect(applyMove(lastOne, plains, build).state.pending).toEqual([]);
+    });
+});
+
+describe("奥马尔（DIY）：升级出大学时，可以把一座塔和一座行会对调", () => {
+    const base = readyGame();
+    const plains = seatOf(base, "plains");
+    // 平原换成奥马尔：C6 是学校（要升大学），E1 是塔，A1 是行会
+    const setUp = (diyBalance: boolean): GameState => {
+        let s = withPlayer(turnOf(base, plains), plains, { faction: "omar", tools: 20, coins: 20 });
+        s = withStructure(withStructure(s, "C6", plains, "school"), "A1", plains, "guild");
+        s = { ...s, hexes: { ...s.hexes, E1: { ...s.hexes.E1, structure: { owner: plains, type: "tower", neutral: true, annex: false, city: null } } } };
+        return { ...s, options: { ...s.options, diyBalance } };
+    };
+    const upgrade: Move = { t: "upgrade", hex: "C6", to: "university" };
+
+    it("先选能力板块，再问要不要对调", () => {
+        const { state } = applyMove(setUp(true), plains, upgrade);
+        expect(state.pending.map((d) => d.kind)).toEqual(["competency", "swapTower"]);
+    });
+    it("对调：两格上的建筑种类互换，城市、附楼跟着格子走", () => {
+        let s = applyMove(setUp(true), plains, upgrade).state;
+        s = { ...s, pending: s.pending.slice(1) }; // 跳过选能力板块
+        const id = s.pending[0].id;
+        const moves = getLegalMoves(s, plains);
+        expect(moves).toContainEqual({ t: "decide", id, choice: { kind: "swapTower", tower: "E1", guild: "A1" } });
+        expect(moves).toContainEqual({ t: "decide", id, choice: { kind: "swapTower", skip: true } });
+        const { state, events } = applyMove(s, plains, { t: "decide", id, choice: { kind: "swapTower", tower: "E1", guild: "A1" } });
+        expect(state.hexes.E1.structure).toMatchObject({ type: "guild", neutral: false });
+        expect(state.hexes.A1.structure).toMatchObject({ type: "tower", neutral: true });
+        expect(events).toContainEqual({ type: "towerSwapped", seat: plains, tower: "E1", guild: "A1" });
+    });
+    it("不是塔和行会：invalid-choice", () => {
+        let s = applyMove(setUp(true), plains, upgrade).state;
+        s = { ...s, pending: s.pending.slice(1) };
+        const id = s.pending[0].id;
+        expect(validateMove(s, plains, { t: "decide", id, choice: { kind: "swapTower", tower: "A1", guild: "E1" } })).toBe("invalid-choice");
+    });
+    it("官方版、没有行会：不问", () => {
+        expect(applyMove(setUp(false), plains, upgrade).state.pending.map((d) => d.kind)).toEqual(["competency"]);
+        const noGuild = withStructure(setUp(true), "A1", plains, "workshop");
+        expect(applyMove(noGuild, plains, upgrade).state.pending.map((d) => d.kind)).toEqual(["competency"]);
+    });
+});

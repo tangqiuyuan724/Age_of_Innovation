@@ -1,6 +1,17 @@
-// 12 个派系。M1 只用到开局资源和开局学科等级；派系能力在 M3 实现。
-// 数据照中文版派系板块右侧一栏抄录。
-import type { Discipline, FactionId, ResourceBundle } from "../types.js";
+// 12 个派系：开局资源、开局学科等级、派系能力。
+// FACTIONS 是官方规则书的版本。开局有两个开关（都默认关）：
+//  - "派系强化包"（SetupOptions.enhanced）：ENHANCED_FACTIONS 里写了的项盖掉 FACTIONS 里的（魔术师、航海家、鼹鼠）；
+//  - "DIY 平衡"（SetupOptions.diyBalance）：DIY_FACTIONS 里写了的项再盖一层（照开局工具里的派系板）。
+// 引擎里用 factionOf（faction.ts）拿到这局实际用的那一份。
+import type { Discipline, FactionId, ResourceBundle, SetupOptions } from "../types.js";
+
+/** 按人数给的数值：下标是人数 2~5 */
+export type ByPlayerCount = Record<number, number>;
+
+/** 人数是 2~5 时，每种人数都是 f(人数) */
+function byCount(f: (n: number) => number): ByPlayerCount {
+    return { 2: f(2), 3: f(3), 4: f(4), 5: f(5) };
+}
 
 export interface FactionDef {
     id: FactionId;
@@ -8,29 +19,126 @@ export interface FactionDef {
     start: ResourceBundle;
     /** 开局学科等级 */
     startScience: Partial<Record<Discipline, number>>;
-    /** 开局要自己选的学科等级：每次 1 级，共几次（只有蜥蜴有，M1-4 处理） */
+    /** 开局要自己选的学科等级：每次 1 级，共几次 */
     scienceChoices: number;
-    /** 开局还有特殊物品（奥马尔的塔、发明家的板块、僧侣的建筑），M3 实现 */
-    specialSetup: boolean;
+    /** 开局手上有几个附楼 */
+    startAnnexes: number;
+    /** 开局特殊摆放：tower 多放一座中立塔（奥马尔）；university 不放工坊，只放大学（僧侣）；competency 选一块能力板块（发明家） */
+    setup?: "tower" | "university" | "competency";
+    /** 每轮收入阶段另外得到 */
+    income?: ResourceBundle;
+    /** 轮末科学奖励时，学科等级当作高几级（圣者） */
+    scienceBonusLevels?: number;
+    /** 每用一把铲子改造，得到这些（哥布林） */
+    perSpade?: ResourceBundle;
+    /** 做能量行动：少花 discount 能量，得 vp[人数] 分；anyOccupied 为真时有特殊行动"做一个已经有人做过的能量行动"（魔术师） */
+    powerAction?: { discount: number; vp: ByPlayerCount; anyOccupied?: boolean };
+    /** 在河边建工坊，得到这些（航海家） */
+    riverWorkshop?: ResourceBundle;
+    /**
+     * 组成城市时：任选学科前进 levels 次（每次 1 级）、books 本任选颜色的书（猫人族）；
+     * 获得 power 能量，再来一次带 1 把免费铲子的改造和一座免费工坊（蜥蜴）
+     */
+    city?: { levels?: number; books?: number; power?: number; spadeAndWorkshop?: boolean };
+    /** 拿到能力板块时，另外拿 1 本这块板块所在学科的书（哲学家） */
+    competencyBook?: boolean;
+    /** 派系的特殊行动（每轮一次）：得到 gain；freeAction 为真时不算主行动，做完还能做主行动（通灵者） */
+    special?: { gain: ResourceBundle; freeAction?: boolean };
+    /** 挖隧道：改造并建造时付 tools 工具，越过一格；得 vp[人数] 分，再任选学科前进 levels 次（鼹鼠） */
+    tunnel?: { tools: number; vp: ByPlayerCount; levels: number };
+    /** 主行动"付 1 工具建一座桥"，桥可以跨过陆地格（鼹鼠） */
+    toolBridge?: boolean;
+    /** 第一次把规划板上的工坊都建出去时，拿一块能力板块（僧侣，DIY） */
+    allWorkshopsCompetency?: boolean;
+    /** 升级出大学时，可以把自己的一座行会和一座塔对调位置（奥马尔，DIY） */
+    swapTowerOnUniversity?: boolean;
 }
 
-function faction(id: FactionId, overrides: Partial<FactionDef> = {}): FactionDef {
-    return { id, start: {}, startScience: {}, scienceChoices: 0, specialSetup: false, ...overrides };
+function faction(id: FactionId, def: Partial<FactionDef> = {}): FactionDef {
+    return { id, start: {}, startScience: {}, scienceChoices: 0, startAnnexes: 0, ...def };
 }
 
+/** 官方规则书 */
 export const FACTIONS: Record<FactionId, FactionDef> = {
-    blessed: faction("blessed", { startScience: { banking: 1, law: 1, engineering: 1, medicine: 1 } }),
-    felines: faction("felines", { startScience: { banking: 1, medicine: 1 } }),
-    goblins: faction("goblins", { start: { tools: 1 }, startScience: { banking: 1, engineering: 1 } }),
-    illusionists: faction("illusionists", { startScience: { medicine: 2 } }),
-    inventors: faction("inventors", { specialSetup: true }),
-    lizards: faction("lizards", { scienceChoices: 2 }),
-    moles: faction("moles", { startScience: { engineering: 2 } }),
-    monks: faction("monks", { startScience: { law: 1 }, specialSetup: true }),
-    navigators: faction("navigators", { startScience: { law: 3 } }),
-    omar: faction("omar", { startScience: { banking: 1, engineering: 1 }, specialSetup: true }),
-    philosophers: faction("philosophers", { startScience: { banking: 2 } }),
-    psychics: faction("psychics", { start: { tools: 1 }, startScience: { banking: 1, medicine: 1 } }),
+    blessed: faction("blessed", {
+        startScience: { banking: 1, law: 1, engineering: 1, medicine: 1 },
+        scienceBonusLevels: 3,
+    }),
+    felines: faction("felines", {
+        startScience: { banking: 1, medicine: 1 },
+        city: { levels: 3, books: 1 },
+    }),
+    goblins: faction("goblins", {
+        start: { tools: 1 },
+        startScience: { banking: 1, engineering: 1 },
+        perSpade: { coins: 2 },
+    }),
+    illusionists: faction("illusionists", {
+        startScience: { medicine: 2 },
+        powerAction: { discount: 1, vp: byCount((n) => (n <= 4 ? 3 : 4)) },
+    }),
+    inventors: faction("inventors", { setup: "competency" }),
+    lizards: faction("lizards", {
+        scienceChoices: 2,
+        city: { spadeAndWorkshop: true },
+    }),
+    moles: faction("moles", {
+        startScience: { engineering: 2 },
+        tunnel: { tools: 1, vp: byCount(() => 4), levels: 0 },
+        toolBridge: true,
+    }),
+    monks: faction("monks", { startScience: { law: 1 }, setup: "university" }),
+    navigators: faction("navigators", {
+        startScience: { law: 3 },
+        riverWorkshop: { vp: 2 },
+    }),
+    omar: faction("omar", {
+        startScience: { banking: 1, engineering: 1 },
+        setup: "tower",
+        income: { power: 2, coins: 2 },
+    }),
+    philosophers: faction("philosophers", {
+        startScience: { banking: 2 },
+        competencyBook: true,
+        special: { gain: { books: { gray: 1 } } },
+    }),
+    psychics: faction("psychics", {
+        start: { tools: 1 },
+        startScience: { banking: 1, medicine: 1 },
+        special: { gain: { power: 5 }, freeAction: true },
+    }),
 };
+
+/** 派系强化包改过的地方 */
+export const ENHANCED_FACTIONS: Partial<Record<FactionId, Partial<FactionDef>>> = {
+    illusionists: { powerAction: { discount: 1, vp: byCount((n) => (n <= 3 ? 1 : 2)) } },
+    moles: { tunnel: { tools: 1, vp: byCount((n) => 2 + n), levels: 0 } },
+    navigators: { riverWorkshop: { vp: 2, coins: 1 } },
+};
+
+/** DIY 平衡版和官方版不一样的地方（发明家、哲学家没改） */
+export const DIY_FACTIONS: Partial<Record<FactionId, Partial<FactionDef>>> = {
+    blessed: { startScience: { banking: 2, law: 2, engineering: 2, medicine: 2 }, scienceBonusLevels: 4 },
+    felines: { startAnnexes: 1 },
+    goblins: { perSpade: { coins: 2, power: 1 } },
+    illusionists: { powerAction: { discount: 1, vp: byCount(() => 2), anyOccupied: true } },
+    lizards: { start: { tools: 1 }, city: { power: 3, spadeAndWorkshop: true } },
+    moles: { tunnel: { tools: 1, vp: byCount(() => 4), levels: 1 } },
+    monks: { startScience: {}, scienceChoices: 1, allWorkshopsCompetency: true },
+    navigators: { start: { scholars: 1 }, startScience: { law: 2 }, riverWorkshop: { vp: 2, coins: 1 } },
+    omar: { swapTowerOnUniversity: true },
+    psychics: { special: { gain: { power: 6 }, freeAction: true } },
+};
+
+/** 开局的两个开关：派系强化包、DIY 平衡 */
+export type FactionRules = Pick<SetupOptions, "enhanced" | "diyBalance">;
+
+/** 这个派系在这局实际用的那一份：官方版 → 开了强化包盖一层 → 开了 DIY 再盖一层 */
+export function factionDef(id: FactionId, rules: FactionRules = {}): FactionDef {
+    let def = FACTIONS[id];
+    if (rules.enhanced === true) def = { ...def, ...ENHANCED_FACTIONS[id] };
+    if (rules.diyBalance === true) def = { ...def, ...DIY_FACTIONS[id] };
+    return def;
+}
 
 export const FACTION_IDS = Object.keys(FACTIONS) as FactionId[];

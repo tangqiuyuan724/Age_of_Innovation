@@ -10,7 +10,7 @@ import { gainResources } from "./resources.js";
 import { advanceTrackFree } from "./tracks.js";
 import type { Applied } from "./turn.js";
 import type {
-    Decision, GameEvent, GameState, HexId, PalaceTileId, PlayerState, RewardPackage, RuleError, Seat,
+    BuildingType, Decision, GameEvent, GameState, HexId, PalaceTileId, PlayerState, RewardPackage, RuleError, Seat,
 } from "./types.js";
 
 /** 宫殿已经建好的话，返回宫殿板块编号；还没建好、还没有宫殿板块返回 null */
@@ -62,7 +62,7 @@ export function validatePlaceBuilding(state: GameState, seat: Seat, hex: HexId):
     if (d === undefined || d.kind !== "placeBuilding") return "wrong-phase";
     if (d.seat !== seat) return "not-your-decision";
     const p = state.players[seat];
-    if (p.buildingsLeft[d.structure] === 0) return "limit-reached";
+    if (d.neutral !== true && p.buildingsLeft[d.structure as BuildingType] === 0) return "limit-reached";
     const h = state.hexes[hex];
     if (h === undefined) return "bad-move";
     if (h.structure !== null) return "hex-occupied";
@@ -70,10 +70,14 @@ export function validatePlaceBuilding(state: GameState, seat: Seat, hex: HexId):
     return null; // 不用在可达范围内
 }
 
-/** 放下建筑：算建造（邻居吸能、行动得分、组成城市）。调用前先用 validatePlaceBuilding 检查 */
+/**
+ * 放下建筑：算建造（邻居吸能、行动得分、组成城市）。中立建筑（奥马尔开局的塔）不从规划板上拿。
+ * 调用前先用 validatePlaceBuilding 检查
+ */
 export function applyPlaceBuilding(state: GameState, seat: Seat, hex: HexId): Applied {
     const d = state.pending[0];
     if (d.kind !== "placeBuilding") throw new Error("队列第一个不是放建筑");
+    const neutral = d.neutral === true;
     const turn = state.turn !== null && state.turn.seat === seat
         ? { ...state.turn, builtHexes: [...state.turn.builtHexes, hex] }
         : state.turn;
@@ -82,10 +86,10 @@ export function applyPlaceBuilding(state: GameState, seat: Seat, hex: HexId): Ap
             ...state,
             hexes: {
                 ...state.hexes,
-                [hex]: { ...state.hexes[hex], structure: { owner: seat, type: d.structure, neutral: false, annex: false, city: null } },
+                [hex]: { ...state.hexes[hex], structure: { owner: seat, type: d.structure, neutral, annex: false, city: null } },
             },
-            players: state.players.map((p) => (p.seat === seat
-                ? { ...p, buildingsLeft: { ...p.buildingsLeft, [d.structure]: p.buildingsLeft[d.structure] - 1 } }
+            players: state.players.map((p) => (p.seat === seat && !neutral
+                ? { ...p, buildingsLeft: { ...p.buildingsLeft, [d.structure]: p.buildingsLeft[d.structure as BuildingType] - 1 } }
                 : p)),
             turn,
             pending: state.pending.slice(1),

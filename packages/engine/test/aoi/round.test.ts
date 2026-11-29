@@ -5,10 +5,12 @@ import {
 } from "../../src/aoi/index.ts";
 import { readyGame, seatOf, withPlayer } from "./fixtures.ts";
 
-const game = readyGame();
-const plains = seatOf(game, "plains");
-const swamp = seatOf(game, "swamp");
-const forest = seatOf(game, "forest");
+// 森林玩家本来是圣者：科学奖励会多算 3 级。这里只测科学奖励本身，把他换成发明家（开局以后没有能力）
+const base = readyGame();
+const plains = seatOf(base, "plains");
+const swamp = seatOf(base, "swamp");
+const forest = seatOf(base, "forest");
+const game = withPlayer(base, forest, { faction: "inventors" });
 
 /** 把本轮的回合计分板块换成 id */
 function withRoundTile(state: GameState, id: RoundScoreId): GameState {
@@ -75,7 +77,7 @@ describe("一轮的行动阶段结束", () => {
         expect(state.players.every((p) => p.specialsUsed.length === 0)).toBe(true);
         expect(state.board.bonusTiles.map((t) => t.coins)).toEqual(game.board.bonusTiles.map((t) => t.coins + 1));
     });
-        it("第 6 轮：没有科学奖励，算终局分，游戏结束", () => {
+    it("第 6 轮：没有科学奖励，算终局分，游戏结束", () => {
         const s: GameState = { ...allPassed(game), round: LAST_ROUND };
         const { state, events } = endActions(s);
         expect(state.phase).toBe("ended");

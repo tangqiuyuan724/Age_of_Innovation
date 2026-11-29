@@ -2,12 +2,14 @@
 // 资源转换、牺牲能量这两种自由行动很短，也直接写在这里。
 import { applyPlaceAnnex, validatePlaceAnnex } from "./annex.js";
 import { applyBookAction, validateBookAction } from "./bookActions.js";
+import { applyToolBridge, validateToolBridge } from "./bridge.js";
 import { applyTerraformAndBuild, validateTerraformAndBuild } from "./build.js";
 import { applyRiverCity, updateCities, validateRiverCity } from "./city.js";
 import { DISCIPLINES } from "./constants.js";
 import { convert } from "./convert.js";
 import { applyDecide, validateDecide } from "./decide.js";
 import { applyEndTurn, validateEndTurn } from "./endturn.js";
+import { factionTriggers } from "./faction.js";
 import { applyDevelopInnovation, validateDevelopInnovation } from "./innovation.js";
 import { applyPass, validatePass } from "./pass.js";
 import { sacrificePower } from "./power.js";
@@ -27,16 +29,17 @@ export function validateMove(state: GameState, seat: Seat, move: Move): RuleErro
         case "convert": return validateConvert(state, seat, move);
         case "sacrificePower": return validateSacrifice(state, seat, move.times);
         case "riverCity": return validateRiverCity(state, seat, move.river);
-        case "terraformAndBuild": return validateTerraformAndBuild(state, seat, move.hex, move.spades, move.build, move.flight);
+        case "terraformAndBuild": return validateTerraformAndBuild(state, seat, move.hex, move.spades, move.build, move.flight, move.tunnel);
         case "upgrade": return validateUpgrade(state, seat, move.hex, move.to);
         case "endTurn": return validateEndTurn(state, seat);
         case "decide": return validateDecide(state, seat, move.id, move.choice);
         case "sendScholar": return validateSendScholar(state, seat, move.discipline, move.space);
         case "advanceTrack": return validateAdvanceTrack(state, seat, move.track);
-        case "powerAction": return validatePowerAction(state, seat, move.id);
+        case "powerAction": return validatePowerAction(state, seat, move.id, move.occupied);
         case "bookAction": return validateBookAction(state, seat, move.id, move.books, move.hex);
         case "specialAction": return validateSpecialAction(state, seat, move.source, move.hex);
         case "placeAnnex": return validatePlaceAnnex(state, seat, move.hex);
+        case "toolBridge": return validateToolBridge(state, seat, move.a, move.b);
         case "pass": return validatePass(state, seat, move.bonusTile);
         case "developInnovation": return validateDevelopInnovation(state, seat, move.tile, move.books);
         default: {
@@ -49,18 +52,21 @@ export function validateMove(state: GameState, seat: Seat, move: Move): RuleErro
 /**
  * 执行指令。调用前必须先用 validateMove 检查。执行完以后：
  *  1. 建了建筑、升级了建筑、建了桥、放了附楼的人，整理城市（可能组成新城市）
- *  2. 按这一步发生的事件加行动分（回合计分板块、回合奖励板块）
- *  3. 自动推进（开始第 1 轮、一轮结束、进入下一轮……）
+ *  2. 派系能力：看这一步发生了哪些事，给派系的奖励（faction.ts）
+ *  3. 按这一步发生的事件加行动分（回合计分板块、回合奖励板块）
+ *  4. 自动推进（开始第 1 轮、一轮结束、进入下一轮……）
  * 最后把 version 加 1
  */
 export function applyMove(state: GameState, seat: Seat, move: Move): Applied {
     const result = dispatch(state, seat, move);
     const cities = settleCities(result.state, result.events);
-    const points = actionPoints(cities.state, [...result.events, ...cities.events]);
+    const faction = factionTriggers(cities.state, [...result.events, ...cities.events]);
+    const points = actionPoints(faction.state, [...result.events, ...cities.events]);
     const next = autoAdvance(points.state);
     return {
         state: { ...next.state, version: state.version + 1 },
-        events: [...result.events, ...cities.events, ...points.events, ...next.events],
+        events: [...result.events, ...cities.events, ...faction.events, ...points.events, ...next.events],
+
     };
 }
 
@@ -85,16 +91,17 @@ function dispatch(state: GameState, seat: Seat, move: Move): Applied {
         case "convert": return applyConvert(state, seat, move);
         case "sacrificePower": return applySacrifice(state, seat, move.times);
         case "riverCity": return applyRiverCity(state, seat, move.river);
-        case "terraformAndBuild": return applyTerraformAndBuild(state, seat, move.hex, move.spades, move.build, move.flight);
+        case "terraformAndBuild": return applyTerraformAndBuild(state, seat, move.hex, move.spades, move.build, move.flight, move.tunnel);
         case "upgrade": return applyUpgrade(state, seat, move.hex, move.to);
         case "endTurn": return applyEndTurn(state, seat);
         case "decide": return applyDecide(state, seat, move.choice);
         case "sendScholar": return applySendScholar(state, seat, move.discipline, move.space);
         case "advanceTrack": return applyAdvanceTrack(state, seat, move.track);
-        case "powerAction": return applyPowerAction(state, seat, move.id);
+        case "powerAction": return applyPowerAction(state, seat, move.id, move.occupied);
         case "bookAction": return applyBookAction(state, seat, move.id, move.books, move.hex);
         case "specialAction": return applySpecialAction(state, seat, move.source, move.hex);
         case "placeAnnex": return applyPlaceAnnex(state, seat, move.hex);
+        case "toolBridge": return applyToolBridge(state, seat, move.a, move.b);
         case "pass": return applyPass(state, seat, move.bonusTile);
         case "developInnovation": return applyDevelopInnovation(state, seat, move.tile, move.books);
         default: {

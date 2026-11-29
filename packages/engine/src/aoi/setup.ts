@@ -4,7 +4,7 @@ import {
     STARTING_VP,
 } from "./constants.js";
 import { BONUS_TILE_IDS } from "./content/bonusTiles.js";
-import { FACTIONS, FACTION_IDS } from "./content/factions.js";
+import { FACTION_IDS, factionDef, type FactionRules } from "./content/factions.js";
 import { MAPS } from "./content/maps.js";
 import { PALACE_TILE_ALWAYS, PALACE_TILE_IDS } from "./content/palaceTiles.js";
 import { PLANNING_DISPLAYS, PLANNING_IDS } from "./content/planning.js";
@@ -13,6 +13,8 @@ import { FINAL_ROUND_SCORE_IDS, ROUND_SCORE_IDS, pickFinalRoundScore, pickRoundS
 import { CITY_TILE_COPIES, CITY_TILE_IDS } from "./content/cityTiles.js";
 import { COMPETENCY_IDS, layCompetencies } from "./content/competencies.js";
 import { INNOVATION_IDS, layInnovations } from "./content/innovations.js";
+import { competencyOptions } from "./competency.js";
+import { factionOf } from "./faction.js";
 import { initialHexes, parseMap } from "./map.js";
 import { addBundles, gainResources } from "./resources.js";
 import { randomInt, seedFromString, shuffle } from "./rng.js";
@@ -167,7 +169,7 @@ export function applyPickSet(state: GameState, seat: Seat, setId: SetupSetId): G
 
     // 所有人都选完了：按座位建立玩家，然后开始放初始工坊
     const players = Array.from({ length: state.options.playerCount }, (_, s) =>
-        createPlayer(s, setupSets.find((set) => set.takenBy === s)!),
+        createPlayer(s, setupSets.find((set) => set.takenBy === s)!, state.options),
     );
     return startInitialWorkshops({ ...next, players });
 }
@@ -264,7 +266,7 @@ export function applyDraftPick(state: GameState, seat: Seat, item: DraftItem): G
 
     // 所有人都拿完了：按座位建立玩家，宫殿板块先拿在手上（宫殿建好后才生效）
     const players = pool.picks.map((p, s) => ({
-        ...createPlayer(s, { planning: p.planning!, faction: p.faction!, bonusTile: p.bonusTile! }),
+        ...createPlayer(s, { planning: p.planning!, faction: p.faction!, bonusTile: p.bonusTile! }, state.options),
         palaceTile: p.palaceTile,
     }));
     // 剩下的回合奖励板块放到场上，各放 1 金币；其他剩下的收回盒子
@@ -278,10 +280,10 @@ export function applyDraftPick(state: GameState, seat: Seat, item: DraftItem): G
 /** 建立一个玩家需要知道的三样东西 */
 export type SetupChoice = Pick<SetupSet, "planning" | "faction" | "bonusTile">;
 
-/** 根据选到的规划板、派系、回合奖励板块建立玩家：开局资源 = 规划板 + 派系 */
-export function createPlayer(seat: Seat, choice: SetupChoice): PlayerState {
+/** 根据选到的规划板、派系、回合奖励板块建立玩家：开局资源 = 规划板 + 派系。rules 是这局的两个开关（派系强化包、DIY 平衡） */
+export function createPlayer(seat: Seat, choice: SetupChoice, rules: FactionRules = {}): PlayerState {
     const display = PLANNING_DISPLAYS[choice.planning];
-    const faction = FACTIONS[choice.faction];
+    const faction = factionDef(choice.faction, rules);
     const science = { banking: 0, law: 0, engineering: 0, medicine: 0 };
     for (const d of DISCIPLINES) {
         science[d] = (display.startScience[d] ?? 0) + (faction.startScience[d] ?? 0);
@@ -310,7 +312,7 @@ export function createPlayer(seat: Seat, choice: SetupChoice): PlayerState {
         cityTiles: [],
         bonusTile: choice.bonusTile,
         specialsUsed: [],
-        annexes: 0,
+        annexes: faction.startAnnexes,
         passed: false,
     };
     // 任选颜色的书（荒地）在这里先不加，放完工坊后再让玩家选
@@ -319,9 +321,10 @@ export function createPlayer(seat: Seat, choice: SetupChoice): PlayerState {
 
 // ---------- 放初始工坊 ----------
 
-/** 放初始工坊的顺序：按行动顺序每人放一个，再倒过来每人放一个 */
+/** 放初始工坊的顺序：按行动顺序每人放一个，再倒过来每人放一个。僧侣不放工坊 */
 export function initialWorkshopOrder(state: GameState): Seat[] {
-    return [...state.turnOrder, ...[...state.turnOrder].reverse()];
+    const order = state.turnOrder.filter((seat) => factionOf(state, seat).setup !== "university");
+    return [...order, ...[...order].reverse()];
 }
 
 /** 已经放了几个初始工坊：从每人规划板上少了几座工坊算出来，不用另外记 */
@@ -368,14 +371,40 @@ export function applyInitialWorkshop(state: GameState, seat: Seat, hex: HexId): 
 
     const decision = nextInitialWorkshop(next);
     if (decision !== null) return { ...next, pending: [decision] };
-    return finishSetup(next);
+    return continueSetup(next);
 }
 
 /**
- * 工坊都放完了：开局设置结束，进入第 1 轮的收入阶段。
+ * 初始工坊都放完以后，还要放的建筑（M3-5）：先是奥马尔的中立塔，再是僧侣的大学。
+ * 都放在任意一个空的家园地形格上（placeBuilding 决策），不能放弃。都放完了返回 null
+ */
+function nextSetupBuilding(state: GameState): Decision | null {
+    for (const kind of ["tower", "university"] as const) {
+        for (const seat of state.turnOrder) {
+            if (factionOf(state, seat).setup !== kind) continue;
+            if (kind === "tower") {
+                const placed = Object.values(state.hexes).some((h) => h.structure?.owner === seat && h.structure.type === "tower");
+                if (!placed) return { id: `setup-tower-${seat}`, seat, kind: "placeBuilding", structure: "tower", neutral: true };
+            } else if (state.players[seat].buildingsLeft.university > 0) {
+                return { id: `setup-university-${seat}`, seat, kind: "placeBuilding", structure: "university" };
+            }
+        }
+    }
+    return null;
+}
+
+/** 开局摆放的下一步：还有奥马尔的塔、僧侣的大学要放就放，都放完了就结束开局设置 */
+export function continueSetup(state: GameState): GameState {
+    const decision = nextSetupBuilding(state);
+    return decision === null ? finishSetup(state) : { ...state, pending: [decision] };
+}
+
+/**
+ * 建筑都放完了：开局设置结束，进入第 1 轮的收入阶段。
  * 开局时要自己选的东西排进待决策队列，按行动顺序：
  *  - 荒地：1 本任选颜色的书
- *  - 蜥蜴：任选学科前进 1 级，共 2 次
+ *  - 蜥蜴（DIY 版还有僧侣）：任选学科前进 1 级
+ *  - 发明家、僧侣（建了大学）：选一块能力板块
  *  - 沙漠：1 把免费铲子，不能顺带建工坊
  */
 function finishSetup(state: GameState): GameState {
@@ -383,11 +412,14 @@ function finishSetup(state: GameState): GameState {
     for (const seat of state.turnOrder) {
         const p = state.players[seat];
         const display = PLANNING_DISPLAYS[p.planning];
-        const faction = FACTIONS[p.faction];
+        const faction = factionOf(state, seat);
         const books = (display.start.books?.gray ?? 0) + (faction.start.books?.gray ?? 0);
         if (books > 0) pending.push({ id: `setup-book-${seat}`, seat, kind: "bookColor", count: books });
         for (let i = 0; i < faction.scienceChoices; i++) {
             pending.push({ id: `setup-level-${seat}-${i}`, seat, kind: "scienceLevels", levels: 1 });
+        }
+        if (faction.setup === "competency" || faction.setup === "university") {
+            pending.push({ id: `setup-competency-${seat}`, seat, kind: "competency", options: competencyOptions(state, seat) });
         }
         if (display.startSpades > 0) {
             pending.push({ id: `setup-spade-${seat}`, seat, kind: "spades", spades: display.startSpades, canBuild: false });

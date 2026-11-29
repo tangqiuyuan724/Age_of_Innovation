@@ -108,6 +108,21 @@ export function flightFrom(geo: MapGeometry, from: HexId): HexId[] {
     return [...seen].filter((id) => !geo.byId[id].river).sort();
 }
 
+/**
+ * 从格子 from 出发，正好隔一格（中间那格是陆地、河流都行）的陆地格：走 2 步能到、走 1 步到不了的。
+ * 鼹鼠挖隧道用（终局区域计分也按这个算连在一起）
+ */
+export function tunnelFrom(geo: MapGeometry, from: HexId): HexId[] {
+    const near = neighbors(geo, from);
+    const found = new Set<HexId>();
+    for (const m of near) {
+        for (const n of neighbors(geo, m)) {
+            if (n !== from && !near.includes(n) && !geo.byId[n].river) found.add(n);
+        }
+    }
+    return [...found].sort();
+}
+
 /** 从多个格子（通常是玩家的所有建筑）出发，可达范围的并集 */
 export function hexesInReach(geo: MapGeometry, sources: HexId[], sailing: number, bridges: Bridge[]): HexId[] {
     const all = new Set<HexId>();
@@ -142,15 +157,16 @@ export function groupHexes(ids: HexId[], linked: (a: HexId, b: HexId) => boolean
 /**
  * 从陆地格 from 出发，能架桥到哪些陆地格。桥要跨过河：
  * 对面那格和 from 不相邻，两格正好有 2 个共同邻居，而且这 2 个都是河流格
- * （桥就架在这两个河流格中间那条边上）
+  * （桥就架在这两个河流格中间那条边上）。
+ * overLand 为真时（鼹鼠付工具建的桥），共同邻居是陆地也行
  */
-export function bridgeSpots(geo: MapGeometry, from: HexId): HexId[] {
+export function bridgeSpots(geo: MapGeometry, from: HexId, overLand = false): HexId[] {
     const mine = neighbors(geo, from);
     const result: HexId[] = [];
     for (const h of geo.hexes) {
         if (h.river || h.id === from || mine.includes(h.id)) continue;
         const common = neighbors(geo, h.id).filter((n) => mine.includes(n));
-        if (common.length === 2 && common.every((n) => geo.byId[n].river)) result.push(h.id);
+        if (common.length === 2 && (overLand || common.every((n) => geo.byId[n].river))) result.push(h.id);
     }
     return result;
 }

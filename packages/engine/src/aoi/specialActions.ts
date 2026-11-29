@@ -3,12 +3,14 @@
 //  - "competency:板块编号"：能力板块上的，现在只有"获得 4 能量"
 //  - "palace:板块编号"：宫殿板块上的，宫殿建好以后才能用。宫殿板块 3、4 要用 hex 说明对哪座建筑做
 //  - "innovation:板块编号"：创新板块上的，有 2 个：1 铲改造并建造、1 学者和 3 分
-// 以后派系的特殊行动也在这里加新的来源。
+//  - "faction"：派系板上的：哲学家 1 本任选颜色的书；通灵者 5 能量（DIY 6 能量），不算主行动
+//    （魔术师 DIY 的特殊行动是"做一个已经有人做过的能量行动"，写在 powerActions.ts）
 // 特殊行动随时能做（每轮一次），排出来的铲子、建桥、学科前进的决策都可以选放弃。
 import { BONUS_TILES } from "./content/bonusTiles.js";
 import { COMPETENCIES } from "./content/competencies.js";
 import { INNOVATIONS, type InnovationDef } from "./content/innovations.js";
 import { PALACE_TILES, type PalaceSpecial } from "./content/palaceTiles.js";
+import { factionOf } from "./faction.js";
 import { activePalace } from "./palace.js";
 import { gainResources } from "./resources.js";
 import { checkMainAction, type Applied } from "./turn.js";
@@ -39,8 +41,14 @@ function innovationSpecialOf(state: GameState, seat: Seat, source: string): Inno
     return tile === undefined ? undefined : INNOVATIONS[tile].special;
 }
 
+/** source 是 "faction"：返回这位玩家派系的特殊行动；没有返回 undefined */
+function factionSpecialOf(state: GameState, seat: Seat, source: string) {
+    return source === "faction" ? factionOf(state, seat).special : undefined;
+}
+
 /** 这个来源有没有特殊行动 */
 function hasSpecial(state: GameState, seat: Seat, source: string): boolean {
+    if (factionSpecialOf(state, seat, source) !== undefined) return true;
     const tile = bonusTileOf(state, seat, source);
     if (tile !== null) return BONUS_TILES[tile].special !== undefined;
     const competency = competencyOf(state, seat, source);
@@ -103,7 +111,10 @@ export function applySpecialAction(state: GameState, seat: Seat, source: string,
     const competency = competencyOf(state, seat, source);
     const palace = palaceSpecialOf(state, seat, source);
     const innovation = innovationSpecialOf(state, seat, source);
-    if (tile !== null) {
+    const faction = factionSpecialOf(state, seat, source);
+    if (faction !== undefined) {
+        gain(faction.gain);
+    } else if (tile !== null) {
         const special = BONUS_TILES[tile].special;
         if (special === "spade") pending.push({ id, seat, kind: "spades", spades: 1, canBuild: true });
         if (special === "bridge") pending.push({ id, seat, kind: "bridge" });
@@ -133,7 +144,8 @@ export function applySpecialAction(state: GameState, seat: Seat, source: string,
             hexes,
             players: state.players.map((p) => (p.seat === seat ? player : p)),
             pending,
-            turn: { ...state.turn!, mainActionDone: true, builtHexes },
+            // 通灵者的特殊行动不算主行动：做完还能做这回合的主行动
+            turn: { ...state.turn!, mainActionDone: faction?.freeAction !== true, builtHexes },
         },
         events,
     };

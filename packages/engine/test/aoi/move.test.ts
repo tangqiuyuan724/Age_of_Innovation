@@ -89,9 +89,11 @@ describe("自动推进", () => {
             const choice =
                 d.kind === "pickSet" ? { kind: "pickSet" as const, set: freeSet(state) }
                     : d.kind === "initialWorkshop" ? { kind: "initialWorkshop" as const, hex: firstFreeHome(state, d.seat) }
-                        : d.kind === "bookColor" ? { kind: "bookColor" as const, books: { banking: d.count } }
-                            : d.kind === "scienceLevels" ? { kind: "scienceLevels" as const, discipline: "law" as const }
-                                : { kind: "spades" as const, skip: true as const };
+                        : d.kind === "placeBuilding" ? { kind: "placeBuilding" as const, hex: firstFreeHome(state, d.seat) } // 奥马尔的塔、僧侣的大学
+                            : d.kind === "competency" ? { kind: "competency" as const, tile: d.options[0] } // 发明家、僧侣
+                                : d.kind === "bookColor" ? { kind: "bookColor" as const, books: { banking: d.count } }
+                                    : d.kind === "scienceLevels" ? { kind: "scienceLevels" as const, discipline: "law" as const }
+                                        : { kind: "spades" as const, skip: true as const };
             const move: Move = { t: "decide", id: d.id, choice };
             expect(validateMove(state, d.seat, move)).toBeNull();
             state = applyMove(state, d.seat, move).state;

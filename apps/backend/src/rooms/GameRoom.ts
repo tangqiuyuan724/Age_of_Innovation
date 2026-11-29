@@ -42,9 +42,11 @@ const JoinOptions = z.object({
     seatToken: z.string().min(16).max(64),
 });
 
-/** 房主开局时选开局方式：固定组合 / 轮抽 */
+/** 房主开局时选：开局方式（固定组合 / 轮抽）；用不用派系强化包、DIY 平衡版（不写就是不用） */
 const StartMessage = z.object({
     setupMode: z.enum(["sets", "draft"]),
+    enhanced: z.boolean().optional(),
+    diyBalance: z.boolean().optional(),
 });
 
 /** "move" 的消息格式：指令 + 客户端看到的局面版本号 */
@@ -108,7 +110,7 @@ export class GameRoom extends Room<{ state: RoomMeta }> {
                 .forEach((player, i) => (player.seat = i));
 
             const setupMode: SetupMode = msg.setupMode === "sets" ? { kind: "sets" } : { kind: "draft", order: "snake" };
-            const options = { playerCount: this.state.players.size, mapId: MAP_ID, setupMode };
+            const options = { playerCount: this.state.players.size, mapId: MAP_ID, setupMode, enhanced: msg.enhanced === true, diyBalance: msg.diyBalance === true };
             const seed = randomUUID();   // 种子随机生成，存进存档，重放时用同一个
             const game = createGame(options, seed);
             // 先存档，存成功了才算开局

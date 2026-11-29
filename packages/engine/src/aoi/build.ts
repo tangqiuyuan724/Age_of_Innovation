@@ -4,6 +4,7 @@ import { payFlight, validateFlight } from "./flight.js";
 import { isInReach } from "./reach.js";
 import { addBundles, negateBundle, payResources } from "./resources.js";
 import { terrainDistance, terraformToward } from "./terrain.js";
+import { payTunnel, tunnelTools, validateTunnel } from "./tunnel.js";
 import { checkMainAction, type Applied } from "./turn.js";
 import type { GameEvent, GameState, HexId, PlayerState, ResourceBundle, RuleError, Seat, Structure } from "./types.js";
 
@@ -13,7 +14,7 @@ export function spadeCost(p: PlayerState, spades: number): ResourceBundle {
 }
 
 export function validateTerraformAndBuild(
-    state: GameState, seat: Seat, hex: HexId, spades: number, build: boolean, flight = false,
+    state: GameState, seat: Seat, hex: HexId, spades: number, build: boolean, flight = false, tunnel = false,
 ): RuleError | null {
     const error = checkMainAction(state, seat);
     if (error !== null) return error;
@@ -21,7 +22,11 @@ export function validateTerraformAndBuild(
     const h = state.hexes[hex];
     if (h === undefined) return "bad-move";
     if (h.structure !== null) return "hex-occupied";
-    if (flight) {
+    if (flight && tunnel) return "bad-move"; // 不能又飞又挖
+    if (tunnel) {
+        const tunnelError = validateTunnel(state, seat, hex);
+        if (tunnelError !== null) return tunnelError;
+    } else if (flight) {
         const flightError = validateFlight(state, seat, hex);
         if (flightError !== null) return flightError;
     } else if (!isInReach(state, seat, hex)) {
@@ -36,13 +41,17 @@ export function validateTerraformAndBuild(
         if (p.buildingsLeft.workshop === 0) return "limit-reached";
     }
     const cost = addBundles(spadeCost(p, spades), build ? BUILD_WORKSHOP_COST : {});
-    if (payResources(p, cost) === null) return "insufficient-resources";
+    const withTunnel = tunnel ? addBundles(cost, { tools: tunnelTools(state, seat) }) : cost;
+    if (payResources(p, withTunnel) === null) return "insufficient-resources";
     return null;
 }
 
-/** 改造（可以只改一部分），并且可以选择建工坊；flight 为真时飞过去。调用前先用 validateTerraformAndBuild 检查 */
+/**
+ * 改造（可以只改一部分），并且可以选择建工坊；flight 为真时飞过去，tunnel 为真时挖隧道过去。
+ * 调用前先用 validateTerraformAndBuild 检查
+ */
 export function applyTerraformAndBuild(
-    state: GameState, seat: Seat, hex: HexId, spades: number, build: boolean, flight = false,
+    state: GameState, seat: Seat, hex: HexId, spades: number, build: boolean, flight = false, tunnel = false,
 ): Applied {
     const p = state.players[seat];
     const h = state.hexes[hex];
@@ -62,6 +71,13 @@ export function applyTerraformAndBuild(
         player = flown.player;
         events.push(flown.event);
     }
+    let pending = state.pending;
+    if (tunnel) {
+        const dug = payTunnel(state, player, `build-${state.version}`);
+        player = dug.player;
+        events.push(dug.event);
+        pending = [...dug.decisions, ...pending];
+    }
 
     const structure: Structure | null = build
         ? { owner: seat, type: "workshop", neutral: false, annex: false, city: null }
@@ -72,6 +88,7 @@ export function applyTerraformAndBuild(
             ...state,
             hexes: { ...state.hexes, [hex]: { terrain, structure } },
             players: state.players.map((q) => (q.seat === seat ? player : q)),
+            pending,
             turn: { ...turn, mainActionDone: true, builtHexes: build ? [...turn.builtHexes, hex] : turn.builtHexes },
         },
         events,

@@ -1,6 +1,7 @@
 import { BUILDINGS_TOTAL, DISCIPLINES, SCIENCE_INCOME, SCIENCE_INCOME_LEVEL } from "./constants.js";
 import { BONUS_TILES } from "./content/bonusTiles.js";
 import { COMPETENCIES } from "./content/competencies.js";
+import { FACTIONS } from "./content/factions.js";
 import { INNOVATIONS } from "./content/innovations.js";
 import { PALACE_TILE_INCOME } from "./content/palaceTiles.js";
 import { PLANNING_DISPLAYS } from "./content/planning.js";
@@ -18,7 +19,7 @@ const BUILDING_TYPES: readonly BuildingType[] = ["workshop", "guild", "school", 
  *  5. 学科 9 级及以上的额外收入
  *  6. 能力板块
  *  7. 创新板块
- * 派系能力的收入在后面几课加。
+ *  8. 派系（奥马尔 2 能量 2 金币；强化包、DIY 版都没改，所以直接用 FACTIONS）
  * 能力板块"任选学科前进 1 级"不是资源，不算在这里，见 collectIncome。
  */
 export function incomeOf(p: PlayerState): ResourceBundle {
@@ -38,6 +39,7 @@ export function incomeOf(p: PlayerState): ResourceBundle {
     }
     for (const c of p.competencies) total = addBundles(total, COMPETENCIES[c].income ?? {});
     for (const i of p.innovations) total = addBundles(total, INNOVATIONS[i].income ?? {});
+    total = addBundles(total, FACTIONS[p.faction].income ?? {});
     return total;
 }
 

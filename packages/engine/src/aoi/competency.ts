@@ -81,7 +81,8 @@ function competencyBonus(state: GameState, seat: Seat, tile: CompetencyId): Appl
     if (def.annexes !== undefined) player = { ...player, annexes: player.annexes + def.annexes };
 
     const next: Decision[] = [];
-    if (spades !== undefined) next.push({ id: `${tile}-${state.version}`, seat, kind: "spades", spades, canBuild: true });
+    // 开局（发明家、僧侣）拿到的铲子马上用，不能顺带建工坊
+    if (spades !== undefined) next.push({ id: `${tile}-${state.version}`, seat, kind: "spades", spades, canBuild: state.phase === "actions" });
     if (def.neutral !== undefined) next.push({ id: `${tile}-${state.version}`, seat, kind: "neutralBuilding", structure: def.neutral });
     return {
         state: {

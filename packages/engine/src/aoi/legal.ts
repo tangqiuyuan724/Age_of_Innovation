@@ -10,6 +10,7 @@ import { PALACE_TILES } from "./content/palaceTiles.js";
 import { activePalace } from "./palace.js";
 import { CONVERSIONS } from "./convert.js";
 import { bridgeOptions } from "./bridge.js";
+import { swapTowerOptions } from "./faction.js";
 import { riverCityOptions } from "./city.js";
 import { innovationCost } from "./innovation.js";
 import { validateMove } from "./move.js";
@@ -78,6 +79,8 @@ function decisionMoves(state: GameState, d: Decision): Move[] {
                     decide({ kind: "spades", hex, build: true }),
                     decide({ kind: "spades", hex, build: false, flight: true }),
                     decide({ kind: "spades", hex, build: true, flight: true }),
+                    decide({ kind: "spades", hex, build: false, tunnel: true }),
+                    decide({ kind: "spades", hex, build: true, tunnel: true }),
                 ]),
                 decide({ kind: "spades", skip: true }),
             ];
@@ -111,6 +114,11 @@ function decisionMoves(state: GameState, d: Decision): Move[] {
             ];
         case "rewardOrder":
             return d.rewards.map((next) => decide({ kind: "rewardOrder", next }));
+        case "swapTower":
+            return [
+                ...swapTowerOptions(state, d.seat).map(({ tower, guild }) => decide({ kind: "swapTower", tower, guild })),
+                decide({ kind: "swapTower", skip: true }),
+            ];
         default: {
             const unhandled: never = d;
             throw new Error(`没处理的决定：${JSON.stringify(unhandled)}`);
@@ -124,7 +132,7 @@ function turnMoves(state: GameState, seat: Seat): Move[] {
     const moves: Move[] = [];
 
     // 改造并建造：每个空的陆地格，改 1 铲、2 铲……一直到改成家园地形；改好了可以顺带建工坊。
-    // 每一种都再列一条飞过去的（宫殿板块 9）
+    // 每一种都再列一条飞过去的（宫殿板块 9）、一条挖隧道过去的（鼹鼠）
     for (const hex of landHexes(state)) {
         const h = state.hexes[hex];
         if (h.structure !== null) continue;
@@ -133,10 +141,12 @@ function turnMoves(state: GameState, seat: Seat): Move[] {
             if (spades > 0) {
                 moves.push({ t: "terraformAndBuild", hex, spades, build: false });
                 moves.push({ t: "terraformAndBuild", hex, spades, build: false, flight: true });
+                moves.push({ t: "terraformAndBuild", hex, spades, build: false, tunnel: true });
             }
             if (spades === distance) {
                 moves.push({ t: "terraformAndBuild", hex, spades, build: true });
                 moves.push({ t: "terraformAndBuild", hex, spades, build: true, flight: true });
+                moves.push({ t: "terraformAndBuild", hex, spades, build: true, tunnel: true });
             }
         }
     }
@@ -149,7 +159,10 @@ function turnMoves(state: GameState, seat: Seat): Move[] {
     for (const discipline of DISCIPLINES) {
         for (const space of [0, 1, 2, 3, "return"] as const) moves.push({ t: "sendScholar", discipline, space });
     }
-    for (const id of POWER_ACTION_IDS) moves.push({ t: "powerAction", id });
+    for (const id of POWER_ACTION_IDS) {
+        moves.push({ t: "powerAction", id });
+        moves.push({ t: "powerAction", id, occupied: true }); // 魔术师（DIY）的特殊行动
+    }
     // 书本行动：每一种付法；"免费升行会"再配上每个工坊，或者不升
     const workshops = landHexes(state).filter((hex) => state.hexes[hex].structure?.owner === seat && state.hexes[hex].structure?.type === "workshop");
     for (const id of state.board.bookActions) {
@@ -165,6 +178,7 @@ function turnMoves(state: GameState, seat: Seat): Move[] {
         for (const books of bookSplits(total, p.books)) moves.push({ t: "developInnovation", tile: space.tile, books });
     }
     if (p.bonusTile !== null) moves.push({ t: "specialAction", source: `bonus:${p.bonusTile}` });
+    moves.push({ t: "specialAction", source: "faction" });
     for (const c of p.competencies) {
         if (COMPETENCIES[c].special !== undefined) moves.push({ t: "specialAction", source: `competency:${c}` });
     }
@@ -183,6 +197,8 @@ function turnMoves(state: GameState, seat: Seat): Move[] {
             }
         }
     }
+    // 鼹鼠付工具建桥：能架的每一座（可以跨过陆地格）
+    for (const { a, b } of bridgeOptions(state, seat, true)) moves.push({ t: "toolBridge", a, b });
     // 放附楼：自己的每座建筑
     for (const hex of landHexes(state)) {
         if (state.hexes[hex].structure?.owner === seat) moves.push({ t: "placeAnnex", hex });

@@ -5,7 +5,7 @@
 // 所有类型都必须能直接 JSON 序列化：不用 class、Map、Set、Date。
 // ============================================================
 
-export const CONTRACT_VERSION = 13;
+export const CONTRACT_VERSION = 14;
 
 // ---------- 基础 ----------
 
@@ -292,6 +292,8 @@ export interface PlayerState {
     specialsUsed: string[];
     /** 手上还没放出去的中立附楼（能力板块"附楼"给 2 个） */
     annexes: number;
+    /** 派系"一局一次"的奖励已经拿过了（僧侣 DIY：工坊第一次都建出去时拿一块能力板块）。不写就是还没拿 */
+    factionBonusUsed?: boolean;
     passed: boolean;
 }
 
@@ -413,6 +415,10 @@ export interface SetupOptions {
     playerCount: number; // 2~5
     mapId: string;
     setupMode: SetupMode;
+    /** 用派系强化包（魔术师、航海家、鼹鼠改过的数值）；不写或 false 不用 */
+    enhanced?: boolean;
+    /** 派系用"DIY 平衡"版（开局工具里的派系板）；不写或 false 不用 */
+    diyBalance?: boolean;
 }
 
 export interface FinalScore {
@@ -457,8 +463,12 @@ export type Decision =
     | (DecisionBase & { kind: "pickSet"; options: SetupSetId[] })   // 选择开局组合
     | (DecisionBase & { kind: "initialWorkshop" })  // 放初始工坊
     | (DecisionBase & { kind: "leech"; from: Seat; power: number; vpCost: number }) // 吸能
-    /** 使用免费铲子。flown：这次改造并建造已经飞过一次了（宫殿板块 9），剩下的铲子不能再飞 */
-    | (DecisionBase & { kind: "spades"; spades: number; canBuild: boolean; flown?: boolean })
+    /**
+ * 使用免费铲子。flown：这次改造并建造已经飞过一次了（宫殿板块 9），剩下的铲子不能再飞；
+ *      * tunneled：已经挖过一次隧道了（鼹鼠），剩下的铲子不能再挖；
+     * freeWorkshop：建工坊不花钱，已经是家园地形的格子也能直接建（蜥蜴组成城市以后的那一次改造并建造）
+     */
+    | (DecisionBase & { kind: "spades"; spades: number; canBuild: boolean; flown?: boolean; tunneled?: boolean; freeWorkshop?: boolean })
     | (DecisionBase & { kind: "bridge" })   // 建桥
     | (DecisionBase & { kind: "scienceLevels"; levels: number })    // 选科学轨前进
     | (DecisionBase & { kind: "competency"; options: CompetencyId[] })  // 选能力板块
@@ -468,8 +478,13 @@ export type Decision =
     | (DecisionBase & { kind: "bookColor"; count: number })   // 获得 count 本任选颜色的书，选颜色
     | (DecisionBase & { kind: "draftPick"; options: DraftItem[] }) // 轮抽开局：从还能拿的东西里拿一样
     | (DecisionBase & { kind: "neutralBuilding"; structure: StructureType }) // 放一座中立建筑（能力板块"塔楼"等）
-    | (DecisionBase & { kind: "placeBuilding"; structure: BuildingType }) // 从规划板上拿一座建筑，放到任意一个空的家园地形格上（宫殿板块 16）
-    | (DecisionBase & { kind: "rewardOrder"; rewards: RewardPackage[] }); // 几份奖励按什么顺序拿（宫殿板块 15）
+    /**
+     * 放一座建筑到任意一个空的家园地形格上（不能改造，不用在可达范围内）：
+     * 宫殿板块 16 的行会；开局时奥马尔的塔（neutral：中立建筑，不从规划板上拿）、僧侣的大学。开局放的不能放弃
+     */
+    | (DecisionBase & { kind: "placeBuilding"; structure: StructureType; neutral?: boolean })
+    | (DecisionBase & { kind: "rewardOrder"; rewards: RewardPackage[] }) // 几份奖励按什么顺序拿（宫殿板块 15）
+    | (DecisionBase & { kind: "swapTower" }); // 奥马尔（DIY）建大学时：要不要把自己的一座塔和一座行会对调位置
 
 /** 宫殿板块 15 的三份奖励：一次带 2 把免费铲子的改造并建造、免费建 2 座桥、2 本任选颜色的书 */
 export type RewardPackage = "spades" | "bridges" | "books";
@@ -478,7 +493,7 @@ export type DecisionChoice =
     | { kind: "pickSet"; set: SetupSetId }
     | { kind: "initialWorkshop"; hex: HexId }
     | { kind: "leech"; accept: boolean }
-    | { kind: "spades"; hex: HexId; build: boolean; flight?: boolean } // flight：飞过去（宫殿板块 9）
+    | { kind: "spades"; hex: HexId; build: boolean; flight?: boolean; tunnel?: boolean } // flight：飞过去（宫殿板块 9）；tunnel：挖隧道（鼹鼠）
     | { kind: "spades"; skip: true }
     | { kind: "bridge"; a: HexId; b: HexId }
     | { kind: "bridge"; skip: true } // 放弃建桥
@@ -493,7 +508,9 @@ export type DecisionChoice =
     | { kind: "neutralBuilding"; skip: true } // 不放（之后也不能再放）
     | { kind: "placeBuilding"; hex: HexId }
     | { kind: "placeBuilding"; skip: true }
-    | { kind: "rewardOrder"; next: RewardPackage }; // 下一份拿哪个
+    | { kind: "rewardOrder"; next: RewardPackage } // 下一份拿哪个
+    | { kind: "swapTower"; tower: HexId; guild: HexId } // tower 上的塔和 guild 上的行会对调
+    | { kind: "swapTower"; skip: true };
 
 // ---------- 指令（客户端发给服务器的 move） ----------
 
@@ -507,21 +524,27 @@ export type Move =
     /** 隔着一格河组成城市（宫殿板块 14）。自由行动：自己的回合里，主行动前后都能做 */
     | { t: "riverCity"; river: HexId }
     // 主行动：每回合一个
-    /** 改造和建筑。flight：飞过去（宫殿板块 9，付 1 学者、得 5 分），不飞可以不写 */
-    | { t: "terraformAndBuild"; hex: HexId; spades: number; build: boolean; flight?: boolean }
+    /**
+     * 改造和建筑。flight：飞过去（宫殿板块 9，付 1 学者、得 5 分）；tunnel：挖隧道越过一格（鼹鼠，付 1 工具、得分）。
+     * 两个都不用可以不写，不能同时用
+     */
+    | { t: "terraformAndBuild"; hex: HexId; spades: number; build: boolean; flight?: boolean; tunnel?: boolean }
     | { t: "upgrade"; hex: HexId; to: "guild" | "school" | "palace" | "university" }    // 升级建筑
     | { t: "advanceTrack"; track: "sailing" | "terraforming" }  // 升级航行/改造轨
     | { t: "sendScholar"; discipline: Discipline; space: number | "return" }    // 学者爬轨
     /** 研发创新：tile 是展示区上的哪一块；books 写清楚每种颜色付几本（规划板那一格要加的书也算在里面） */
     | { t: "developInnovation"; tile: InnovationId; books: BookPayment }
-    | { t: "powerAction"; id: PowerActionId }   // 能量行动
+    /** 能量行动。occupied：魔术师（DIY）的特殊行动，做一个这轮已经有人做过的能量行动；平常不写 */
+    | { t: "powerAction"; id: PowerActionId; occupied?: boolean }
     /** freeGuild（免费把工坊升成行会）要用 hex 说明升哪一个；别的书本行动不填 hex */
     | { t: "bookAction"; id: BookActionId; books: BookPayment; hex?: HexId }
-    /** source：特殊行动从哪来。回合奖励板块上的写成 "bonus:板块编号"（比如 "bonus:spadeAction"），能力板块上的写成 "competency:板块编号"，宫殿板块上的写成 "palace:板块编号"，创新板块上的写成 "innovation:板块编号" */
+    /** source：特殊行动从哪来。回合奖励板块上的写成 "bonus:板块编号"（比如 "bonus:spadeAction"），能力板块上的写成 "competency:板块编号"，宫殿板块上的写成 "palace:板块编号"，创新板块上的写成 "innovation:板块编号"，派系板上的写成 "faction" */
     /** 宫殿板块 3、4 的特殊行动要用 hex 说明对哪座建筑做；别的特殊行动不填 hex */
     | { t: "specialAction"; source: string; hex?: HexId }
     /** 把一个手上的中立附楼放到自己的一座建筑上（这座建筑还没有附楼） */
     | { t: "placeAnnex"; hex: HexId }
+    /** 鼹鼠：付 1 工具，在 a 和 b 之间建一座桥（可以跨过陆地格） */
+    | { t: "toolBridge"; a: HexId; b: HexId }
     | { t: "pass"; bonusTile: BonusTileId | null } // 过轮，第 6 轮传 null
     // 回合控制与决策
     | { t: "endTurn" }
@@ -545,6 +568,7 @@ export type GameEvent =
     | { type: "tileTaken"; seat: Seat; tile: string; kind: "palace" | "innovation" | "competency" | "city" | "bonus" }  // 拿了板块
     | { type: "passed"; seat: Seat; bonusTile: BonusTileId | null } // 结束本轮
     | { type: "annexPlaced"; seat: Seat; hex: HexId }  // 放了附楼
+    | { type: "towerSwapped"; seat: Seat; tower: HexId; guild: HexId }  // 奥马尔（DIY）：tower 格上的塔和 guild 格上的行会对调了
     | { type: "downgraded"; seat: Seat; hex: HexId; from: BuildingType; to: BuildingType }  // 建筑降级（宫殿板块 3：学校变回行会）
     | { type: "gameEnded"; scores: FinalScore[] };  // 游戏结束
 

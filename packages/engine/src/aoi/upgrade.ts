@@ -1,5 +1,6 @@
 // 主行动"升级建筑"，以及升级成宫殿后的决策"选宫殿板块"。
 import { competencyOptions } from "./competency.js";
+import { factionOf, swapTowerOptions } from "./faction.js";
 import { UPGRADE_COST, UPGRADE_FROM } from "./constants.js";
 import { isAdjacent } from "./map.js";
 import { geometryOf } from "./reach.js";
@@ -38,7 +39,7 @@ export function validateUpgrade(state: GameState, seat: Seat, hex: HexId, to: Up
 /**
  * 升级：新建筑从规划板上拿走，旧建筑放回规划板。调用前先用 validateUpgrade 检查。
  * 升级成宫殿时，还没有宫殿板块的人（固定组合开局）要选一个；已经有宫殿板块的人（轮抽开局）马上拿建宫殿的奖励。
- * 升级成学校、大学时，选一张能力板块。
+ * 升级成学校、大学时，选一张能力板块。奥马尔（DIY）升级成大学时，接着问要不要把塔和行会对调。
  */
 export function applyUpgrade(state: GameState, seat: Seat, hex: HexId, to: UpgradeTarget): Applied {
     const p = state.players[seat];
@@ -58,6 +59,9 @@ export function applyUpgrade(state: GameState, seat: Seat, hex: HexId, to: Upgra
     if (to === "school" || to === "university") {
         const options = competencyOptions(state, seat);
         if (options.length > 0) pending.push({ id: `competency-${state.version}`, seat, kind: "competency", options });
+    }
+    if (to === "university" && factionOf(state, seat).swapTowerOnUniversity === true && swapTowerOptions(state, seat).length > 0) {
+        pending.push({ id: `swapTower-${state.version}`, seat, kind: "swapTower" });
     }
     const turn = state.turn!;
     const upgraded: GameState = {
