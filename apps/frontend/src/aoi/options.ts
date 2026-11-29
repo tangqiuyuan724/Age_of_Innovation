@@ -2,7 +2,7 @@
 // 前端自己不写任何规则：费用用引擎的函数算，能不能做由 validateMove 说了算。
 // 引擎还没实现的指令，validateMove 会返回 "bad-move"，界面上就显示"引擎还没实现"。
 import {
-    BONUS_TILES, BOOK_ACTION_COST, BUILD_WORKSHOP_COST, COMPETENCIES, DISCIPLINES, LAST_ROUND, PALACE_TILES,
+    BONUS_TILES, BOOK_ACTION_COST, BUILD_WORKSHOP_COST, COMPETENCIES, DISCIPLINES, INNOVATIONS, LAST_ROUND, PALACE_TILES,
     POWER_ACTION_COST, SCHOLAR_SPACE_LEVELS, UPGRADE_FROM,
     activePalace, addBundles, bridgeOptions, flightVp, neutralBuildingCost, spadeCost, spadesBuildCost, terrainDistance,
     terraformToward, upgradeCost, validateFlight, validateMove,
@@ -10,8 +10,8 @@ import {
     type Move, type PlayerState, type PowerActionId, type ResourceBundle, type RuleError, type Seat, type Terrain,
 } from "@aoi/engine/aoi";
 import {
-    BONUS_TILE_LABEL, BOOK_ACTION_LABEL, COMPETENCY_LABEL, PALACE_TILE_EFFECT, POWER_ACTION_LABEL, SPECIAL_ACTION_LABEL,
-    STRUCTURE_NAME, TERRAIN_NAME,
+    BONUS_TILE_LABEL, BOOK_ACTION_LABEL, COMPETENCY_LABEL, INNOVATION_LABEL, PALACE_TILE_EFFECT, POWER_ACTION_LABEL,
+    SPECIAL_ACTION_LABEL, STRUCTURE_NAME, TERRAIN_NAME,
 } from "./labels.ts";
 
 /** 现在该谁操作：队列里有待决策就是第一个决策的人，否则是当前回合的人；都没有返回 null */
@@ -199,7 +199,7 @@ export function bookActionChoices(state: GameState, seat: Seat): Choice[] {
     });
 }
 
-/** 特殊行动：回合奖励板块、能力板块、宫殿板块上的（创新板块、派系的在后面几课） */
+/** 特殊行动：回合奖励板块、能力板块、宫殿板块、创新板块上的（派系的在后面几课） */
 export function specialActionChoices(state: GameState, seat: Seat): Choice[] {
     const p = state.players[seat];
     if (p === undefined) return [];
@@ -219,6 +219,11 @@ export function specialActionChoices(state: GameState, seat: Seat): Choice[] {
     if (palaceSpecial !== undefined && palaceSpecial.building === undefined) {
         const text = PALACE_TILE_EFFECT[palace!].replace(/^特殊行动：/, "").replace(/；.*$/, "");
         result.push(choice(state, seat, `宫殿板块 #${palace}：${text}`, { t: "specialAction", source: `palace:${palace}` }));
+    }
+    for (const i of p.innovations) {
+        if (INNOVATIONS[i].special === undefined) continue;
+        const text = INNOVATION_LABEL[i].text.replace(/^.*特殊行动：/, "");
+        result.push(choice(state, seat, `创新板块「${INNOVATION_LABEL[i].name}」：${text}`, { t: "specialAction", source: `innovation:${i}` }));
     }
     return result;
 }

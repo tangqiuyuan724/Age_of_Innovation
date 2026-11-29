@@ -1,7 +1,7 @@
 import "./aoi.css";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { getLegalMoves, type GameState, type HexId, type Move, type Seat } from "@aoi/engine/aoi";
-import { HEX_KINDS, NO_MENU, menuTargets, type MenuState } from "./actionMenu.ts";
+import { HEX_KINDS, NO_MENU, innovationTiles, menuTargets, type MenuState } from "./actionMenu.ts";
 import { ActionRow } from "./ActionRow.tsx";
 import { useMissingAssets } from "./assets.ts";
 import type { Namer } from "./describe.ts";
@@ -10,6 +10,7 @@ import { FeedTabs } from "./FeedTabs.tsx";
 import { FinalScoreSheet } from "./FinalScoreSheet.tsx";
 import { GameLog, type LogEntry } from "./GameLog.tsx";
 import { HexPanel } from "./HexPanel.tsx";
+import { InnovationBoard } from "./InnovationBoard.tsx";
 import { MapBoard } from "./MapBoard.tsx";
 import { boardLabels, mapGeometry, reachableEmpty } from "./mapView.ts";
 import { decisionTargets, passChoices } from "./options.ts";
@@ -102,6 +103,9 @@ export function Table({ state, name, me, send, log, notice, onCloseNotice, tools
         [myTurn, menu.kind, state, actor, legal],
     );
 
+    // 能研发的创新板块：展示区上亮起来，点一下就在提示条上选付哪几本书
+    const innovations = useMemo(() => innovationTiles(legal), [legal]);
+
     const reach = useMemo(() => reachableEmpty(geo, state, viewed), [geo, state, viewed]);
     // 地图上描金框的格子：行动列表要选的格子，或者待决策能点的格子
     const targets = useMemo(() => {
@@ -184,11 +188,20 @@ export function Table({ state, name, me, send, log, notice, onCloseNotice, tools
                     choosingLevels={myDecision?.kind === "scienceLevels" ? { seat: myDecision.seat, id: myDecision.id } : null}
                     send={send}
                 />
-                <DisplayBoard
-                    state={state} name={name}
-                    choosing={myDecision?.kind === "competency" ? { seat: myDecision.seat, id: myDecision.id, options: myDecision.options } : null}
-                    send={send}
-                />
+                {/* 创新板块和能力板块是同一块展示板的上下两半，紧挨着放，看起来是一整块 */}
+                <div className="display-stack">
+                    <InnovationBoard
+                        state={state} name={name} actor={actor}
+                        picking={innovations.length > 0 && !passing
+                            ? { tiles: innovations, selected: menu.innovation, onPick: (tile) => setMenu({ ...NO_MENU, kind: "innovation", innovation: tile }) }
+                            : null}
+                    />
+                    <DisplayBoard
+                        state={state} name={name}
+                        choosing={myDecision?.kind === "competency" ? { seat: myDecision.seat, id: myDecision.id, options: myDecision.options } : null}
+                        send={send}
+                    />
+                </div>
                 <BonusTiles state={state} name={name} passing={passing && canAct ? passChoices(state, actor!) : null} send={send} />
                 <CityAndPalaceTiles
                     state={state}

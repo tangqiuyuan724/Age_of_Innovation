@@ -7,9 +7,10 @@ import { assetUrl, reportMissing } from "./assets.ts";
 import { COMPETENCY_LABEL, DISCIPLINE_NAME } from "./labels.ts";
 import { Disc } from "./pieces.tsx";
 
-// 展示板的图是 3282 × 4082 像素：上半部分放创新板块（M3 才用），下半部分是 4 列 × 3 行的能力板块。
-// 现在只显示下半部分（从 y = 2490 往下），坐标都是在原图上量的
-const W = 3282, H = 4082, TOP = 2490;
+// 展示板的图是 3282 × 4082 像素：上半部分放创新板块（InnovationBoard），下半部分是 4 列 × 3 行的能力板块。
+// 这里画下半部分（从 y = 2522 往下），坐标都是在原图上量的。
+// 2522 正好是创新板块那一段画到的地方（InnovationBoard 的 BASE.to），两段在 Table 里紧挨着放，拼起来是一整块板子
+const W = 3282, H = 4082, TOP = 2522;
 /** 每一列（一门学科）卡片的左右边，顺序和 DISCIPLINES 一样 */
 const COLUMN = [[78, 769], [911, 1586], [1736, 2418], [2559, 3234]];
 /** 每一行卡片的上下边。第 1 行拿到 +3 级，第 2 行 +2 级 +1 书，第 3 行 +1 级 +2 书 */

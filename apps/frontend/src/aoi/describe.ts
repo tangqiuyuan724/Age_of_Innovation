@@ -1,15 +1,15 @@
 // 把引擎里的数据写成一句中文：资源、待决策、指令、事件。
 // labels.ts 放"一个 id 对应一个名字"的表，这里放"拼句子"的函数。
 import {
-    DISCIPLINES,
+    DISCIPLINES, INNOVATION_COINS_WITHOUT_PALACE,
     PALACE_TILE_INCOME,
-    type BonusTileId, type BookColor, type CompetencyId, type Decision, type DraftItem, type GameEvent, type HexId, type Move,
-    type PalaceTileId, type ResourceBundle, type Seat,
+    type BonusTileId, type BookColor, type CompetencyId, type Decision, type DraftItem, type GameEvent, type HexId,
+    type InnovationId, type Move, type PalaceTileId, type ResourceBundle, type Seat,
 } from "@aoi/engine/aoi";
 import {
     BONUS_TILE_LABEL, BOOK_ACTION_LABEL, BOOK_NAME, CITY_TILE_LABEL, COMPETENCY_LABEL, CONVERSION_LABEL, DISCIPLINE_NAME,
-    DRAFT_CATEGORY_NAME, PALACE_TILE_EFFECT, PHASE_NAME, POWER_ACTION_LABEL, REWARD_PACKAGE_LABEL, STRUCTURE_NAME,
-    TERRAIN_NAME, factionName,
+    DRAFT_CATEGORY_NAME, INNOVATION_LABEL, PALACE_TILE_EFFECT, PHASE_NAME, POWER_ACTION_LABEL, REWARD_PACKAGE_LABEL,
+    STRUCTURE_NAME, TERRAIN_NAME, factionName,
 } from "./labels.ts";
 
 /** 把座位号换成名字、把引擎格子编号换成版图上印的编号 */
@@ -61,6 +61,9 @@ const REASON: Record<string, string> = {
     palaceBonus: "建宫殿",
     palacePass: "宫殿板块 pass 奖励",
     palaceAction: "宫殿板块",
+    developInnovation: "研发创新",
+    innovationBonus: "创新板块",
+    innovationPass: "创新板块 pass 奖励",
     flight: "飞行",
     specialAction: "特殊行动",
     income: "收入",
@@ -85,7 +88,32 @@ function specialSourceName(source: string): string {
     if (kind === "bonus" && id in BONUS_TILE_LABEL) return `回合奖励板块「${BONUS_TILE_LABEL[id as BonusTileId].short}」`;
     if (kind === "competency" && id in COMPETENCY_LABEL) return `能力板块「${COMPETENCY_LABEL[id as CompetencyId].short}」`;
     if (kind === "palace") return `宫殿板块 #${id}`;
+    if (kind === "innovation" && id in INNOVATION_LABEL) return `创新板块「${INNOVATION_LABEL[id as InnovationId].name}」`;
     return source;
+}
+
+/**
+ * 研发创新的书费写成一句话："银行书至少 2 本，一共 5 本"。
+ * 跨两列的格子："银行书、法律书各至少 2 本，一共 5 本"。没有指定颜色的："一共 5 本，颜色随意"
+ */
+export function innovationBooksText(books: Partial<Record<BookColor, number>>): string {
+    const total = Object.values(books).reduce((sum, n) => sum + n, 0);
+    const named = DISCIPLINES.filter((d) => (books[d] ?? 0) > 0);
+    if (named.length === 0) return `一共 ${total} 本书，颜色随意`;
+    const same = named.every((d) => books[d] === books[named[0]]);
+    const list = named.map((d) => `${BOOK_NAME[d]}书`).join("、");
+    const least = same ? `${named.length > 1 ? "各" : ""}至少 ${books[named[0]]} 本` : named.map((d) => `${BOOK_NAME[d]}书至少 ${books[d]} 本`).join("，");
+    return same ? `${list}${least}，一共 ${total} 本` : `${least}，一共 ${total} 本`;
+}
+
+/** 研发创新的全部费用：书，另外没建宫殿的话 5 金币 */
+export function innovationCostText(cost: { books: Partial<Record<BookColor, number>>; coins: number }): string {
+    return innovationBooksText(cost.books) + (cost.coins > 0 ? `；还没建宫殿，另付 ${INNOVATION_COINS_WITHOUT_PALACE} 金币` : "");
+}
+
+/** 创新板块的说明：名字和效果，鼠标悬停时显示 */
+export function innovationTitle(id: InnovationId): string {
+    return `创新板块「${INNOVATION_LABEL[id].name}」：${INNOVATION_LABEL[id].text}`;
 }
 
 /** 宫殿板块的说明：效果和收入，鼠标悬停时显示 */
@@ -147,7 +175,7 @@ export function describeMove(m: Move, n: Namer): string {
             return m.space === "return"
                 ? `派学者：${DISCIPLINE_NAME[m.discipline]}，学者退回供应区`
                 : `派学者：${DISCIPLINE_NAME[m.discipline]}第 ${m.space + 1} 格`;
-        case "developInnovation": return `研发创新板块 ${m.tile}`;
+        case "developInnovation": return `研发创新板块「${INNOVATION_LABEL[m.tile].name}」，付 ${describeBundle({ books: m.books })}`;
         case "powerAction": return `能量行动：${POWER_ACTION_LABEL[m.id]}`;
         case "bookAction": {
             const guild = m.id !== "freeGuild" ? "" : m.hex ? `（${n.hex(m.hex)}）` : "（放弃升级）";
@@ -212,7 +240,9 @@ export function describeEvent(e: GameEvent, n: Namer): string {
                     ? `「${BONUS_TILE_LABEL[e.tile as BonusTileId].short}」`
                     : e.kind === "city" && e.tile in CITY_TILE_LABEL
                         ? `「${CITY_TILE_LABEL[e.tile]}」`
-                        : e.tile;
+                        : e.kind === "innovation" && e.tile in INNOVATION_LABEL
+                            ? `「${INNOVATION_LABEL[e.tile as InnovationId].name}」`
+                            : e.tile;
             return `${n.name(e.seat)}拿了${TILE_KIND[e.kind]}${tile.startsWith("「") ? "" : " "}${tile}`;
         }
         case "passed": return `${n.name(e.seat)}结束本轮`;

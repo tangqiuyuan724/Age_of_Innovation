@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """把 Images 文件夹里的扫描图裁剪、缩小，放进前端能读到的 apps/frontend/public/game-assets/。
-地图和学科板用的是 Images/贴图/ 里的两张贴图（见下面的 SKIN_*）。
+地图和学科板用的是 Images/贴图/ 里的两张贴图，创新板块优先用 Images/贴图/创新/ 里的新版（见下面的 SKIN_*）。
 
 这些图是官方美术，只在你自己电脑上用：Images 和 game-assets 都写在 .gitignore 里，
 不会被提交，也不会被部署出去。前端完全靠这些图来画桌面，没有它们页面上会出现
@@ -140,6 +140,28 @@ ASSETS: dict[str, list[tuple[str, str]]] = {
     "board": [
         ("display", "C3CDCF92.jpg"),  # 创新板块和能力板块的展示板
     ],
+    # 18 种创新板块，顺序和引擎的 INNOVATION_IDS 一样。这些扫描图是旧版（数值和新版不一样），
+    # Images/贴图/创新/ 里有新版的就用新版的盖掉（见 make_skins）；注释里是扫描图上印的名字
+    "innovation": [
+        ("palace", "BE2B9C54.png"),  # 图 85：宫殿
+        ("colleges", "FC321702.png"),  # 图 86：学院
+        ("workshop", "AB5DAE1F.png"),  # 图 87：车间
+        ("libraries", "E4A29F6E.png"),  # 图 88：图书馆
+        ("steel", "150B4614.png"),  # 图 89：钢架桥
+        ("school", "B9130935.png"),  # 图 90：学校
+        ("university", "754AE70C.png"),  # 图 91：大学
+        ("monument", "1703908D.png"),  # 图 92：纪念碑
+        ("guild", "C8A447B7.png"),  # 图 93：公会
+        ("deusExMachina", "08481F17.png"),  # 图 94：扭转乾坤
+        ("tradingRoutes", "D6589E25.png"),  # 图 95：贸易之路
+        ("professors", "3F968437.png"),  # 图 96：教授
+        ("communications", "C4F84D37.png"),  # 图 97：通讯系统
+        ("architecture", "C2232622.png"),  # 图 98：建筑学
+        ("steamPower", "709E60D0.png"),  # 图 99：蒸汽动力
+        ("leagueOfCities", "B403C969.png"),  # 图 100：城市联盟
+        ("sewerage", "C3C84A8C.png"),  # 图 101：排水系统
+        ("census", "310B78C0.png"),  # 图 102：人口普查
+    ],
 }
 
 # 每种图缩到多大（像素）：(最大宽度, 最大高度)。网页上显示得比这小，留一点余量给高分屏
@@ -158,6 +180,7 @@ MAX_SIZE: dict[str, tuple[int, int]] = {
     "terrain": (214, 248),
     "powerAction": (380, 200),
     "cityTile": (220, 200),
+    "innovation": (332, 202),
 }
 
 
@@ -312,11 +335,12 @@ def make_crops(save: Callable[[str, str, Image.Image], None], missing: list[str]
 
 
 
-# ---------- 地图和学科板的贴图（Images/贴图/ 里的两张） ----------
+# ---------- 贴图（Images/贴图/ 里的）：地图、学科板、新版创新板块 ----------
 
 SKIN_DIR = SRC / "贴图"
 SKIN_MAP = "地图.png"        # 1570 × 972：左边是回合轨，下面一排是书本行动和能量行动，中间是地图
 SKIN_SCIENCE = "学科板.png"  # 616 × 968
+SKIN_INNOVATION_DIR = SKIN_DIR / "创新"  # 新版创新板块，一块一张，文件名是引擎里的编号：census.png、palace.png……
 # 地图贴图连左边的回合轨、下面一排行动格一起用，只裁掉四周不属于版图的一小圈（最左边一条别的界面、上面一条细边）
 MAP_CROP = (14, 4, 1566, 972)
 # 在地图贴图（裁之前）上量的格子：A1 的中心、左右相邻两格的距离、上下相邻两行的距离、中心到上下顶点的距离。
@@ -369,6 +393,13 @@ def make_skins(save: Callable[[str, str, Image.Image], None], missing: list[str]
     else:
         with Image.open(path) as img:
             save("board", "science", img.convert("RGBA"))
+
+    # 新版创新板块：有哪块就用哪块，盖掉前面从旧版扫描图做的那张
+    for asset_id, _ in ASSETS["innovation"]:
+        path = SKIN_INNOVATION_DIR / f"{asset_id}.png"
+        if path.is_file():
+            with Image.open(path) as img:
+                save("innovation", asset_id, img.convert("RGBA"))
 
 
 def main() -> int:

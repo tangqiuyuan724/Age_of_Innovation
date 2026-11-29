@@ -1,7 +1,7 @@
 // 假数据：一局进行到第 2 轮的 3 人游戏。
 // 只用来在引擎和服务器接好之前预览界面；M2 起换成服务器发来的快照。
 import {
-    CONTRACT_VERSION, STARTING_VP, initialHexes,
+    CONTRACT_VERSION, INNOVATION_IDS, STARTING_VP, initialHexes, layInnovations,
     type GameState, type HexId, type HexState, type PlayerState, type Seat, type StructureType, type Terrain,
 } from "@aoi/engine/aoi";
 import { AOI_BASE } from "./mapView.ts";
@@ -89,7 +89,7 @@ export const MOCK_STATE: GameState = {
             power: [0, 6, 6], terraforming: 2, bridges: 2,
             science: { banking: 0, law: 1, engineering: 6, medicine: 2 },
             buildingsLeft: { workshop: 7, guild: 3, school: 3, university: 1, palace: 0 },
-            palaceTile: 9, bonusTile: "guildBuild", cityTiles: ["power"],
+            palaceTile: 9, bonusTile: "guildBuild", cityTiles: ["power"], innovations: ["libraries"],
         }),
         player({
             seat: 2, faction: "navigators", homeTerrain: "lake",
@@ -130,7 +130,8 @@ export const MOCK_STATE: GameState = {
             { id: "coins6", coins: 2 },
             { id: "scholarSend", coins: 1 },
         ],
-        innovationsAvailable: [],
+        // 摆 3 人局的 8 格；朋友A 拿走了第 4 格（法律那一列的第 2 格）
+        innovationDisplay: layInnovations(INNOVATION_IDS, 3).map((s, i) => (i === 3 ? { ...s, takenBy: 1 } : s)),
         competencyGrid: {
             banking: ["incomeBookPower", "bonusToolVpCoins", "passLowestScience"],
             law: ["incomeToolLevel", "bonusSpades", "tower"],

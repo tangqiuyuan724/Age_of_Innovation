@@ -1,12 +1,19 @@
 import { useState, type ReactNode } from "react";
 import {
-    BOOK_ACTION_COST, DISCIPLINES, LAST_ROUND, PLANNING_DISPLAYS, POWER_ACTION_COST, SCHOLAR_SPACE_LEVELS, terrainDistance, validateMove,
-    type BookActionId, type ConversionId, type Discipline, type GameState, type HexId, type Move, type Seat,
+    BOOK_ACTION_COST, DISCIPLINES, LAST_ROUND, PLANNING_DISPLAYS, POWER_ACTION_COST, SCHOLAR_SPACE_LEVELS, innovationCost, innovationSpace,
+    terrainDistance, validateMove,
+    type BookActionId, type ConversionId, type Discipline, type GameState, type HexId, type InnovationId, type Move, type Seat,
 } from "@aoi/engine/aoi";
-import { BookActionForm } from "./ActionRow.tsx";
-import { FREE_KINDS, MENU_LABEL, NO_MENU, menuKind, menuKinds, menuTargets, movesOf, onlyByFlight, type MenuKind, type MenuState } from "./actionMenu.ts";
-import { describeBundle } from "./describe.ts";
-import { BOOK_ACTION_LABEL, CONVERSION_LABEL, DISCIPLINE_NAME, POWER_ACTION_LABEL, STRUCTURE_NAME, TERRAIN_NAME, reasonText } from "./labels.ts";
+import { BookActionForm, BookStepper } from "./ActionRow.tsx";
+import {
+    FREE_KINDS, MENU_LABEL, NO_MENU, innovationTiles, menuKind, menuKinds, menuTargets, movesOf, onlyByFlight,
+    type MenuKind, type MenuState,
+} from "./actionMenu.ts";
+import { describeBundle, innovationBooksText, innovationCostText, innovationTitle } from "./describe.ts";
+import {
+    BOOK_ACTION_LABEL, CONVERSION_LABEL, DISCIPLINE_NAME, INNOVATION_LABEL, POWER_ACTION_LABEL, STRUCTURE_NAME, TERRAIN_NAME,
+    reasonText,
+} from "./labels.ts";
 import { hexChoices, passChoices, specialActionChoices, type Choice } from "./options.ts";
 
 interface Props {
@@ -56,6 +63,24 @@ export function MyTurn({ state, me, name, hexName, send, legal, menu, onMenu, pa
                     {back({ ...NO_MENU, kind: "book" })}
                     <span className="menu-pop">
                         <BookActionForm key={menu.book} state={state} seat={me} id={menu.book} hexName={hexName} send={send} onCancel={() => onMenu({ ...NO_MENU, kind: "book" })} />
+                    </span>
+                </span>
+            </>
+        );
+    }
+
+    // 第 3 步：创新板块选好了是哪一块，接着选付哪几本书
+    if (menu.kind === "innovation" && menu.innovation !== null) {
+        return (
+            <>
+                <p className="prompt-text">{who}：研发创新 · {INNOVATION_LABEL[menu.innovation].name}</p>
+                <span className="prompt-buttons">
+                    {back({ ...NO_MENU, kind: "innovation" })}
+                    <span className="menu-pop">
+                        <InnovationForm
+                            key={menu.innovation} state={state} me={me} tile={menu.innovation} legal={legal} send={send}
+                            onCancel={() => onMenu({ ...NO_MENU, kind: "innovation" })}
+                        />
                     </span>
                 </span>
             </>
@@ -120,6 +145,7 @@ const KIND_HINT: Record<MenuKind, string> = {
     terraforming: "",
     power: "选一个能量行动",
     book: "选一个书本行动，再选付哪几本书",
+    innovation: "选一块创新板块（右边展示区亮起来的也能点），再选付哪几本书",
     special: "选一个特殊行动",
     pass: "",
     riverCity: "选隔着哪一格河（地图上描了金框）",
@@ -255,6 +281,19 @@ function KindOptions({ state, me, hexName, send, legal, kind, onMenu }: {
                 </>
             );
         }
+        case "innovation":
+            return (
+                <>
+                    {innovationTiles(legal).map((tile) => {
+                        const space = innovationSpace(state, tile)!;
+                        return (
+                            <button key={tile} type="button" className="btn btn-small" title={innovationTitle(tile)} onClick={() => onMenu({ ...NO_MENU, kind, innovation: tile })}>
+                                {INNOVATION_LABEL[tile].name}<small>{innovationBooksText(innovationCost(p, space).books)}</small>
+                            </button>
+                        );
+                    })}
+                </>
+            );
         case "riverCity":
             return (
                 <>
@@ -266,6 +305,54 @@ function KindOptions({ state, me, hexName, send, legal, kind, onMenu }: {
         default:
             return null;
     }
+}
+
+interface InnovationFormProps {
+    state: GameState;
+    me: Seat;
+    tile: InnovationId;
+    legal: Move[];
+    send: (move: Move) => void;
+    onCancel: () => void;
+}
+
+/**
+ * 研发创新的表单：每种颜色付几本。一开始先填好引擎给的第一种付法，可以改；
+ * 指定颜色的书不够、总数不对时"确定"按钮是灰的
+ */
+function InnovationForm({ state, me, tile, legal, send, onCancel }: InnovationFormProps) {
+    const p = state.players[me];
+    const first = legal.find((m) => m.t === "developInnovation" && m.tile === tile);
+    const start = first?.t === "developInnovation" ? first.books : {};
+    const [books, setBooks] = useState<Record<Discipline, number>>(
+        Object.fromEntries(DISCIPLINES.map((x) => [x, start[x] ?? 0])) as Record<Discipline, number>);
+    const space = innovationSpace(state, tile);
+    if (space === undefined) return null;
+
+    const cost = innovationCost(p, space);
+    const need = Object.values(cost.books).reduce((sum, n) => sum + n, 0);
+    const total = DISCIPLINES.reduce((sum, x) => sum + books[x], 0);
+    const payment = Object.fromEntries(DISCIPLINES.filter((x) => books[x] > 0).map((x) => [x, books[x]]));
+    const move: Move = { t: "developInnovation", tile, books: payment };
+    const error = validateMove(state, me, move);
+    // 界面发出的付法格式一定对，引擎说 bad-move 只会是指定颜色的书不够
+    const why = error === null ? null : error === "bad-move" ? "指定颜色的书不够" : reasonText(error);
+
+    return (
+        <div className="popover bookform innovform" role="dialog" aria-label={`研发「${INNOVATION_LABEL[tile].name}」：付哪几本书`}>
+            <p className="popover-title">研发「{INNOVATION_LABEL[tile].name}」</p>
+            <p className="innovform-text">{INNOVATION_LABEL[tile].text}</p>
+            <p className="innovform-cost">付：{innovationCostText(cost)}</p>
+            <BookStepper books={books} max={(x) => Math.min(p.books[x], books[x] + need - total)} onChange={(x, by) => setBooks({ ...books, [x]: books[x] + by })} />
+            <p className="bookform-row">
+                <button type="button" className="btn btn-primary" disabled={error !== null} title={why ?? undefined} onClick={() => send(move)}>
+                    确定（{total} / {need}）
+                </button>
+                <button type="button" className="btn" onClick={onCancel}>取消</button>
+                {why !== null && total === need && <span className="muted">{why}</span>}
+            </p>
+        </div>
+    );
 }
 
 /** 一个选项按钮。引擎说不行的变灰，鼠标悬停显示原因；showCost 时在按钮上写要付什么 */

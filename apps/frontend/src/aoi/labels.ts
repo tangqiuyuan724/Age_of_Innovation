@@ -2,7 +2,8 @@
 // 派系、地形的中文名照中文版配件；学科的中文名还是暂定译名。
 import type {
     BonusTileId, BookActionId, BookColor, BuildingType, CityTileId, CompetencyId, ConversionId, Discipline, DraftCategory,
-    FactionId, FinalRoundScoreId, PalaceTileId, Phase, PowerActionId, RewardPackage, RuleError, StructureType, Terrain,
+    FactionId, FinalRoundScoreId, InnovationId, PalaceTileId, Phase, PowerActionId, RewardPackage, RuleError, StructureType,
+    Terrain,
 } from "@aoi/engine/aoi";
 
 export const TERRAIN_NAME: Record<Terrain, string> = {
@@ -134,6 +135,28 @@ export const PALACE_TILE_EFFECT: Record<PalaceTileId, string> = {
     15: "建宫殿时：一次带 2 把免费铲子的改造并建造、免费建 2 座桥、2 本任选颜色的书，顺序自己定",
     16: "建宫殿时：一座行会放到任意一个空的家园地形格上（不用在范围内，不能改造）",
     17: "建宫殿时：10 分",
+};
+
+/** 18 种创新板块：name 照新版板块的中文名，text 是效果 */
+export const INNOVATION_LABEL: Record<InnovationId, { name: string; text: string }> = {
+    palace: { name: "宫殿", text: "立即：放一座中立宫殿（不拿宫殿板块），碗 III 里加 3 个能量指示物；收入 6 能量" },
+    colleges: { name: "高等学院", text: "立即：每座学校 5 分" },
+    workshop: { name: "工坊", text: "立即：放一座中立工坊，1 工具；收入 3 工具" },
+    libraries: { name: "图书馆", text: "立即：等级最高的两门学科加起来有几级就得几分" },
+    steel: { name: "炼钢厂", text: "立即：连着自己建筑的桥每座 6 分" },
+    school: { name: "学校", text: "立即：放一座中立学校，拿一块能力板块（照常拿学科奖励）" },
+    university: { name: "大学", text: "立即：放一座中立大学（不拿能力板块；有它的城市只要 3 座建筑）；收入 1 分、1 学者" },
+    monument: { name: "纪念碑", text: "立即：放一座中立纪念碑（能量值 4；有它的城市只要 2 座建筑），7 分" },
+    guild: { name: "公会", text: "立即：放一座中立行会，3 金币；收入 6 金币" },
+    deusExMachina: { name: "机械神", text: "立即：每门学科前进 2 级；特殊行动：一次带 1 把免费铲子的改造并建造" },
+    tradingRoutes: { name: "商贸之路", text: "pass 时：行会 1 / 2 / 3 / 4 座以上，得 3 / 5 / 7 / 10 分" },
+    professors: { name: "教授", text: "特殊行动：1 学者、3 分" },
+    communications: { name: "通讯", text: "立即：建筑分成几组（相邻、过桥连着的算一组），每组 3 分" },
+    architecture: { name: "建筑学", text: "立即：地图上有几种不同形状的建筑，就任选学科前进几级；另得 10 分" },
+    steamPower: { name: "蒸汽动力", text: "立即：1 学者，航行轨、改造轨各免费前进 1 格（照常拿奖励）" },
+    leagueOfCities: { name: "城市联盟", text: "立即：每个城市板块 6 分" },
+    sewerage: { name: "排水系统", text: "立即：每座工坊 2 分" },
+    census: { name: "人口普查", text: "立即：建筑一共 9~10 / 11~12 / 13 座以上，得 12 / 18 / 24 分" },
 };
 
 /** 宫殿板块 15 的三份奖励 */

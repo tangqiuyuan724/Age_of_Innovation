@@ -4,7 +4,7 @@ import {
 } from "@aoi/engine/aoi";
 import { TERRAIN_COLOR } from "./colors.ts";
 import { assetUrl, reportMissing } from "./assets.ts";
-import { palaceTitle } from "./describe.ts";
+import { innovationTitle, palaceTitle } from "./describe.ts";
 import { COMPETENCY_LABEL, STRUCTURE_NAME, TERRAIN_NAME, factionName } from "./labels.ts";
 import { AnnexIcon, Art, BridgeIcon, Disc, FactionToken, Piece, ScholarIcon } from "./pieces.tsx";
 
@@ -28,6 +28,8 @@ const PIECE_SCALE: Record<BuildingType, number> = { workshop: 1.9, guild: 2, sch
 
 /** 宫殿板块放在宫殿那一行的大空格里 */
 const PALACE_TILE = { x: 97, y: 372, w: 265, h: 125 };
+/** 规划板最右边放创新板块的 3 格，从下往上（研发的第 1、2、3 块）。格子上印着放这一格要另付几本书，板块放上去就盖住了 */
+const INNOVATION_SLOTS = [526, 294, 62].map((y) => ({ x: 1137, y, w: 238, h: 145 }));
 /** 航行轨：第 0~3 级的小船（左上那一列）；改造轨：第 0~2 级（每铲 3、2、1 个工具） */
 const SAILING_Y = [238, 183, 128, 74];
 const TERRAFORMING_Y = [226, 166, 106];
@@ -48,7 +50,7 @@ interface Props {
 
 /**
  * 下面的玩家板：这位玩家的规划板，派系板压在能量区上方。
- * 还没建的建筑、能量碗里的能量、航行轨和改造轨的标记、宫殿板块摆在板子上；
+ * 还没建的建筑、能量碗里的能量、航行轨和改造轨的标记、宫殿板块、研发了的创新板块摆在板子上；
  * 板子下面一条放能力板块、供应区里的学者、还没用的桥。
  * 资源和分数都在右边的玩家卡片上，回合奖励板块在右边的回合奖励区
  */
@@ -76,6 +78,13 @@ export function PlayerBoard({ p, name, isMe }: Props) {
                         <image href={assetUrl("palace", p.palaceTile)} {...xywh(PALACE_TILE)} preserveAspectRatio="xMidYMid meet" />
                     </g>
                 )}
+
+                {p.innovations.map((tile, i) => (
+                    <g key={tile}>
+                        <title>{innovationTitle(tile)}</title>
+                        <image href={assetUrl("innovation", tile)} {...xywh(INNOVATION_SLOTS[i])} preserveAspectRatio="xMidYMid meet" className="pboard-innov" />
+                    </g>
+                ))}
 
                 <g>
                     <title>{`派系：${factionName(p.faction)}`}</title>
@@ -155,5 +164,5 @@ function tokenSpots(n: number): { x: number; y: number }[] {
 /** 给读屏软件的一句话 */
 function boardSummary(p: PlayerState): string {
     const left = (Object.keys(SLOTS) as BuildingType[]).map((b) => `${STRUCTURE_NAME[b]}剩 ${p.buildingsLeft[b]}`).join("，");
-    return `${left}；能量碗 ${p.power.join(" / ")}；航行 ${p.sailing} 级，改造 ${p.terraforming} 级`;
+    return `${left}；能量碗 ${p.power.join(" / ")}；航行 ${p.sailing} 级，改造 ${p.terraforming} 级；创新板块 ${p.innovations.length} 块`;
 }

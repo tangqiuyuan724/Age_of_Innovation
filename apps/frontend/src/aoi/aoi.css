@@ -243,10 +243,18 @@ body:has(.aoi-root) {
 .science-return { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 4px; justify-items: center; }
 
 .display { filter: drop-shadow(0 8px 14px rgba(0,0,0,.28)); }
+/* 创新板块 + 能力板块：一整块展示板，影子加在外面，中间没有缝 */
+.display-stack { display: grid; gap: 0; filter: drop-shadow(0 8px 14px rgba(0,0,0,.28)); }
+.display-stack > .display { filter: none; }
 .display-svg { display: block; width: 100%; height: auto; }
 .comp-can { cursor: pointer; }
 .comp-can:hover image { filter: brightness(1.12); }
 .comp-ring { fill: none; stroke: var(--gold-bright); stroke-width: 18; }
+/* 创新板块：能研发的亮金框，选中的那块框变白 */
+.innov-can { cursor: pointer; }
+.innov-can:hover image, .innov-can:focus-visible image { filter: brightness(1.12); }
+.innov-can:focus-visible { outline: none; }
+.innov-picked { stroke: #FFF8E4; stroke-width: 26; }
 .comp-count circle { fill: rgba(30,22,12,.88); stroke: var(--gold); stroke-width: 7; }
 .comp-count text { fill: #FFF6DE; font: 700 74px var(--sans); text-anchor: middle; dominant-baseline: central; }
 
@@ -375,6 +383,7 @@ body:has(.aoi-root) {
 }
 
 .pboard-faction { filter: drop-shadow(0 4px 6px rgba(0,0,0,.45)); }
+.pboard-innov { filter: drop-shadow(0 3px 5px rgba(0,0,0,.4)); }
 .pboard-supply {
     display: flex; align-items: center; flex-wrap: wrap; gap: 10px 22px; min-height: 64px; padding: 8px 12px;
     border-radius: 0 0 6px 6px;
@@ -462,6 +471,9 @@ body:has(.aoi-root) {
 .menu-group { display: inline-flex; gap: 4px; }
 .menu-pop { position: relative; align-self: stretch; }
 .prompt .bookform { z-index: 35; top: calc(100% + 8px); width: max-content; }
+.prompt .innovform { width: min(440px, 86vw); }
+.innovform-text { font-size: 13px; color: var(--ink-soft); }
+.innovform-cost { font-size: 13px; font-weight: 600; }
 
 /* 随机走的小面板，也挂在按钮下面 */
 .autoplay { position: relative; }
