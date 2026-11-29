@@ -16,13 +16,14 @@ export type MenuKind =
     | "book"         // 书本行动
     | "innovation"   // 研发创新
     | "special"      // 特殊行动
+    | "toolBridge"   // 付 1 工具建桥（鼹鼠）
     | "pass"         // pass
     | "riverCity"    // 隔河组城（自由行动，宫殿板块 14）
     | "convert";     // 转换、牺牲能量（自由行动）
 
 /** 行动列表上按钮的顺序 */
 export const MENU_ORDER: MenuKind[] = [
-    "build", "upgrade", "annex", "scholar", "sailing", "terraforming", "power", "book", "innovation", "special", "pass", "riverCity",
+    "build", "upgrade", "annex", "scholar", "sailing", "terraforming", "power", "book", "innovation", "special", "toolBridge", "pass", "riverCity",
     "convert",
 ];
 
@@ -37,6 +38,7 @@ export const MENU_LABEL: Record<MenuKind, string> = {
     book: "书本行动",
     innovation: "研发创新",
     special: "特殊行动",
+    toolBridge: "付工具建桥",
     pass: "pass",
     riverCity: "隔河组城",
     convert: "转换 / 牺牲能量",
@@ -46,7 +48,7 @@ export const MENU_LABEL: Record<MenuKind, string> = {
 export const FREE_KINDS: MenuKind[] = ["riverCity", "convert"];
 
 /** 这几种要先在地图上选一格（隔河组城选的是河流格） */
-export const HEX_KINDS: MenuKind[] = ["build", "upgrade", "annex", "special", "riverCity"];
+export const HEX_KINDS: MenuKind[] = ["build", "upgrade", "annex", "special", "toolBridge", "riverCity"];
 
 /** 行动列表现在停在哪：还没选（kind 为 null）→ 选了一种 → 选了一格 / 一个书本行动 / 一块创新板块 */
 export interface MenuState {
@@ -70,6 +72,7 @@ export function menuKind(m: Move): MenuKind | null {
         case "bookAction": return "book";
         case "developInnovation": return "innovation";
         case "specialAction": return "special";
+        case "toolBridge": return "toolBridge";
         case "pass": return "pass";
         case "riverCity": return "riverCity";
         case "convert":
@@ -84,15 +87,16 @@ export function menuKinds(legal: Move[]): MenuKind[] {
     return MENU_ORDER.filter((k) => kinds.has(k));
 }
 
-/** 一条指令作用在哪一格；不需要选格子的返回 null */
-function moveHex(m: Move): HexId | null {
+/** 一条指令作用在哪几格；不需要选格子的返回空。建桥的两头都算 */
+function moveHexes(m: Move): HexId[] {
     switch (m.t) {
         case "terraformAndBuild":
         case "upgrade":
-        case "placeAnnex": return m.hex;
-        case "specialAction": return m.hex ?? null;
-        case "riverCity": return m.river;
-        default: return null;
+        case "placeAnnex": return [m.hex];
+        case "specialAction": return m.hex === undefined ? [] : [m.hex];
+        case "toolBridge": return [m.a, m.b];
+        case "riverCity": return [m.river];
+        default: return [];
     }
 }
 
@@ -103,7 +107,7 @@ export function movesOf(legal: Move[], kind: MenuKind): Move[] {
 
 /** 这种行动可以选哪几格（不重复）。改造并建造按"要改几铲"从少到多排，同样多的按地图顺序 */
 export function menuTargets(state: GameState, seat: Seat, legal: Move[], kind: MenuKind): HexId[] {
-    const hexes = [...new Set(movesOf(legal, kind).map(moveHex).filter((h): h is HexId => h !== null))];
+    const hexes = [...new Set(movesOf(legal, kind).flatMap(moveHexes))];
     if (kind !== "build") return hexes;
     const home = state.players[seat].homeTerrain;
     const need = (h: HexId) => terrainDistance(state.hexes[h].terrain, home);
@@ -119,4 +123,10 @@ export function innovationTiles(legal: Move[]): InnovationId[] {
 export function onlyByFlight(legal: Move[], hex: HexId): boolean {
     const here = legal.filter((m) => m.t === "terraformAndBuild" && m.hex === hex);
     return here.length > 0 && here.every((m) => m.t === "terraformAndBuild" && m.flight === true);
+}
+
+/** 改造并建造：这一格只能挖隧道过去（鼹鼠） */
+export function onlyByTunnel(legal: Move[], hex: HexId): boolean {
+    const here = legal.filter((m) => m.t === "terraformAndBuild" && m.hex === hex);
+    return here.length > 0 && here.every((m) => m.t === "terraformAndBuild" && m.tunnel === true);
 }

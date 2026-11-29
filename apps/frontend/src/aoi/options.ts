@@ -3,9 +3,9 @@
 // 引擎还没实现的指令，validateMove 会返回 "bad-move"，界面上就显示"引擎还没实现"。
 import {
     BONUS_TILES, BOOK_ACTION_COST, BUILD_WORKSHOP_COST, COMPETENCIES, DISCIPLINES, INNOVATIONS, LAST_ROUND, PALACE_TILES,
-    POWER_ACTION_COST, SCHOLAR_SPACE_LEVELS, UPGRADE_FROM,
-    activePalace, addBundles, bridgeOptions, flightVp, neutralBuildingCost, spadeCost, spadesBuildCost, terrainDistance,
-    terraformToward, upgradeCost, validateFlight, validateMove,
+    SCHOLAR_SPACE_LEVELS, UPGRADE_FROM,
+    activePalace, addBundles, bridgeOptions, factionOf, flightVp, neutralBuildingCost, powerActionCost, spadeCost, spadesBuildCost,
+    terrainDistance, terraformToward, tunnelTools, upgradeCost, validateFlight, validateMove, validateTunnel,
     type BookActionId, type BookPayment, type Decision, type Discipline, type GameState, type HexId, type MapGeometry,
     type Move, type PlayerState, type PowerActionId, type ResourceBundle, type RuleError, type Seat, type Terrain,
 } from "@aoi/engine/aoi";
@@ -13,6 +13,7 @@ import {
     BONUS_TILE_LABEL, BOOK_ACTION_LABEL, COMPETENCY_LABEL, INNOVATION_LABEL, PALACE_TILE_EFFECT, POWER_ACTION_LABEL,
     SPECIAL_ACTION_LABEL, STRUCTURE_NAME, TERRAIN_NAME,
 } from "./labels.ts";
+import { describeBundle } from "./describe.ts";
 
 /** 现在该谁操作：队列里有待决策就是第一个决策的人，否则是当前回合的人；都没有返回 null */
 export function actingSeat(state: GameState): Seat | null {
@@ -39,7 +40,8 @@ const UPGRADE_TARGETS = Object.keys(UPGRADE_FROM) as (keyof typeof UPGRADE_FROM)
 /**
  * 点了地图上的一个格子以后，seat 在这里能做的事：
  *  - 待决策是"放初始工坊""用免费铲子""建桥""放中立建筑"时：在这一格回应决策
- *  - 自己的回合：空地可以改造（改几铲都行）、改完可以建工坊；自己的建筑可以升级、放附楼
+ *  - 自己的回合：空地可以改造（改几铲都行）、改完可以建工坊；自己的建筑可以升级、放附楼；
+ *    鼹鼠还可以挖隧道过去改造，在这一格和别的格子之间付 1 工具建桥
  * hexName 把引擎编号换成版图上印的名字，用在"和某格之间建桥"这种按钮上
  */
 export function hexChoices(state: GameState, seat: Seat, hex: HexId, hexName: (id: HexId) => string = (id) => id): Choice[] {
@@ -63,7 +65,8 @@ export function hexChoices(state: GameState, seat: Seat, hex: HexId, hexName: (i
                 h.structure === null ? neutralBuildingCost(state, seat, hex) : {})];
         }
         if (d.kind === "placeBuilding") {
-            return [choice(state, seat, `在这里放${STRUCTURE_NAME[d.structure]}`, { t: "decide", id: d.id, choice: { kind: "placeBuilding", hex } })];
+            const what = `${d.neutral === true ? "中立" : ""}${STRUCTURE_NAME[d.structure]}`;
+            return [choice(state, seat, `在这里放${what}`, { t: "decide", id: d.id, choice: { kind: "placeBuilding", hex } })];
         }
         if (d.kind === "bridge") {
             return bridgeOptions(state, seat)
@@ -86,9 +89,9 @@ export function hexChoices(state: GameState, seat: Seat, hex: HexId, hexName: (i
         result.push(choice(state, seat, distance === 0 ? "建工坊" : `改造 ${distance} 铲并建工坊`,
             { t: "terraformAndBuild", hex, spades: distance, build: true },
             addBundles(spadeCost(p, distance), BUILD_WORKSHOP_COST)));
-        return [...result, ...flightChoices(state, seat, hex, result)];
+        return [...result, ...flightChoices(state, seat, hex, result), ...tunnelChoices(state, seat, hex, result), ...toolBridgeChoices(state, seat, hex, hexName)];
     }
-    if (h.structure.owner !== seat) return [];
+    if (h.structure.owner !== seat) return toolBridgeChoices(state, seat, hex, hexName);
     const result: Choice[] = [];
     if (!h.structure.neutral) {
         const from = h.structure.type;
@@ -108,7 +111,33 @@ export function hexChoices(state: GameState, seat: Seat, hex: HexId, hexName: (i
         result.push(choice(state, seat, `宫殿特殊行动：${PALACE_TILE_EFFECT[palace!].replace(/^特殊行动：/, "")}`,
             { t: "specialAction", source: `palace:${palace}`, hex }));
     }
-    return result;
+    return [...result, ...toolBridgeChoices(state, seat, hex, hexName)];
+}
+
+/**
+ * 鼹鼠：能挖隧道到 hex 的话，每个选项再加一个"挖隧道过去"的版本（多付 1 工具，得分）。
+ * 挨着自己建筑的、隔得太远的不列；工具不够的照样列出来（按钮变灰，写着原因）
+ */
+function tunnelChoices(state: GameState, seat: Seat, hex: HexId, base: Choice[]): Choice[] {
+    const tunnel = factionOf(state, seat).tunnel;
+    if (tunnel === undefined || validateTunnel(state, seat, hex) !== null) return [];
+    const vp = tunnel.vp[state.options.playerCount] ?? 0;
+    const levels = tunnel.levels > 0 ? `，学科前进 ${tunnel.levels} 级` : "";
+    const dig = (m: Move): Move => {
+        if (m.t === "terraformAndBuild") return { ...m, tunnel: true };
+        if (m.t === "decide" && m.choice.kind === "spades" && !("skip" in m.choice)) return { ...m, choice: { ...m.choice, tunnel: true } };
+        return m;
+    };
+    return base.map((c) => choice(state, seat, `挖隧道过去，${c.label}（付 ${tunnelTools(state, seat)} 工具，得 ${vp} 分${levels}）`,
+        dig(c.move), addBundles(c.cost, { tools: tunnelTools(state, seat) })));
+}
+
+/** 鼹鼠：主行动"付 1 工具建桥"，hex 是桥的一头（桥可以跨过陆地格）。不是鼹鼠的返回空 */
+function toolBridgeChoices(state: GameState, seat: Seat, hex: HexId, hexName: (id: HexId) => string): Choice[] {
+    if (factionOf(state, seat).toolBridge !== true) return [];
+    return bridgeOptions(state, seat, true)
+        .filter((o) => o.a === hex || o.b === hex)
+        .map((o) => choice(state, seat, `付 1 工具，和 ${hexName(o.a === hex ? o.b : o.a)} 之间建桥`, { t: "toolBridge", a: o.a, b: o.b }, { tools: 1 }));
 }
 
 /**
@@ -137,7 +166,11 @@ function spadeChoices(state: GameState, seat: Seat, hex: HexId, d: Extract<Decis
     const h = state.hexes[hex];
     const distance = terrainDistance(h.terrain, p.homeTerrain);
     const move: Move = { t: "decide", id, choice: { kind: "spades", hex, build: false } };
-    if (distance === 0) return [choice(state, seat, "这里已经是家园地形，铲子用不上", move)];
+    const free = d.freeWorkshop === true; // 蜥蜴组成城市以后的那一次：建工坊不花钱
+    if (distance === 0) {
+        if (!free) return [choice(state, seat, "这里已经是家园地形，铲子用不上", move)];
+        return [choice(state, seat, "直接建工坊（不花钱，免费铲子作废）", { t: "decide", id, choice: { kind: "spades", hex, build: true } })];
+    }
     const used = Math.min(spades, distance);
     const left = Math.max(0, spades - distance);
     const after = terraformToward(h.terrain, p.homeTerrain, used);
@@ -146,11 +179,13 @@ function spadeChoices(state: GameState, seat: Seat, hex: HexId, d: Extract<Decis
     if (canBuild) {
         const bought = Math.max(0, distance - spades);
         result.push(choice(state, seat,
-            `改成${TERRAIN_NAME[p.homeTerrain]}并建工坊${bought > 0 ? `（另买 ${bought} 铲）` : ""}${rest}`,
+            `改成${TERRAIN_NAME[p.homeTerrain]}并建工坊${free ? "（工坊不花钱）" : ""}${bought > 0 ? `（另买 ${bought} 铲）` : ""}${rest}`,
             { t: "decide", id, choice: { kind: "spades", hex, build: true } },
-            spadesBuildCost(p, spades, distance)));
+            spadesBuildCost(p, spades, distance, free)));
     }
-    return d.flown === true ? result : [...result, ...flightChoices(state, seat, hex, result)];
+    // 开局、轮末科学奖励给的铲子不能挖隧道，挖过一次以后剩下的铲子也不能再挖，引擎会说不行，这里就不列了
+    const tunnel = state.phase === "actions" && d.tunneled !== true ? tunnelChoices(state, seat, hex, result) : [];
+    return d.flown === true ? [...result, ...tunnel] : [...result, ...flightChoices(state, seat, hex, result), ...tunnel];
 }
 
 /** 待决策是"放初始工坊""用免费铲子""建桥""放中立建筑""放建筑"时，地图上哪些格子可以点 */
@@ -168,10 +203,20 @@ export function decisionTargets(state: GameState, geo: MapGeometry, seat: Seat):
 /** 6 个能量行动，按游戏板上的顺序 */
 export const POWER_ACTIONS: PowerActionId[] = ["bridge", "scholar", "tools2", "coins7", "spade1", "spade2"];
 
-/** 能量行动：每个一个选项，花多少能量 */
+/**
+ * 能量行动：每个一个选项，花多少能量（魔术师少花 1 个）。
+ * 魔术师（DIY）这一格这轮已经有人做过的话，再加一个"派系特殊行动：照样做"的选项
+ */
 export function powerActionChoices(state: GameState, seat: Seat): Choice[] {
-    return POWER_ACTIONS.map((id) =>
-        choice(state, seat, POWER_ACTION_LABEL[id], { t: "powerAction", id }, { power: POWER_ACTION_COST[id] }));
+    const result: Choice[] = [];
+    for (const id of POWER_ACTIONS) {
+        const cost = { power: powerActionCost(state, seat, id).power };
+        result.push(choice(state, seat, POWER_ACTION_LABEL[id], { t: "powerAction", id }, cost));
+        if (factionOf(state, seat).powerAction?.anyOccupied === true && state.board.powerActionsUsed.includes(id)) {
+            result.push(choice(state, seat, `${POWER_ACTION_LABEL[id]}（派系特殊行动：已经有人做过也能做）`, { t: "powerAction", id, occupied: true }, cost));
+        }
+    }
+    return result;
 }
 
 /**
@@ -199,11 +244,16 @@ export function bookActionChoices(state: GameState, seat: Seat): Choice[] {
     });
 }
 
-/** 特殊行动：回合奖励板块、能力板块、宫殿板块、创新板块上的（派系的在后面几课） */
+/** 特殊行动：派系板、回合奖励板块、能力板块、宫殿板块、创新板块上的 */
 export function specialActionChoices(state: GameState, seat: Seat): Choice[] {
     const p = state.players[seat];
     if (p === undefined) return [];
     const result: Choice[] = [];
+    const faction = factionOf(state, seat).special;
+    if (faction !== undefined) {
+        const free = faction.freeAction === true ? "，不算主行动" : "";
+        result.push(choice(state, seat, `派系板：获得 ${describeBundle(faction.gain)}${free}`, { t: "specialAction", source: "faction" }));
+    }
     const special = p.bonusTile === null ? undefined : BONUS_TILES[p.bonusTile].special;
     if (p.bonusTile !== null && special !== undefined) {
         result.push(choice(state, seat, SPECIAL_ACTION_LABEL[special], { t: "specialAction", source: `bonus:${p.bonusTile}` }));

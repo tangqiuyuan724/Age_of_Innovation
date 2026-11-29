@@ -2,10 +2,10 @@ import type { ReactNode } from "react";
 import {
     DRAFT_CATEGORIES,
     type BonusTileId, type DraftItem, type FactionId, type GameState, type Move, type PalaceTileId, type Seat,
-    type Terrain,
+    type SetupOptions, type Terrain,
 } from "@aoi/engine/aoi";
 import { TERRAIN_COLOR } from "./colors.ts";
-import { palaceTitle } from "./describe.ts";
+import { factionRulesText, factionTitle, palaceTitle } from "./describe.ts";
 import { BONUS_TILE_LABEL, DRAFT_CATEGORY_NAME, TERRAIN_NAME, factionName } from "./labels.ts";
 import { Art } from "./pieces.tsx";
 
@@ -31,6 +31,7 @@ export function SetupPanel({ state, actor, name, send }: Props) {
             <section className="setup" aria-label="选开局组合">
                 <p className="setup-title">
                     {d?.kind === "pickSet" ? `${name(d.seat)}选一组：规划板 + 派系 + 回合奖励板块` : "开局组合"}
+                    <small className="setup-rules">派系：{factionRulesText(state.options)}（鼠标停在派系板上看能力）</small>
                 </p>
                 <ul className="setup-sets">
                     {state.board.setupSets.map((set) => {
@@ -44,7 +45,7 @@ export function SetupPanel({ state, actor, name, send }: Props) {
                                     onClick={() => send!({ t: "decide", id: d.id, choice: { kind: "pickSet", set: set.id } })}
                                     style={{ ["--seat-color" as string]: TERRAIN_COLOR[set.planning] }}
                                 >
-                                    <FactionCard id={set.faction} />
+                                    <FactionCard id={set.faction} options={state.options} />
                                     <PlanningChip terrain={set.planning} />
                                     <BonusChip id={set.bonusTile} />
                                     {set.takenBy !== null && <span className="setup-stamp">{name(set.takenBy)}选了</span>}
@@ -75,7 +76,7 @@ export function SetupPanel({ state, actor, name, send }: Props) {
                 </DraftColumn>
                 <DraftColumn category="faction">
                     {pool.faction.map((id) => (
-                        <ItemButton key={id} item={{ category: "faction", id }} can={can} pick={pick}><FactionCard id={id} /></ItemButton>
+                        <ItemButton key={id} item={{ category: "faction", id }} can={can} pick={pick}><FactionCard id={id} options={state.options} /></ItemButton>
                     ))}
                 </DraftColumn>
                 <DraftColumn category="bonusTile">
@@ -139,8 +140,9 @@ function ItemButton({ item, can, pick, children }: ItemButtonProps) {
 
 // ---------- 小卡片：有实物图就用图，没有就用扁平样式 ----------
 
-export function FactionCard({ id }: { id: FactionId }) {
-    return <Art kind="faction" id={id} alt={`派系：${factionName(id)}`} className="setup-faction" />;
+/** 派系板：开了"DIY 平衡"用开局工具里的 DIY 派系板，否则用官方的；鼠标悬停显示这局的派系能力 */
+export function FactionCard({ id, options }: { id: FactionId; options: SetupOptions }) {
+    return <Art kind={options.diyBalance === true ? "factionDiy" : "faction"} id={id} alt={factionTitle(id, options)} className="setup-faction" />;
 }
 
 export function PlanningChip({ terrain }: { terrain: Terrain }) {

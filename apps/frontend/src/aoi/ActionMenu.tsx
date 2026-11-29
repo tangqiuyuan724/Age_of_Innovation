@@ -1,12 +1,12 @@
 import { useState, type ReactNode } from "react";
 import {
-    BOOK_ACTION_COST, DISCIPLINES, LAST_ROUND, PLANNING_DISPLAYS, POWER_ACTION_COST, SCHOLAR_SPACE_LEVELS, innovationCost, innovationSpace,
-    terrainDistance, validateMove,
+    BOOK_ACTION_COST, DISCIPLINES, LAST_ROUND, PLANNING_DISPLAYS, SCHOLAR_SPACE_LEVELS, innovationCost, innovationSpace,
+    powerActionCost, terrainDistance, validateMove,
     type BookActionId, type ConversionId, type Discipline, type GameState, type HexId, type InnovationId, type Move, type Seat,
 } from "@aoi/engine/aoi";
 import { BookActionForm, BookStepper } from "./ActionRow.tsx";
 import {
-    FREE_KINDS, MENU_LABEL, NO_MENU, innovationTiles, menuKind, menuKinds, menuTargets, movesOf, onlyByFlight,
+    FREE_KINDS, MENU_LABEL, NO_MENU, innovationTiles, menuKind, menuKinds, menuTargets, movesOf, onlyByFlight, onlyByTunnel,
     type MenuKind, type MenuState,
 } from "./actionMenu.ts";
 import { describeBundle, innovationBooksText, innovationCostText, innovationTitle } from "./describe.ts";
@@ -90,7 +90,10 @@ export function MyTurn({ state, me, name, hexName, send, legal, menu, onMenu, pa
     // 第 3 步：选好了一格，列出在这一格的做法
     if (menu.kind !== null && menu.hex !== null) {
         const kind = menu.kind;
-        const choices = hexChoices(state, me, menu.hex, hexName).filter((c) => menuKind(c.move) === kind);
+        const all = hexChoices(state, me, menu.hex, hexName).filter((c) => menuKind(c.move) === kind);
+        // 只能飞过去、挖隧道过去的格子：直接去够不着的那几个选项不列
+        const reachable = all.filter((c) => c.error !== "not-in-reach");
+        const choices = reachable.length > 0 ? reachable : all;
         return (
             <>
                 <p className="prompt-text">{who}：{MENU_LABEL[kind]} · {hexName(menu.hex)}<span className="prompt-hint">选一种做法</span></p>
@@ -147,6 +150,7 @@ const KIND_HINT: Record<MenuKind, string> = {
     book: "选一个书本行动，再选付哪几本书",
     innovation: "选一块创新板块（右边展示区亮起来的也能点），再选付哪几本书",
     special: "选一个特殊行动",
+    toolBridge: "选桥的一头（地图上描了金框），再选另一头；桥可以跨过陆地格",
     pass: "",
     riverCity: "选隔着哪一格河（地图上描了金框）",
     convert: "",
@@ -203,7 +207,7 @@ function KindOptions({ state, me, hexName, send, legal, kind, onMenu }: {
                         const need = terrainDistance(terrain, p.homeTerrain);
                         return (
                             <button key={hex} type="button" className="btn btn-small" onClick={() => pickHex(hex)}>
-                                {hexName(hex)}<small>{TERRAIN_NAME[terrain]} · {need === 0 ? "可建" : `${need} 铲`}{onlyByFlight(legal, hex) ? " · 飞" : ""}</small>
+                                {hexName(hex)}<small>{TERRAIN_NAME[terrain]} · {need === 0 ? "可建" : `${need} 铲`}{onlyByFlight(legal, hex) ? " · 飞" : onlyByTunnel(legal, hex) ? " · 隧道" : ""}</small>
                             </button>
                         );
                     })}
@@ -211,6 +215,7 @@ function KindOptions({ state, me, hexName, send, legal, kind, onMenu }: {
             );
         case "upgrade":
         case "annex":
+        case "toolBridge":
             return (
                 <>
                     {menuTargets(state, me, legal, kind).map((hex) => (
@@ -263,8 +268,9 @@ function KindOptions({ state, me, hexName, send, legal, kind, onMenu }: {
             return (
                 <>
                     {movesOf(legal, kind).map((m) => m.t === "powerAction" && (
-                        <button key={m.id} type="button" className="btn btn-small" onClick={() => send(m)}>
-                            {POWER_ACTION_LABEL[m.id]}<small>花 {POWER_ACTION_COST[m.id]} 能量</small>
+                        <button key={`${m.id}${m.occupied ? "-occupied" : ""}`} type="button" className="btn btn-small" onClick={() => send(m)}
+                            title={m.occupied ? "派系特殊行动（每轮一次）：这一格这轮已经有人做过，照样能做" : undefined}>
+                            {POWER_ACTION_LABEL[m.id]}{m.occupied ? "（已有人做过）" : ""}<small>花 {powerActionCost(state, me, m.id).power} 能量</small>
                         </button>
                     ))}
                 </>

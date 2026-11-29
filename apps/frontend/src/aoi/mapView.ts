@@ -2,7 +2,7 @@
 // 规则本身（邻接、可达范围）全部调用引擎函数，这里只负责换算成屏幕坐标。
 import type { CSSProperties } from "react";
 import {
-    MAPS, hexesInReach, neighbors, parseMap, reachRange, structuresOf, terrainDistance, validateFlight,
+    MAPS, hexesInReach, neighbors, parseMap, reachRange, structuresOf, terrainDistance, validateFlight, validateTunnel,
     type GameState, type HexId, type MapGeometry, type Seat,
 } from "@aoi/engine/aoi";
 
@@ -108,13 +108,16 @@ export interface ReachableHex {
     spades: number;
     /** 要飞过去才能到（宫殿板块 9） */
     flight?: boolean;
+    /** 要挖隧道才能到（鼹鼠） */
+    tunnel?: boolean;
 }
 
 /**
  * 某个玩家可达范围内、还没有建筑的格子。这是"TA 能在哪建造"的第一步答案。
  * 用的是引擎的 structuresOf 和 reachRange，和引擎判断"够不够得着"的算法完全一样
  * （包括回合奖励板块"河边工坊"给的航行 +1）。
- * 有飞行能力（宫殿板块 9）、手上有学者时，再加上只有飞过去才能到的空格
+ * 有飞行能力（宫殿板块 9）、手上有学者时，再加上只有飞过去才能到的空格；
+ * 鼹鼠再加上只有挖隧道才能到的空格（工具够不够不管，到时候按钮会变灰）
  */
 export function reachableEmpty(geo: MapGeometry, state: GameState, seat: Seat): ReachableHex[] {
     const p = state.players[seat];
@@ -125,9 +128,12 @@ export function reachableEmpty(geo: MapGeometry, state: GameState, seat: Seat): 
     const reach = hexesInReach(geo, structuresOf(state, seat), reachRange(p), ownBridges).filter(empty);
     const flight = Object.keys(state.hexes)
         .filter((id) => empty(id) && !reach.includes(id) && validateFlight(state, seat, id) === null);
+    const tunnel = Object.keys(state.hexes)
+        .filter((id) => empty(id) && !reach.includes(id) && !flight.includes(id) && validateTunnel(state, seat, id) === null);
     return [
         ...reach.map((id) => ({ id, spades: spades(id) })),
         ...flight.map((id) => ({ id, spades: spades(id), flight: true })),
+        ...tunnel.map((id) => ({ id, spades: spades(id), tunnel: true })),
     ];
 }
 

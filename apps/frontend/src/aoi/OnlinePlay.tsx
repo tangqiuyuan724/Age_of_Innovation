@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { getLegalMoves, type Seat } from "@aoi/engine/aoi";
 import { clearError, leaveRoom, sendMove, startGame, useOnline } from "../net.ts";
 import { pickRandomMove } from "./autoPlay.ts";
+import { FactionRulesField, OFFICIAL_RULES, type FactionRules } from "./FactionRulesField.tsx";
 import { actingSeat } from "./options.ts";
 import { Table } from "./Table.tsx";
 
@@ -106,6 +107,7 @@ function WaitingRoom() {
     const error = useOnline((s) => s.error);
     const reconnecting = useOnline((s) => s.reconnecting);
     const [mode, setMode] = useState<"sets" | "draft">("sets");
+    const [rules, setRules] = useState<FactionRules>(OFFICIAL_RULES);
     const [copied, setCopied] = useState<string | null>(null);
 
     const seats = Object.entries(meta.players).sort(([, a], [, b]) => a.seat - b.seat);
@@ -161,10 +163,11 @@ function WaitingRoom() {
                 ) : (
                     <p className="waitroom-wait">等房主开始…</p>
                 )}
+                {isHost && <FactionRulesField value={rules} onChange={setRules} />}
 
                 <p className="start-buttons">
                     {isHost && (
-                        <button type="button" className="primary" disabled={seats.length < 2} onClick={() => void startGame(mode)}>
+                        <button type="button" className="primary" disabled={seats.length < 2} onClick={() => void startGame(mode, rules)}>
                             {seats.length < 2 ? "至少 2 个人才能开始" : `开始游戏（${seats.length} 人）`}
                         </button>
                     )}

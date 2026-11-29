@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import {
-    DISCIPLINES, bridgeOptions, validateMove,
+    DISCIPLINES, bridgeOptions, swapTowerOptions, validateMove,
     type Decision, type DecisionChoice, type Discipline, type GameState, type HexId, type Move, type Seat,
 } from "@aoi/engine/aoi";
 import { MyTurn } from "./ActionMenu.tsx";
@@ -129,7 +129,20 @@ function DecisionControls({ state, d, hexName, send }: {
         case "neutralBuilding":
             return <span className="prompt-buttons">{hint("在地图上点一个金框格子；不是家园地形的话要用工具买铲子")}{option("skip", { kind: "neutralBuilding", skip: true }, "不放")}</span>;
         case "placeBuilding":
-            return <span className="prompt-buttons">{hint("在地图上点一个金框格子（自己家园地形的空格，哪里都行）")}{option("skip", { kind: "placeBuilding", skip: true }, "不放")}</span>;
+            // 开局放的塔（奥马尔）、大学（僧侣）不能不放
+            return (
+                <span className="prompt-buttons">
+                    {hint("在地图上点一个金框格子（自己家园地形的空格，哪里都行）")}
+                    {state.phase !== "setup" && option("skip", { kind: "placeBuilding", skip: true }, "不放")}
+                </span>
+            );
+        case "swapTower":
+            return (
+                <span className="prompt-buttons">
+                    {swapTowerOptions(state, d.seat).map((o) => option(`${o.tower}-${o.guild}`, { kind: "swapTower", tower: o.tower, guild: o.guild }, `塔 ${hexName(o.tower)} ⇄ 行会 ${hexName(o.guild)}`))}
+                    {option("skip", { kind: "swapTower", skip: true }, "不对调")}
+                </span>
+            );
         case "rewardOrder":
             return <span className="prompt-buttons">{d.rewards.map((r) => option(r, { kind: "rewardOrder", next: r }, REWARD_PACKAGE_LABEL[r]))}</span>;
         case "pickSet":

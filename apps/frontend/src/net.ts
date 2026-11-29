@@ -291,13 +291,14 @@ function onSnapshot({ state, step }: Snapshot) {
 
 // ---------- 发指令 ----------
 
-export async function startGame(setupMode: "sets" | "draft") {
+/** 房主开局：开局方式，和两个派系规则开关（派系强化包、DIY 平衡） */
+export async function startGame(setupMode: "sets" | "draft", rules: { enhanced: boolean; diyBalance: boolean }) {
     const { room, reconnecting } = get();
     if (!room) return;
     if (reconnecting) return set({ error: RECONNECTING_TEXT });
     set({ error: null });
     try {
-        await room.request("start", { setupMode });
+        await room.request("start", { setupMode, ...rules });
     } catch (e) {
         set({ error: requestErrorText(e) });
     }

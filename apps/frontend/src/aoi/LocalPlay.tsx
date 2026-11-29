@@ -5,6 +5,7 @@ import {
     clearNotice, hasSavedGame, quitLocalGame, resumeSavedGame, sendLocal, startAuto, startFromMock, startLocalGame, stopAuto,
     undoLocal, useLocalGame, type AutoGoal,
 } from "./localGame.ts";
+import { FactionRulesField, OFFICIAL_RULES, type FactionRules } from "./FactionRulesField.tsx";
 import { actingSeat } from "./options.ts";
 import { Table } from "./Table.tsx";
 
@@ -88,6 +89,7 @@ function AutoPlay({ ended }: { ended: boolean }) {
 function StartScreen({ notice }: { notice: string | null }) {
     const [playerCount, setPlayerCount] = useState(3);
     const [mode, setMode] = useState<SetupMode["kind"]>("sets");
+    const [rules, setRules] = useState<FactionRules>(OFFICIAL_RULES);
     // 种子决定这一局的随机结果（派系、板块怎么摆）。同一个种子开出来的局一模一样，方便重现问题
     const [seed, setSeed] = useState(() => `试玩-${Math.floor(Math.random() * 100000)}`);
     const [names, setNames] = useState(["", "", "", "", ""]);
@@ -97,7 +99,7 @@ function StartScreen({ notice }: { notice: string | null }) {
     const start = () => {
         const setupMode: SetupMode = mode === "sets" ? { kind: "sets" } : { kind: "draft", order: "snake" };
         const finalNames = names.slice(0, playerCount).map((n, i) => n.trim() || `玩家${i + 1}`);
-        startLocalGame({ kind: "new", options: { playerCount, mapId, setupMode }, seed }, finalNames);
+        startLocalGame({ kind: "new", options: { playerCount, mapId, setupMode, ...rules }, seed }, finalNames);
     };
 
     return (
@@ -130,6 +132,8 @@ function StartScreen({ notice }: { notice: string | null }) {
                         轮抽：4 类东西分开摆，蛇形顺序轮流拿
                     </label>
                 </fieldset>
+
+                <FactionRulesField value={rules} onChange={setRules} />
 
                 <fieldset>
                     <legend>名字（按座位号，不填就叫"玩家 N"）</legend>

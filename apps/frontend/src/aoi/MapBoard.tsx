@@ -103,12 +103,12 @@ export function MapBoard({ geo, state, name, reach, targets, selected, onHexClic
             <g aria-hidden className="reach">
                 {land.filter((h) => reachById.has(h.id)).map((h) => {
                     const c = hexCenter(h.row, h.col);
-                    const { spades, flight } = reachById.get(h.id)!;
+                    const { spades, flight, tunnel } = reachById.get(h.id)!;
                     const text = spades === 0 ? "可建" : `${spades} 铲`;
                     return (
                         <g key={h.id} data-hex={h.id}>
                             <polygon points={hexPoints(c.x, c.y, HEX_R * 0.84)} />
-                            <text x={c.x} y={c.y + HEX_R * 0.12}>{flight ? `飞·${text}` : text}</text>
+                            <text x={c.x} y={c.y + HEX_R * 0.12}>{flight ? `飞·${text}` : tunnel ? `隧·${text}` : text}</text>
                         </g>
                     );
                 })}

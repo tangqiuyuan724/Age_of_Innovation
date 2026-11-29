@@ -1,10 +1,10 @@
 import {
     BUILDINGS_TOTAL, TOOLS_PER_SPADE,
-    type BuildingType, type PlayerState,
+    type BuildingType, type PlayerState, type SetupOptions,
 } from "@aoi/engine/aoi";
 import { TERRAIN_COLOR } from "./colors.ts";
 import { assetUrl, reportMissing } from "./assets.ts";
-import { innovationTitle, palaceTitle } from "./describe.ts";
+import { factionTitle, innovationTitle, palaceTitle } from "./describe.ts";
 import { COMPETENCY_LABEL, STRUCTURE_NAME, TERRAIN_NAME, factionName } from "./labels.ts";
 import { AnnexIcon, Art, BridgeIcon, Disc, FactionToken, Piece, ScholarIcon } from "./pieces.tsx";
 
@@ -46,6 +46,8 @@ interface Props {
     p: PlayerState;
     name: string;
     isMe: boolean;
+    /** 这局的开局设置：开了"DIY 平衡"时派系板换成 DIY 版；派系能力的说明也照这个写 */
+    options: SetupOptions;
 }
 
 /**
@@ -54,7 +56,7 @@ interface Props {
  * 板子下面一条放能力板块、供应区里的学者、还没用的桥。
  * 资源和分数都在右边的玩家卡片上，回合奖励板块在右边的回合奖励区
  */
-export function PlayerBoard({ p, name, isMe }: Props) {
+export function PlayerBoard({ p, name, isMe, options }: Props) {
     const color = TERRAIN_COLOR[p.homeTerrain];
     const bg = assetUrl("planning", p.planning);
     const pieces = (Object.keys(SLOTS) as BuildingType[]).flatMap((b) => {
@@ -67,7 +69,7 @@ export function PlayerBoard({ p, name, isMe }: Props) {
             <p className="pboard-caption">
                 <FactionToken faction={p.faction} name={factionName(p.faction)} color={color} size={30} />
                 <strong>{name}</strong>{isMe && <em>你</em>}
-                <span>的规划板（{factionName(p.faction)}，家园地形{TERRAIN_NAME[p.homeTerrain]}）</span>
+                <span>的规划板（{factionName(p.faction)}{options.diyBalance === true ? " · DIY 版" : options.enhanced === true ? " · 强化包" : ""}，家园地形{TERRAIN_NAME[p.homeTerrain]}）</span>
             </p>
             <svg className="pboard-svg" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={boardSummary(p)}>
                 <image href={bg} x={0} y={0} width={W} height={H} onError={() => reportMissing(bg)} />
@@ -87,8 +89,8 @@ export function PlayerBoard({ p, name, isMe }: Props) {
                 ))}
 
                 <g>
-                    <title>{`派系：${factionName(p.faction)}`}</title>
-                    <image href={assetUrl("faction", p.faction)} {...xywh(FACTION_AREA)} preserveAspectRatio="xMidYMid meet" className="pboard-faction" />
+                    <title>{factionTitle(p.faction, options)}</title>
+                    <image href={assetUrl(options.diyBalance === true ? "factionDiy" : "faction", p.faction)} {...xywh(FACTION_AREA)} preserveAspectRatio="xMidYMid meet" className="pboard-faction" />
                 </g>
 
                 {/* 两条轨道上的标记 */}

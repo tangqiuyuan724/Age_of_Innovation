@@ -2,7 +2,8 @@
 // labels.ts 放"一个 id 对应一个名字"的表，这里放"拼句子"的函数。
 import {
     DISCIPLINES, INNOVATION_COINS_WITHOUT_PALACE,
-    PALACE_TILE_INCOME,
+    PALACE_TILE_INCOME, factionDef,
+    type FactionId, type SetupOptions,
     type BonusTileId, type BookColor, type CompetencyId, type Decision, type DraftItem, type GameEvent, type HexId,
     type InnovationId, type Move, type PalaceTileId, type ResourceBundle, type Seat,
 } from "@aoi/engine/aoi";
@@ -80,6 +81,9 @@ const REASON: Record<string, string> = {
     finalArea: "终局计分：最大区域",
     finalScience: "终局计分：学科",
     finalResources: "终局计分：剩余资源",
+    faction: "派系能力",
+    tunnel: "挖隧道",
+    toolBridge: "付工具建桥",
 };
 
 /** 特殊行动的来源 "bonus:板块编号"、"competency:板块编号" 写成人看的名字；以后别的来源在这里加 */
@@ -89,6 +93,7 @@ function specialSourceName(source: string): string {
     if (kind === "competency" && id in COMPETENCY_LABEL) return `能力板块「${COMPETENCY_LABEL[id as CompetencyId].short}」`;
     if (kind === "palace") return `宫殿板块 #${id}`;
     if (kind === "innovation" && id in INNOVATION_LABEL) return `创新板块「${INNOVATION_LABEL[id as InnovationId].name}」`;
+    if (kind === "faction") return "派系板";
     return source;
 }
 
@@ -138,7 +143,7 @@ export function describeDecision(d: Decision, name: (seat: Seat) => string): str
         case "initialWorkshop": return "放置一个初始工坊";
         case "leech":
             return `${name(d.from)}在旁边建造：可以获得 ${d.power} 点能量，扣 ${d.vpCost} 分`;
-        case "spades": return `使用 ${d.spades} 把免费铲子${d.canBuild ? "，可以顺带建工坊" : ""}`;
+        case "spades": return `使用 ${d.spades} 把免费铲子${d.canBuild ? (d.freeWorkshop === true ? "，可以顺带建工坊（工坊不花钱）" : "，可以顺带建工坊") : ""}`;
         case "bridge": return "选择桥的位置";
         case "scienceLevels": return `选择一门学科前进 ${d.levels} 级`;
         case "competency": return "选择一个能力板块";
@@ -147,7 +152,11 @@ export function describeDecision(d: Decision, name: (seat: Seat) => string): str
         case "bookColor": return `获得 ${d.count} 本书，选择颜色`;
         case "draftPick": return "轮抽：从规划板、派系、回合奖励板块、宫殿板块里拿一样";
         case "neutralBuilding": return `放一座中立${STRUCTURE_NAME[d.structure]}（可以不放，不放的话以后也不能再放）`;
-        case "placeBuilding": return `把一座${STRUCTURE_NAME[d.structure]}放到任意一个空的家园地形格上（不用在范围内）`;
+        case "placeBuilding": {
+            const what = `${d.neutral === true ? "中立" : ""}${STRUCTURE_NAME[d.structure]}`;
+            return `把一座${what}放到任意一个空的家园地形格上（不用在范围内）`;
+        }
+        case "swapTower": return "刚建了大学：可以把自己的一座塔和一座行会对调位置";
         case "rewardOrder": return `建宫殿的奖励：选下一份拿哪个（还剩：${d.rewards.map((r) => REWARD_PACKAGE_LABEL[r]).join("、")}）`;
         default: {
             // 穷尽检查：接口里新增了一种决策而这里没处理时，这一行会报类型错误
@@ -165,7 +174,7 @@ export function describeMove(m: Move, n: Namer): string {
         case "sacrificePower": return `牺牲能量 ×${m.times}`;
         case "riverCity": return `隔着 ${n.hex(m.river)}组成城市`;
         case "terraformAndBuild": {
-            const fly = m.flight ? "飞过去，" : "";
+            const fly = m.flight ? "飞过去，" : m.tunnel ? "挖隧道过去，" : "";
             if (m.spades === 0) return `${fly}在 ${n.hex(m.hex)} 建工坊`;
             return `${fly}改造 ${n.hex(m.hex)}（${m.spades} 铲）${m.build ? "并建工坊" : ""}`;
         }
@@ -176,7 +185,8 @@ export function describeMove(m: Move, n: Namer): string {
                 ? `派学者：${DISCIPLINE_NAME[m.discipline]}，学者退回供应区`
                 : `派学者：${DISCIPLINE_NAME[m.discipline]}第 ${m.space + 1} 格`;
         case "developInnovation": return `研发创新板块「${INNOVATION_LABEL[m.tile].name}」，付 ${describeBundle({ books: m.books })}`;
-        case "powerAction": return `能量行动：${POWER_ACTION_LABEL[m.id]}`;
+        case "powerAction": return `能量行动：${POWER_ACTION_LABEL[m.id]}${m.occupied ? "（派系特殊行动：这一格已经有人做过）" : ""}`;
+        case "toolBridge": return `付 1 工具，在 ${n.hex(m.a)} 和 ${n.hex(m.b)} 之间建桥`;
         case "bookAction": {
             const guild = m.id !== "freeGuild" ? "" : m.hex ? `（${n.hex(m.hex)}）` : "（放弃升级）";
             return `书本行动：${BOOK_ACTION_LABEL[m.id]}${guild}，付 ${describeBundle({ books: m.books })}`;
@@ -192,7 +202,7 @@ export function describeMove(m: Move, n: Namer): string {
                 case "draftPick": return `轮抽拿了${DRAFT_CATEGORY_NAME[c.item.category]}：${draftItemName(c.item)}`;
                 case "initialWorkshop": return `在 ${n.hex(c.hex)} 放初始工坊`;
                 case "leech": return c.accept ? "接受吸能" : "不要这次吸能";
-                case "spades": return "skip" in c ? "不用免费铲子" : `${c.flight ? "飞过去，" : ""}用免费铲子改造 ${n.hex(c.hex)}${c.build ? "并建工坊" : ""}`;
+                case "spades": return "skip" in c ? "不用免费铲子" : `${c.flight ? "飞过去，" : c.tunnel ? "挖隧道过去，" : ""}用免费铲子改造 ${n.hex(c.hex)}${c.build ? "并建工坊" : ""}`;
                 case "bridge": return "skip" in c ? "放弃建桥" : `在 ${n.hex(c.a)} 和 ${n.hex(c.b)} 之间建桥`;
                 case "scienceLevels": return "skip" in c ? "放弃学科前进" : `选学科：${DISCIPLINE_NAME[c.discipline]}`;
                 case "bookColor": return `选书：${describeBundle({ books: c.books })}`;
@@ -202,6 +212,7 @@ export function describeMove(m: Move, n: Namer): string {
                 case "neutralBuilding": return "skip" in c ? "不放中立建筑" : `在 ${n.hex(c.hex)} 放中立建筑`;
                 case "placeBuilding": return "skip" in c ? "不放建筑" : `在 ${n.hex(c.hex)} 放下建筑`;
                 case "rewardOrder": return `先拿：${REWARD_PACKAGE_LABEL[c.next]}`;
+                case "swapTower": return "skip" in c ? "不对调" : `把 ${n.hex(c.tower)} 的塔和 ${n.hex(c.guild)} 的行会对调`;
             }
         }
     }
@@ -247,6 +258,7 @@ export function describeEvent(e: GameEvent, n: Namer): string {
         }
         case "passed": return `${n.name(e.seat)}结束本轮`;
         case "annexPlaced": return `${n.name(e.seat)}在 ${n.hex(e.hex)} 放了附楼`;
+        case "towerSwapped": return `${n.name(e.seat)}把 ${n.hex(e.tower)} 的塔和 ${n.hex(e.guild)} 的行会对调了`;
         case "downgraded": return `${n.name(e.seat)}把 ${n.hex(e.hex)} 的${STRUCTURE_NAME[e.from]}变回${STRUCTURE_NAME[e.to]}`;
         case "gameEnded": {
             const top = Math.max(...e.scores.map((s) => s.total));
@@ -254,4 +266,68 @@ export function describeEvent(e: GameEvent, n: Namer): string {
             return `游戏结束：${winners.join("、")}${winners.length > 1 ? "并列第一" : "获胜"}（${top} 分）`;
         }
     }
+}
+
+/** 这局开了哪些派系规则："官方规则"、"派系强化包"、"DIY 平衡"、"派系强化包 + DIY 平衡" */
+export function factionRulesText(options: Pick<SetupOptions, "enhanced" | "diyBalance">): string {
+    const on = [options.enhanced === true && "派系强化包", options.diyBalance === true && "DIY 平衡"].filter((x): x is string => x !== false);
+    return on.length === 0 ? "官方规则" : on.join(" + ");
+}
+
+/** 开局学科等级写成"银行 1、医学 1" */
+function scienceText(levels: Partial<Record<(typeof DISCIPLINES)[number], number>>): string {
+    return DISCIPLINES.filter((d) => (levels[d] ?? 0) > 0).map((d) => `${DISCIPLINE_NAME[d]} ${levels[d]}`).join("、");
+}
+
+/**
+ * 派系能力写成几行字（鼠标悬停在派系板上时显示）。照这局开的规则（派系强化包、DIY 平衡）和人数算，
+ * 数据全从引擎的 factionDef 来，界面不另记一份
+ */
+export function factionAbilityLines(id: FactionId, options: Pick<SetupOptions, "playerCount" | "enhanced" | "diyBalance">): string[] {
+    const f = factionDef(id, options);
+    const n = options.playerCount;
+    const lines: string[] = [];
+    const start: string[] = [];
+    if (Object.keys(f.startScience).length > 0) start.push(`学科 ${scienceText(f.startScience)}`);
+    if (f.scienceChoices > 0) start.push(`自选学科前进 ${f.scienceChoices} 次（每次 1 级）`);
+    if (Object.keys(f.start).length > 0) start.push(`多 ${describeBundle(f.start)}`);
+    if (f.startAnnexes > 0) start.push(`手上有 ${f.startAnnexes} 个附楼`);
+    if (start.length > 0) lines.push(`开局：${start.join("；")}`);
+    if (f.setup === "tower") lines.push("开局：放完工坊以后，再放一座中立塔（任意一个空的家园地形格）");
+    if (f.setup === "university") lines.push("开局：不放工坊，放一座大学（任意一个空的家园地形格），再拿一块能力板块");
+    if (f.setup === "competency") lines.push("开局：拿一块能力板块");
+    if (f.income !== undefined) lines.push(`每轮收入另外得到 ${describeBundle(f.income)}`);
+    if (f.scienceBonusLevels !== undefined) lines.push(`轮末学科奖励时，学科等级当作高 ${f.scienceBonusLevels} 级`);
+    if (f.perSpade !== undefined) lines.push(`每用一把铲子改造，得到 ${describeBundle(f.perSpade)}`);
+    if (f.powerAction !== undefined) {
+        lines.push(`做能量行动少花 ${f.powerAction.discount} 能量，得 ${f.powerAction.vp[n] ?? 0} 分（${n} 人局）`);
+        if (f.powerAction.anyOccupied === true) lines.push("特殊行动（每轮一次）：做一个这轮已经有人做过的能量行动");
+    }
+    if (f.riverWorkshop !== undefined) lines.push(`在河边建工坊，得到 ${describeBundle(f.riverWorkshop)}`);
+    if (f.city !== undefined) {
+        const city: string[] = [];
+        if (f.city.power !== undefined) city.push(`${f.city.power} 能量`);
+        if (f.city.levels !== undefined) city.push(`任选学科前进 ${f.city.levels} 次（每次 1 级）`);
+        if (f.city.books !== undefined) city.push(`${f.city.books} 本任选颜色的书`);
+        if (f.city.spadeAndWorkshop === true) city.push("再来一次改造并建造：1 把免费铲子（不够再用工具买），建工坊不花钱");
+        lines.push(`组成城市时：${city.join("；")}`);
+    }
+    if (f.competencyBook === true) lines.push("拿能力板块时，另外拿 1 本这块板块所在学科的书");
+    if (f.special !== undefined) {
+        lines.push(`特殊行动（每轮一次）：获得 ${describeBundle(f.special.gain)}${f.special.freeAction === true ? "，不算主行动（要在主行动之前做）" : ""}`);
+    }
+    if (f.tunnel !== undefined) {
+        const levels = f.tunnel.levels > 0 ? `，再任选学科前进 ${f.tunnel.levels} 级` : "";
+        lines.push(`改造并建造时可以挖隧道：付 ${f.tunnel.tools} 工具，越过一格；得 ${f.tunnel.vp[n] ?? 0} 分（${n} 人局）${levels}`);
+        lines.push("终局区域计分时，隔一格的建筑也算连在一起");
+    }
+    if (f.toolBridge === true) lines.push("主行动：付 1 工具建一座桥，桥可以跨过陆地格");
+    if (f.allWorkshopsCompetency === true) lines.push("规划板上的工坊都建出去时，拿一块能力板块");
+    if (f.swapTowerOnUniversity === true) lines.push("建大学时，可以把自己的一座塔和一座行会对调位置");
+    return lines;
+}
+
+/** 派系板上鼠标悬停的说明：名字、这局用的规则、能力 */
+export function factionTitle(id: FactionId, options: Pick<SetupOptions, "playerCount" | "enhanced" | "diyBalance">): string {
+    return [`派系：${factionName(id)}（${factionRulesText(options)}）`, ...factionAbilityLines(id, options).map((l) => `· ${l}`)].join("\n");
 }

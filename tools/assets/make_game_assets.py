@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """把 Images 文件夹里的扫描图裁剪、缩小，放进前端能读到的 apps/frontend/public/game-assets/。
 地图和学科板用的是 Images/贴图/ 里的两张贴图，创新板块优先用 Images/贴图/创新/ 里的新版（见下面的 SKIN_*）。
+"DIY 平衡"版的派系板从开局工具（大创造时代开局工具*.html，放在 Images、Images/贴图 或仓库根目录都行）里取（见 make_diy_factions）。
 
 这些图是官方美术，只在你自己电脑上用：Images 和 game-assets 都写在 .gitignore 里，
 不会被提交，也不会被部署出去。前端完全靠这些图来画桌面，没有它们页面上会出现
@@ -12,8 +13,12 @@
 """
 from __future__ import annotations
 
+import base64
+import io
+import json
 import os
 from pathlib import Path
+import re
 import sys
 from typing import Callable
 
@@ -167,6 +172,7 @@ ASSETS: dict[str, list[tuple[str, str]]] = {
 # 每种图缩到多大（像素）：(最大宽度, 最大高度)。网页上显示得比这小，留一点余量给高分屏
 MAX_SIZE: dict[str, tuple[int, int]] = {
     "faction": (520, 520),
+    "factionDiy": (750, 750),
     "competency": (260, 260),
     "planning": (1400, 1400),
     "palace": (400, 400),
@@ -402,6 +408,103 @@ def make_skins(save: Callable[[str, str, Image.Image], None], missing: list[str]
                 save("innovation", asset_id, img.convert("RGBA"))
 
 
+# ---------- "DIY 平衡"版的派系板：从开局工具（一个 html 文件，图片都嵌在里面）里取 ----------
+
+TOOL_HTML = "大创造时代开局工具*.html"
+# 工具里 <script type="application/json" id="faction-art-sources"> 存着派系板的图（data: 网址）
+TOOL_ART_ID = "faction-art-sources"
+# sheet-one（3000 × 2121）上 9 个基础派系的派系板：(左, 上, 宽, 高)，照工具里的 factionCardFrames
+DIY_FACTION_FRAMES = {
+    "illusionists": (750, 0, 750, 424),
+    "omar": (1500, 0, 750, 424),
+    "monks": (0, 424, 750, 425),
+    "goblins": (750, 424, 750, 425),
+    "felines": (0, 850, 750, 422),
+    "blessed": (750, 850, 750, 422),
+    "navigators": (0, 1272, 750, 425),
+    "moles": (750, 1272, 750, 425),
+    "lizards": (0, 1697, 750, 424),
+}
+# 这 3 个派系板各是一整张图
+DIY_FACTION_WHOLE = ["inventors", "philosophers", "psychics"]
+# 通灵者：工具在派系板上的"5"那里盖了一块重画的"6"（DIY 是 6 能量）。
+# 从 psychics-six 上取的一块（照工具：139, 504, 68 × 80 里取宽高比 54:66 的中间部分），
+# 贴到通灵者派系板上的位置（占整张图宽、高的比例）
+PSYCHICS_SIX_BOX = (139.0, 504.0, 68.0, 80.0)
+PSYCHICS_SIX_RATIO = 54 / 66
+PSYCHICS_SIX_AT = (0.09237, 0.48873, 0.04337, 0.07829)
+
+
+def find_tool_html() -> Path | None:
+    for folder in (SRC, SKIN_DIR, ROOT):
+        if folder.is_dir():
+            matches = sorted(folder.glob(TOOL_HTML))
+            if matches:
+                return matches[0]
+    return None
+
+
+def read_tool_art(path: Path) -> dict[str, Image.Image]:
+    text = path.read_text(encoding="utf-8")
+    m = re.search(r'<script type="application/json" id="' + TOOL_ART_ID + r'">(.*?)</script>', text, re.S)
+    if m is None:
+        return {}
+    art: dict[str, Image.Image] = {}
+    for key, item in json.loads(m.group(1)).items():
+        data = item["data"].split(",", 1)[1]
+        art[key] = Image.open(io.BytesIO(base64.b64decode(data))).convert("RGBA")
+    return art
+
+
+def feather(size: tuple[int, int], fx: float, fy: float) -> Image.Image:
+    """边上渐隐的遮罩：左右各 fx、上下各 fy（占宽、高的比例）从透明渐变到不透明"""
+    w, h = size
+    mask = Image.new("L", size, 0)
+    px = mask.load()
+    for x in range(w):
+        ax = min(1.0, min(x + 0.5, w - x - 0.5) / max(1.0, w * fx))
+        for y in range(h):
+            ay = min(1.0, min(y + 0.5, h - y - 0.5) / max(1.0, h * fy))
+            px[x, y] = round(255 * ax * ay)
+    return mask
+
+
+def psychics_six(board: Image.Image, six: Image.Image) -> Image.Image:
+    x, y, w, h = PSYCHICS_SIX_BOX
+    cw = min(w, h * PSYCHICS_SIX_RATIO)
+    ch = cw / PSYCHICS_SIX_RATIO
+    left, top = x + (w - cw) / 2, y + (h - ch) / 2
+    patch = six.crop((round(left), round(top), round(left + cw), round(top + ch)))
+    ax, ay, aw, ah = PSYCHICS_SIX_AT
+    size = (round(board.width * aw), round(board.height * ah))
+    patch = patch.resize(size, Image.Resampling.LANCZOS)
+    board = board.copy()
+    board.paste(patch, (round(board.width * ax), round(board.height * ay)), feather(size, 0.10, 0.09))
+    return board
+
+
+def make_diy_factions(save: Callable[[str, str, Image.Image], None], missing: list[str]) -> None:
+    path = find_tool_html()
+    if path is None:
+        missing.append(f"{TOOL_HTML}：DIY 平衡版的派系板（开局工具，放在 Images 文件夹里）")
+        return
+    art = read_tool_art(path)
+    sheet = art.get("sheet-one")
+    for faction, (x, y, w, h) in DIY_FACTION_FRAMES.items():
+        if sheet is None:
+            missing.append(f"开局工具里的 sheet-one：DIY 派系板 {faction}")
+            continue
+        save("factionDiy", faction, sheet.crop((x, y, x + w, y + h)))
+    for faction in DIY_FACTION_WHOLE:
+        if faction not in art:
+            missing.append(f"开局工具里的 {faction}：DIY 派系板")
+            continue
+        img = art[faction]
+        if faction == "psychics" and "psychics-six" in art:
+            img = psychics_six(img, art["psychics-six"])
+        save("factionDiy", faction, img)
+
+
 def main() -> int:
     if not SRC.is_dir():
         print(f"找不到 {SRC}，请把素材放在仓库根目录的 Images 文件夹里")
@@ -436,6 +539,7 @@ def main() -> int:
     make_crops(save, missing)
     make_city_tiles(save, missing)
     make_skins(save, missing)
+    make_diy_factions(save, missing)
 
     print(f"生成了 {made} 张图，放在 {OUT.relative_to(ROOT)}")
     for m in missing:

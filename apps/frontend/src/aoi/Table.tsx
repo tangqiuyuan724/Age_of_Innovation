@@ -222,7 +222,7 @@ export function Table({ state, name, me, send, log, notice, onCloseNotice, tools
             <section className="table-boards">
                 {choosingSetup || viewedPlayer === undefined
                     ? <SetupPanel state={state} actor={actor} name={name} send={send} />
-                    : <PlayerBoard p={viewedPlayer} name={name(viewed)} isMe={viewed === me} />}
+                    : <PlayerBoard p={viewedPlayer} name={name(viewed)} isMe={viewed === me} options={state.options} />}
             </section>
         </div>
     );

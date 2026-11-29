@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import {
-    BOOK_ACTION_COST, DISCIPLINES, POWER_ACTION_COST, validateMove,
-    type BookActionId, type Discipline, type GameState, type HexId, type Move, type Seat,
+    BOOK_ACTION_COST, DISCIPLINES, POWER_ACTION_COST, powerActionCost, validateMove,
+    type BookActionId, type Discipline, type GameState, type HexId, type Move, type PowerActionId, type Seat,
 } from "@aoi/engine/aoi";
 import { BOOK_ACTION_LABEL, BOOK_NAME, POWER_ACTION_LABEL, reasonText } from "./labels.ts";
 import { POWER_ACTIONS, autoBooks, bookActionChoices, powerActionChoices, type Choice } from "./options.ts";
@@ -30,6 +30,17 @@ interface Props {
 export function ActionRow({ state, actor, hexName, send }: Props) {
     const { board } = state;
     const powerChoices = actor !== null ? powerActionChoices(state, actor) : [];
+    /**
+     * 能量行动格 id 上的那个选项。这一格这轮有人做过、魔术师（DIY）的派系特殊行动还能做时，
+     * 用"已经有人做过也能做"的那一个
+     */
+    const powerChoice = (id: PowerActionId): Choice | undefined => {
+        const of = (occupied: boolean) => powerChoices.find((c) => c.move.t === "powerAction" && c.move.id === id && (c.move.occupied === true) === occupied);
+        const occupied = of(true);
+        return occupied !== undefined && occupied.error === null ? occupied : of(false);
+    };
+    /** 花几个能量：能操作的人是魔术师的话少 1 个 */
+    const cost = (id: PowerActionId) => (actor === null ? POWER_ACTION_COST[id] : powerActionCost(state, actor, id).power);
     const bookChoices = actor !== null ? bookActionChoices(state, actor) : [];
     const [paying, setPaying] = useState<BookActionId | null>(null);
     useEffect(() => setPaying(null), [state.version]);
@@ -51,17 +62,21 @@ export function ActionRow({ state, actor, hexName, send }: Props) {
                 ))}
             </ul>
             <ul className="slots" aria-label="能量行动">
-                {POWER_ACTIONS.map((id, i) => (
-                    <Slot
-                        key={id}
-                        box={boardBox(POWER_SLOT_X[i], SLOT_Y, SLOT_W, SLOT_H)}
-                        label={`花 ${POWER_ACTION_COST[id]} 能量：${POWER_ACTION_LABEL[id]}`}
-                        used={board.powerActionsUsed.includes(id)}
-                        choice={powerChoices[i]}
-                        hint={`花 ${POWER_ACTION_COST[id]} 能量：${POWER_ACTION_LABEL[id]}`}
-                        onClick={() => send!(powerChoices[i].move)}
-                    />
-                ))}
+                {POWER_ACTIONS.map((id, i) => {
+                    const c = powerChoice(id);
+                    const occupied = c?.move.t === "powerAction" && c.move.occupied === true ? "（派系特殊行动：已经有人做过也能做）" : "";
+                    return (
+                        <Slot
+                            key={id}
+                            box={boardBox(POWER_SLOT_X[i], SLOT_Y, SLOT_W, SLOT_H)}
+                            label={`花 ${cost(id)} 能量：${POWER_ACTION_LABEL[id]}`}
+                            used={board.powerActionsUsed.includes(id)}
+                            choice={c}
+                            hint={`花 ${cost(id)} 能量：${POWER_ACTION_LABEL[id]}${occupied}`}
+                            onClick={() => send!(c!.move)}
+                        />
+                    );
+                })}
             </ul>
             {paying !== null && actor !== null && send && (
                 <BookActionForm key={paying} state={state} seat={actor} id={paying} hexName={hexName} send={send} onCancel={() => setPaying(null)} />

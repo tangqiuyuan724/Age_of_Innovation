@@ -405,6 +405,7 @@ body:has(.aoi-root) {
 /* ---------- 开局：选组合 / 轮抽 ---------- */
 .setup { display: grid; gap: 10px; }
 .setup-title { font-family: var(--serif); font-size: 16px; font-weight: 700; }
+.setup-rules { margin-left: 12px; font: 12px var(--sans); color: var(--ink-soft); }
 .setup-sets { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
 .setup-card {
     position: relative; width: 100%;
@@ -460,6 +461,25 @@ body:has(.aoi-root) {
 }
 .start-buttons .primary { color: var(--gold-bright); background: linear-gradient(#2E4659, #1B2B38); border-color: #0C141B; }
 .start .notice { padding: 6px 10px; border-radius: 6px; color: var(--parchment); background: #6B2A22; }
+
+/* 派系规则的两个按钮开关（FactionRulesField.tsx）：真正的 checkbox 盖在轨道上、看不见，键盘照样能用 */
+.start fieldset.rules { gap: 10px; }
+.switch { position: relative; display: grid; grid-template-columns: auto 1fr; align-items: start; gap: 10px; cursor: pointer; }
+.switch input { position: absolute; left: 0; top: 2px; width: 38px; height: 22px; margin: 0; opacity: 0; cursor: pointer; }
+.switch-track {
+    position: relative; width: 38px; height: 22px; margin-top: 2px; border-radius: 11px;
+    background: rgba(43,33,22,.22); border: 1px solid var(--bronze); transition: background .15s;
+}
+.switch-track::after {
+    content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
+    background: #FFFDF6; box-shadow: 0 1px 2px rgba(0,0,0,.35); transition: transform .15s;
+}
+.switch input:checked + .switch-track { background: #2E4659; }
+.switch input:checked + .switch-track::after { transform: translateX(16px); background: var(--gold-bright); }
+.switch input:focus-visible + .switch-track { outline: 2px solid var(--ink); outline-offset: 2px; }
+.switch-text { display: grid; gap: 2px; }
+.switch-text small { color: var(--ink-soft); line-height: 1.45; }
+@media (prefers-reduced-motion: reduce) { .switch-track, .switch-track::after { transition: none; } }
 
 /* 自由行动的小面板挂在按钮下面 */
 .free { position: relative; }
