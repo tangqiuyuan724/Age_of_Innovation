@@ -2,7 +2,7 @@ import {
     DISCIPLINES, SCHOLAR_SPACE_LEVELS, validateMove,
     type Discipline, type GameState, type Move, type Seat,
 } from "@aoi/engine/aoi";
-import { TERRAIN_COLOR } from "./colors.ts";
+import { NEUTRAL_WOOD, TERRAIN_COLOR } from "./colors.ts";
 import { DISCIPLINE_NAME, reasonText } from "./labels.ts";
 import { scholarChoices } from "./options.ts";
 import "./boards.css";
@@ -30,9 +30,24 @@ interface Props {
     send?: (move: Move) => void;
 }
 
-/** 学科板：4 条轨道上摆着每个人的标记，下面是学者格。能派学者时空格子会亮，点一下就派 */
+/** 摆在学科板上的一个标记或学者：谁的、什么颜色 */
+interface Piece {
+    key: string;
+    who: string;
+    color: string;
+}
+
+/** 双人局中立派系的标记和学者用浅色木头 */
+const NEUTRAL_PIECE: Piece = { key: "neutral", who: "中立派系", color: NEUTRAL_WOOD };
+
+/**
+ * 学科板：4 条轨道上摆着每个人的标记，下面是学者格。能派学者时空格子会亮，点一下就派。
+ * 双人局还有中立派系的标记和学者（浅色木头）
+ */
 export function ScienceBoard({ state, name, actor, choosingLevels, send }: Props) {
     const color = (seat: Seat) => TERRAIN_COLOR[state.players[seat].homeTerrain];
+    const piece = (seat: Seat | "neutral"): Piece =>
+        seat === "neutral" ? NEUTRAL_PIECE : { key: String(seat), who: name(seat), color: color(seat) };
     const choices = (d: Discipline) => {
         const all = actor !== null && send ? scholarChoices(state, actor, d) : [];
         return all.some((c) => c.error === null) ? all : [];
@@ -44,7 +59,10 @@ export function ScienceBoard({ state, name, actor, choosingLevels, send }: Props
             <svg className="science-overlay" viewBox={`0 0 ${W} ${H}`} aria-hidden={actor === null && choosingLevels === null}>
                 {DISCIPLINES.map((d, col) => {
                     const cx = COLUMN_X[col];
-                    const here = (level: number) => state.players.filter((p) => p.science[d] === level);
+                    const here = (level: number): Piece[] => [
+                        ...state.players.filter((p) => p.science[d] === level).map((p) => piece(p.seat)),
+                        ...(state.board.neutral?.science[d] === level ? [NEUTRAL_PIECE] : []),
+                    ];
                     const list = choices(d);
                     const levelsMove: Move | null = choosingLevels && send
                         ? { t: "decide", id: choosingLevels.id, choice: { kind: "scienceLevels", discipline: d } }
@@ -74,9 +92,9 @@ export function ScienceBoard({ state, name, actor, choosingLevels, send }: Props
                                     const row = Math.floor(k / 3), inRow = Math.min(3, players.length - row * 3);
                                     const x = x0 + ((k % 3) - (inRow - 1) / 2) * 25;
                                     return (
-                                        <g key={p.seat}>
-                                            <title>{`${name(p.seat)}：${DISCIPLINE_NAME[d]} ${level} 级`}</title>
-                                            <Disc color={color(p.seat)} x={x} y={y - 3 + row * 15.5} r={DISC_R} />
+                                        <g key={p.key}>
+                                            <title>{`${p.who}：${DISCIPLINE_NAME[d]} ${level} 级`}</title>
+                                            <Disc color={p.color} x={x} y={y - 3 + row * 15.5} r={DISC_R} />
                                         </g>
                                     );
                                 });
@@ -86,10 +104,11 @@ export function ScienceBoard({ state, name, actor, choosingLevels, send }: Props
                             {state.board.scholarSpaces[d].map((seat, k) => {
                                 const x = cx + SPACE_DX[k], y = SPACE_Y[k];
                                 if (seat !== null) {
+                                    const owner = piece(seat);
                                     return (
                                         <g key={k}>
-                                            <title>{`${name(seat)}的学者（${DISCIPLINE_NAME[d]}第 ${k + 1} 格）`}</title>
-                                            <Scholar color={color(seat)} x={x} y={y + 16} h={40} />
+                                            <title>{`${owner.who}的学者（${DISCIPLINE_NAME[d]}第 ${k + 1} 格）`}</title>
+                                            <Scholar color={owner.color} x={x} y={y + 16} h={40} />
                                         </g>
                                     );
                                 }

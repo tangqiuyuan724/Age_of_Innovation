@@ -226,6 +226,7 @@ const TILE_KIND: Record<Extract<GameEvent, { type: "tileTaken" }>["kind"], strin
 export function describeEvent(e: GameEvent, n: Namer): string {
     switch (e.type) {
         case "phase": return `第 ${e.round} 轮：${PHASE_NAME[e.phase]}`;
+        case "areaTileRevealed": return `翻开区域计分板块：中立派系的最大区域算 ${e.area} 座`;
         case "turn": return `轮到${n.name(e.seat)}`;
         case "resources": return `${n.name(e.seat)} ${describeDelta(e.delta)}（${REASON[e.reason] ?? e.reason}）`;
         case "terraformed": return `${n.hex(e.hex)}：${TERRAIN_NAME[e.from]} → ${TERRAIN_NAME[e.to]}`;

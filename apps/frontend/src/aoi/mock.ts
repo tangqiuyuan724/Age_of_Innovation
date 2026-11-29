@@ -145,6 +145,7 @@ export const MOCK_STATE: GameState = {
         },
         palaceTilesAvailable: [3, 12, 17],
         cityTilesLeft: { tools: 3, spades: 3, books: 3, coins: 3, levels: 3, power: 2, scholar: 3 },
+        neutral: null,
     },
     finalScores: null,
 };

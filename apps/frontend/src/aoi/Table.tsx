@@ -12,6 +12,7 @@ import { GameLog, type LogEntry } from "./GameLog.tsx";
 import { HexPanel } from "./HexPanel.tsx";
 import { InnovationBoard } from "./InnovationBoard.tsx";
 import { MapBoard } from "./MapBoard.tsx";
+import { NeutralPanel } from "./NeutralPanel.tsx";
 import { boardLabels, mapGeometry, reachableEmpty } from "./mapView.ts";
 import { decisionTargets, passChoices } from "./options.ts";
 import { PlayerBoard } from "./PlayerBoard.tsx";
@@ -188,6 +189,7 @@ export function Table({ state, name, me, send, log, notice, onCloseNotice, tools
                     choosingLevels={myDecision?.kind === "scienceLevels" ? { seat: myDecision.seat, id: myDecision.id } : null}
                     send={send}
                 />
+                <NeutralPanel state={state} />
                 {/* 创新板块和能力板块是同一块展示板的上下两半，紧挨着放，看起来是一整块 */}
                 <div className="display-stack">
                     <InnovationBoard

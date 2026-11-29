@@ -49,9 +49,13 @@ export function FinalScoreSheet({ state, name, onClose }: Props) {
 
     const scores = state.finalScores ?? [];
     const rows = rankFinalScores(scores);
-    // 每门学科的名次分，下标 = 座位号。和引擎 finalScores 里的算法一样
+    // 每门学科的名次分，下标 = 座位号。和引擎 finalScores 里的算法一样：双人局中立派系排在最后一起比
+    const neutral = state.board.neutral;
     const sciencePoints = Object.fromEntries(
-        DISCIPLINES.map((d) => [d, rankPoints(state.players.map((p) => p.science[d]), SCIENCE_SCORE_POINTS)]),
+        DISCIPLINES.map((d) => [d, rankPoints(
+            [...state.players.map((p) => p.science[d]), ...(neutral === null ? [] : [neutral.science[d]])],
+            SCIENCE_SCORE_POINTS,
+        )]),
     );
 
     return (
@@ -112,6 +116,12 @@ export function FinalScoreSheet({ state, name, onClose }: Props) {
                     最大区域：自己互相够得着的建筑连成一片，按最大那片的座数排名，18 / 12 / 6 分。
                     学科：每门按等级排名，8 / 4 / 2 分，0 级不算。并列的平分，向下取整。
                     剩余资源：金币、工具、书、学者、碗 III 的能量各算 1 金币，5 金币 1 分。
+                    {neutral !== null && (
+                        <>
+                            {" "}双人局：中立派系也一起排名，但自己不得分。它的最大区域 {neutral.area} 座；
+                            学科 {DISCIPLINES.map((d) => `${DISCIPLINE_NAME[d]} ${neutral.science[d]} 级`).join("，")}。
+                        </>
+                    )}
                 </p>
                 <button type="button" className="btn btn-primary" onClick={() => ref.current?.close()}>收起，看版图</button>
             </footer>
