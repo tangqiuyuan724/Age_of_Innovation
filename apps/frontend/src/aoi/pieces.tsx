@@ -38,6 +38,9 @@ const OUTLINE: Record<StructureType, string> = {
     monument: "M-6.5 9L-4-8L0-13.5L4-8L6.5 9Z",
 };
 
+/** 建筑的描边颜色 */
+const OUTLINE_COLOR = "#FFFFFF";
+
 interface PieceProps {
     type: StructureType;
     /** 玩家色；中立建筑不传 */
@@ -55,9 +58,9 @@ export function Piece({ type, color, x, y, scale = 1 }: PieceProps) {
     return (
         <g transform={`translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${scale})`} className="piece">
             <ellipse cx={1.5} cy={9.5} rx={14} ry={3.6} fill="rgba(10,14,20,.45)" />
-            {/* 木头的厚度：同一个形状往右上错开，颜色更深 */}
-            <path d={d} transform="translate(3 -2.2)" fill={shade(base, 0.42)} stroke="rgba(0,0,0,.6)" strokeWidth={0.8} strokeLinejoin="round" />
-            <path d={d} fill={base} stroke="rgba(0,0,0,.62)" strokeWidth={0.9} strokeLinejoin="round" />
+            {/* 木头的厚度：同一个形状往右上错开，颜色更深。描边是白色，在深色的地形上也看得清 */}
+            <path d={d} transform="translate(3 -2.2)" fill={shade(base, 0.42)} stroke={OUTLINE_COLOR} strokeWidth={0.8} strokeLinejoin="round" />
+            <path d={d} fill={base} stroke={OUTLINE_COLOR} strokeWidth={0.9} strokeLinejoin="round" />
             {/* 左上方来的光：正面左边一道亮边 */}
             <path d={d} fill="none" stroke={shade(base, -0.45)} strokeWidth={0.8} opacity={0.55} transform="translate(-0.6 -0.6) scale(.94)" />
         </g>
