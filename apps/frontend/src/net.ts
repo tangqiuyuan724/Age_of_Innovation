@@ -4,6 +4,7 @@
 //  - 加入、重连以后，发一个 "sync" 请求，拿到现在的局面和从开局到现在的每一步（日志）
 //  - 之后每有人走一步，服务器广播一次 "snapshot"：新局面 + 刚走的那一步
 //  - 如果中间漏了（比如断线的时候别人走了几步），版本号对不上，就再 sync 一次
+//  - 有人撤销了一步，服务器广播一次 "undone"：退回去以后的局面，日志去掉最后一步
 //
 // 座位令牌（seatToken）：加入房间时浏览器自己生成一串随机字符，相当于这个座位的密码。
 // 刷新页面、关掉再打开，带着同一个令牌加入，服务器就把原来的座位还给你。
@@ -15,7 +16,7 @@ import { ColyseusSDK, type Room } from "@colyseus/sdk";
 import { create } from "zustand";
 import type { GameState, Move } from "@aoi/engine/aoi";
 import type { default as server } from "@aoi/backend/app.config";
-import type { GameRoom as ServerGameRoom, LoggedStep, Snapshot, SyncReply } from "@aoi/backend/rooms/GameRoom";
+import type { GameRoom as ServerGameRoom, LoggedStep, Snapshot, SyncReply, Undone } from "@aoi/backend/rooms/GameRoom";
 import { RULE_ERROR_TEXT } from "./aoi/labels.ts";
 
 // 服务器和网页在同一台电脑上（或者同一个局域网地址）
@@ -197,6 +198,7 @@ function attach(room: GameRoom, seat: SavedSeat) {
 
     room.onStateChange((meta) => set({ meta: meta.toJSON() }));
     room.onMessage("snapshot", onSnapshot);
+    room.onMessage("undone", onUndone);
     room.onDrop(() => set({ reconnecting: true }));   // SDK 自己会先试着重连
     room.onReconnect(() => {
         set({ reconnecting: false });
@@ -263,12 +265,21 @@ async function autoRejoin(seat: SavedSeat) {
 
 // ---------- 局面 ----------
 
+/**
+ * 收到过几次撤销。sync 发出去以后、回复回来之前有人撤销了，回复里的局面就是撤销前的，不能用
+ * （撤销以后版本号变小，光比版本号看不出来）
+ */
+let undoCount = 0;
+
 /** 拿到现在的局面和全部日志 */
 async function sync() {
     const room = get().room;
     if (!room) return;
+    const undosBefore = undoCount;
     try {
         const reply: SyncReply = await room.request("sync");
+        // 等回复的时候有人撤销了：这份回复过时了，再拿一次
+        if (undoCount !== undosBefore) return void sync();
         // 等回复的时候又收到了更新的 snapshot：不要用旧的盖掉新的
         const current = get().state;
         if (current !== null && reply.state !== null && reply.state.version < current.version) return;
@@ -287,6 +298,21 @@ function onSnapshot({ state, step }: Snapshot) {
     // 版本号 = 一共走了几步。正好是下一步就接上；对不上说明中间漏了，整份重新拿
     if (state.version === steps.length + 1) set({ state, steps: [...steps, step] });
     else void sync();
+}
+
+function onUndone({ state }: Undone) {
+    undoCount++;
+    const { steps, meta, room } = get();
+    // 撤销以后少了一步。正好比现在少一步就去掉最后一步；对不上说明中间漏了，整份重新拿
+    if (state.version !== steps.length - 1) return void sync();
+    const removed = steps[steps.length - 1];
+    set({ state, steps: steps.slice(0, -1) });
+    // 别人撤销的：提示一下，免得以为日志自己少了一条
+    const mine = room !== null && meta?.players[room.sessionId]?.seat === removed.seat;
+    if (!mine) {
+        const who = Object.values(meta?.players ?? {}).find((p) => p.seat === removed.seat)?.nickname ?? `座位 ${removed.seat + 1}`;
+        set({ error: `${who}撤销了一步` });
+    }
 }
 
 // ---------- 发指令 ----------
@@ -312,6 +338,19 @@ export async function sendMove(move: Move) {
     set({ error: null });
     try {
         await room.request("move", { move, version: state.version });
+    } catch (e) {
+        set({ error: requestErrorText(e) });
+    }
+}
+
+/** 撤销自己这一回合里走的最后一步。能不能撤由引擎的 validateUndo 判断，服务器会再查一遍 */
+export async function undoMove() {
+    const { room, state, reconnecting } = get();
+    if (!room || !state) return;
+    if (reconnecting) return set({ error: RECONNECTING_TEXT });
+    set({ error: null });
+    try {
+        await room.request("undo", { version: state.version });
     } catch (e) {
         set({ error: requestErrorText(e) });
     }

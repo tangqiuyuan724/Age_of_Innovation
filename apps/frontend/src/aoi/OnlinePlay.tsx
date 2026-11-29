@@ -1,7 +1,7 @@
 import "./aoi.css";
 import { useEffect, useRef, useState } from "react";
-import { getLegalMoves, type Seat } from "@aoi/engine/aoi";
-import { clearError, leaveRoom, sendMove, startGame, useOnline } from "../net.ts";
+import { getLegalMoves, validateUndo, type Seat } from "@aoi/engine/aoi";
+import { clearError, leaveRoom, sendMove, startGame, undoMove, useOnline } from "../net.ts";
 import { pickRandomMove } from "./autoPlay.ts";
 import { FactionRulesField, OFFICIAL_RULES, type FactionRules } from "./FactionRulesField.tsx";
 import { actingSeat } from "./options.ts";
@@ -34,6 +34,8 @@ export function OnlinePlay() {
 
     const name = (seat: Seat) => seats.find((p) => p.seat === seat)?.nickname ?? `座位 ${seat + 1}`;
     const offline = seats.filter((p) => !p.connected).map((p) => p.seat);
+    // 能不能撤销：只能撤自己这一回合里走的（引擎的 validateUndo）。自动走的时候不撤，免得和电脑抢
+    const canUndo = !autoPlay && !reconnecting && validateUndo(state, me, steps.at(-1)) === null;
 
     return (
         <Table
@@ -51,6 +53,14 @@ export function OnlinePlay() {
                 <>
                     {reconnecting && <span className="online-status" role="status">连接断了，正在重连…</span>}
                     <span className="online-code" title="房间码">房间 {room.roomId}</span>
+                    {state.phase !== "ended" && (
+                        <button
+                            type="button" className="btn btn-quiet" disabled={!canUndo} onClick={() => void undoMove()}
+                            title={canUndo ? "撤销你这一回合里走的最后一步" : "只能撤销自己这一回合里走的；结束回合、pass 以后就不能撤了"}
+                        >
+                            撤销一步
+                        </button>
+                    )}
                     {state.phase !== "ended" && (
                         <button
                             type="button" className={autoPlay ? "btn btn-quiet autoplay-running" : "btn btn-quiet"} aria-pressed={autoPlay}
