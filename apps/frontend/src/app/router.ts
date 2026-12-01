@@ -1,0 +1,78 @@
+// 路由：网址 # 后面写的是哪一页。
+// 用 # 而不是真的路径（/codex）：服务器（Caddy）不用做任何配置，刷新、分享链接都不会 404。
+//
+//   #/                         首页
+//   #/room/88KBB               房间（还没开局是等人的房间，开局以后是整张桌面）
+//   #/local                    本地试玩
+//   #/codex                    组件图鉴（默认第一类）
+//   #/codex/palace             组件图鉴：宫殿板块
+//   #/codex/palace/7           组件图鉴：宫殿板块，打开 #7 的大图
+//   #/rules                    规则速查（还没做）
+//   #/preview                  界面预览（假数据）
+//
+// 以前的网址 #aoi-local、#aoi-preview 还认，自动换成新的。
+// 加一个新页面：在 Route 里加一种，在 parseRoute 里认出来，在 App.tsx 里渲染，要出现在导航栏就在 nav.ts 里加一项
+import { useEffect, useState } from "react";
+
+export type Route =
+    | { name: "home" }
+    | { name: "room"; code: string }
+    | { name: "local" }
+    | { name: "codex"; category: string | null; item: string | null }
+    | { name: "rules" }
+    | { name: "preview" }
+    | { name: "notFound" };
+
+/** 把网址 # 后面的部分认成一页 */
+export function parseRoute(hash: string): Route {
+    const raw = hash.replace(/^#/, "");
+    // 以前的网址
+    if (raw === "aoi-local") return { name: "local" };
+    if (raw === "aoi-preview") return { name: "preview" };
+    const parts = raw.split("/").filter((p) => p !== "").map(decodeURIComponent);
+    const [page, a, b] = parts;
+    switch (page) {
+        case undefined: return { name: "home" };
+        case "room": return a ? { name: "room", code: a.toUpperCase() } : { name: "home" };
+        case "local": return { name: "local" };
+        case "codex": return { name: "codex", category: a ?? null, item: b ?? null };
+        case "rules": return { name: "rules" };
+        case "preview": return { name: "preview" };
+        default: return { name: "notFound" };
+    }
+}
+
+/** 一页的网址（放在 <a href> 里，或者交给 navigate） */
+export function href(route: Route): string {
+    switch (route.name) {
+        case "home": return "#/";
+        case "room": return `#/room/${route.code}`;
+        case "local": return "#/local";
+        case "codex": return "#/codex" + (route.category ? `/${route.category}` + (route.item ? `/${encodeURIComponent(route.item)}` : "") : "");
+        case "rules": return "#/rules";
+        case "preview": return "#/preview";
+        case "notFound": return "#/";
+    }
+}
+
+/**
+ * 换一页。replace：不在浏览器的"后退"记录里留下当前这一页
+ * （比如进了房间以后自动换到房间的网址，后退时不用经过中间那一步）
+ */
+export function navigate(route: Route, replace = false) {
+    const target = href(route);
+    if (window.location.hash === target) return;
+    if (replace) window.location.replace(target);
+    else window.location.hash = target;
+}
+
+/** 现在在哪一页；网址变了组件就重新渲染 */
+export function useRoute(): Route {
+    const [hash, setHash] = useState(window.location.hash);
+    useEffect(() => {
+        const onChange = () => setHash(window.location.hash);
+        window.addEventListener("hashchange", onChange);
+        return () => window.removeEventListener("hashchange", onChange);
+    }, []);
+    return parseRoute(hash);
+}

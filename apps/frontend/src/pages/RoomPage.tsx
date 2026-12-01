@@ -1,0 +1,171 @@
+import { useEffect, useRef, useState } from "react";
+import { Shell } from "../app/Shell.tsx";
+import { requireName, useProfile } from "../app/profile.ts";
+import { href, navigate } from "../app/router.ts";
+import { OFFICIAL_RULES, type FactionRules } from "../aoi/FactionRulesField.tsx";
+import { OnlinePlay } from "../aoi/OnlinePlay.tsx";
+import { clearError, joinRoom, leaveRoom, recentSeats, rejoinRoom, startGame, useOnline, type StartMode } from "../net.ts";
+import { GameSetupForm } from "../ui/GameSetupForm.tsx";
+
+/** 一个房间最多几个人（和服务器 GameRoom 的 maxClients 一样） */
+const MAX_SEATS = 5;
+
+/**
+ * #/room/房间码 这一页：
+ *  - 已经在这个房间里：开局前是等人的房间，开局以后是整张桌面（OnlinePlay）
+ *  - 还不在（朋友点开了分享的链接、刷新了页面……）：自动进去一次；进不去就显示原因和按钮
+ */
+export function RoomPage({ code }: { code: string }) {
+    const room = useOnline((s) => s.room);
+    const meta = useOnline((s) => s.meta);
+    const inRoom = room !== null && room.roomId === code;
+    // 打开这一页时不在房间里（朋友点开了链接）才自动进去一次。
+    // 本来就在房间里、刚点了"离开房间"的那一下（网址还没换回首页）不能又自动进去
+    const autoJoin = useRef(!inRoom);
+    useEffect(() => {
+        if (inRoom) autoJoin.current = false;
+    }, [inRoom]);
+
+    if (inRoom && meta !== null && meta.phase !== "waiting") return <OnlinePlay />;
+    return (
+        <Shell>
+            {inRoom ? (meta === null ? <p className="ui-notice">正在进入房间…</p> : <WaitingRoom />) : <JoinRoom code={code} auto={autoJoin} />}
+        </Shell>
+    );
+}
+
+/** 不在这个房间里：记得这个房间的座位就回去，不然用自己的名字加入 */
+function JoinRoom({ code, auto }: { code: string; auto: { current: boolean } }) {
+    const joining = useOnline((s) => s.joining);
+    const error = useOnline((s) => s.error);
+    const room = useOnline((s) => s.room);
+    const nickname = useProfile((s) => s.nickname);
+    const saved = recentSeats().find((s) => s.code === code);
+
+    const enter = () => {
+        if (saved) void rejoinRoom(saved);
+        else requireName((n) => void joinRoom(code, n));
+    };
+
+    // 打开这一页时自动试一次。已经在别的房间里就不自动换，让人自己点
+    useEffect(() => {
+        if (!auto.current || joining || room !== null) return;
+        auto.current = false;
+        enter();
+    }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+
+    return (
+        <section className="ui-panel ui-pad join-card">
+            <span className="ui-kicker">房间</span>
+            <h1 className="room-code">{code}</h1>
+            {joining ? (
+                <p className="muted">正在进入房间…</p>
+            ) : (
+                <>
+                    {error && <p className="ui-notice ui-notice-error" role="alert">{error}</p>}
+                    {room !== null && <p className="muted">你现在在房间 {room.roomId} 里。进这个房间会离开那一个。</p>}
+                    <div className="join-actions">
+                        <button
+                            type="button" className="ui-btn ui-btn-primary ui-btn-lg"
+                            onClick={() => { if (room !== null) leaveRoom(); clearError(); enter(); }}
+                        >
+                            {saved ? `回到房间（${saved.nickname}）` : nickname ? `以「${nickname}」加入` : "加入房间"}
+                        </button>
+                        <a className="ui-btn ui-btn-lg" href={href({ name: "home" })}>回首页</a>
+                    </div>
+                </>
+            )}
+        </section>
+    );
+}
+
+/** 开局前：等人的房间。左边座位和邀请，右边房主选开局设置 */
+function WaitingRoom() {
+    const room = useOnline((s) => s.room)!;
+    const meta = useOnline((s) => s.meta)!;
+    const error = useOnline((s) => s.error);
+    const reconnecting = useOnline((s) => s.reconnecting);
+    const [mode, setMode] = useState<StartMode>("sets");
+    const [rules, setRules] = useState<FactionRules>(OFFICIAL_RULES);
+    const [copied, setCopied] = useState<string | null>(null);
+
+    const seats = Object.entries(meta.players).sort(([, a], [, b]) => a.seat - b.seat);
+    const isHost = meta.hostSessionId === room.sessionId;
+    const vsBot = seats.some(([, p]) => p.bot);
+    const link = `${location.origin}${location.pathname}${href({ name: "room", code: room.roomId })}`;
+
+    const copy = async () => {
+        try {
+            await navigator.clipboard.writeText(`来玩大创造时代：${link}`);
+            setCopied("已复制，发给朋友吧");
+        } catch {
+            setCopied("浏览器不让复制，请手动复制上面的链接");
+        }
+    };
+    const leave = () => {
+        leaveRoom();
+        navigate({ name: "home" });
+    };
+
+    return (
+        <div className="waitroom">
+            <section className="ui-panel ui-pad waitroom-left">
+                <span className="ui-kicker">{vsBot ? "人机对战" : "房间"}</span>
+                <h1 className="room-code">{room.roomId}</h1>
+                {vsBot ? (
+                    <p className="muted">对手是随机走的电脑：它自己选派系、做决定、行动；只有开局放初始工坊时由你替它放。</p>
+                ) : (
+                    <div className="invite">
+                        <input className="field-input" readOnly value={link} onFocus={(e) => e.currentTarget.select()} aria-label="邀请链接" />
+                        <button type="button" className="ui-btn" onClick={() => void copy()}>复制邀请</button>
+                        <p className="muted">{copied ?? "朋友点开链接、起个名字就能进来；也可以在首页输入房间码。"}</p>
+                    </div>
+                )}
+
+                <h2 className="ui-kicker seats-title">座位 {seats.length} / {MAX_SEATS}</h2>
+                <ol className="seats">
+                    {Array.from({ length: vsBot ? 2 : MAX_SEATS }, (_, i) => {
+                        const entry = seats[i];
+                        if (entry === undefined) return <li key={i} className="seat seat-empty"><i>{i + 1}</i>等待加入…</li>;
+                        const [id, p] = entry;
+                        return (
+                            <li key={id} className={p.connected ? "seat" : "seat seat-offline"}>
+                                <i>{i + 1}</i>
+                                <b>{p.nickname}</b>
+                                {p.bot && <span className="ui-tag">随机走</span>}
+                                {id === meta.hostSessionId && <span className="ui-tag ui-tag-gold">房主</span>}
+                                {id === room.sessionId && <span className="ui-tag ui-tag-accent">你</span>}
+                                {!p.connected && <span className="ui-tag">离线</span>}
+                            </li>
+                        );
+                    })}
+                </ol>
+                <p className="muted waitroom-note">{vsBot ? "" : "开局以后新的人就进不来了。"}刷新页面不会丢座位；关掉了也能在首页"回到房间"。</p>
+                <button type="button" className="ui-btn ui-btn-quiet" onClick={leave}>离开房间</button>
+            </section>
+
+            <section className="ui-panel ui-pad waitroom-right">
+                {reconnecting && <p className="ui-notice" role="status">连接断了，正在重连…</p>}
+                {error && <p className="ui-notice ui-notice-error" role="alert">{error}<button type="button" onClick={clearError} aria-label="关闭提示">×</button></p>}
+                {isHost ? (
+                    <>
+                        <h2 className="panel-heading">开局设置</h2>
+                        <GameSetupForm mode={mode} onMode={setMode} rules={rules} onRules={setRules} />
+                        <button
+                            type="button" className="ui-btn ui-btn-primary ui-btn-lg start-btn" disabled={seats.length < 2}
+                            onClick={() => void startGame(mode, rules)}
+                        >
+                            {seats.length < 2 ? "至少 2 个人才能开始" : `开始游戏（${seats.length} 人）`}
+                        </button>
+                    </>
+                ) : (
+                    <div className="waitroom-guest">
+                        <i className="loading-dot" aria-hidden />
+                        <h2>等房主开始…</h2>
+                        <p className="muted">开局方式和派系规则由房主选。开局以后这里会自动换成游戏桌面。</p>
+                    </div>
+                )}
+            </section>
+        </div>
+    );
+}

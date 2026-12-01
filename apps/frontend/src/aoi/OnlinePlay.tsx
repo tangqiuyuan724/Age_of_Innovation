@@ -1,15 +1,13 @@
 import "./aoi.css";
 import { useEffect, useRef, useState } from "react";
 import { getLegalMoves, isSetupPlacement, pickRandomMove, validateUndo, type Seat } from "@aoi/engine/aoi";
-import { clearError, leaveRoom, sendMove, startGame, undoMove, useOnline, type StartMode } from "../net.ts";
-import { FactionRulesField, OFFICIAL_RULES, type FactionRules } from "./FactionRulesField.tsx";
+import { navigate } from "../app/router.ts";
+import { clearError, leaveRoom, sendMove, undoMove, useOnline } from "../net.ts";
 import { actingSeat } from "./options.ts";
 import { Table } from "./Table.tsx";
 
 /**
- * 联机：进了房间以后的页面。
- *  - 还没开局：等人的房间（座位、房间码、房主选开局方式）
- *  - 开局以后：整张桌面。和本地试玩是同一个 Table，只是指令发给服务器，我只能操作自己的座位
+ * 联机：开局以后的整张桌面（开局前的等人房间在 pages/RoomPage.tsx）。和本地试玩是同一个 Table，只是指令发给服务器，我只能操作自己的座位
  *    （人机对战时还有一个例外：电脑的初始工坊由我来放，那时我替电脑的座位操作）
  */
 export function OnlinePlay() {
@@ -32,9 +30,8 @@ export function OnlinePlay() {
     useTurnTitle(myTurn);
     useAutoPlay(autoPlay && myTurn, actAs);
 
-    if (meta === null) return <Waiting text="正在进入房间…" />;
-    if (meta.phase === "waiting") return <WaitingRoom />;
-    if (state === null || me === null) return <Waiting text="正在同步局面…" />;
+    // 开局前的等人房间在 pages/RoomPage.tsx；这里只管开局以后
+    if (meta === null || state === null || me === null) return <Loading text={meta === null ? "正在进入房间…" : "正在同步局面…"} />;
 
     const name = (seat: Seat) => seats.find((p) => p.seat === seat)?.nickname ?? `座位 ${seat + 1}`;
     const offline = seats.filter((p) => !p.connected).map((p) => p.seat);
@@ -80,7 +77,7 @@ export function OnlinePlay() {
                             {autoPlay ? "停止自动走" : "自动替我走"}
                         </button>
                     )}
-                    <button type="button" className="btn btn-quiet" onClick={leaveRoom}>离开房间</button>
+                    <button type="button" className="btn btn-quiet" onClick={() => { leaveRoom(); navigate({ name: "home" }); }}>离开房间</button>
                 </>
             }
         />
@@ -113,101 +110,11 @@ function useAutoPlay(on: boolean, me: Seat | null) {
     }, [on, state, me]);
 }
 
-function Waiting({ text }: { text: string }) {
+/** 进房间、同步局面的时候：桌面的位置先放一句话 */
+export function Loading({ text }: { text: string }) {
     return (
-        <div className="aoi-root start-root">
-            <main className="start"><p role="status">{text}</p></main>
-        </div>
-    );
-}
-
-/** 开局前：等人的房间 */
-function WaitingRoom() {
-    const room = useOnline((s) => s.room)!;
-    const meta = useOnline((s) => s.meta)!;
-    const error = useOnline((s) => s.error);
-    const reconnecting = useOnline((s) => s.reconnecting);
-    const [mode, setMode] = useState<StartMode>("sets");
-    const [rules, setRules] = useState<FactionRules>(OFFICIAL_RULES);
-    const [copied, setCopied] = useState<string | null>(null);
-
-    const seats = Object.entries(meta.players).sort(([, a], [, b]) => a.seat - b.seat);
-    const isHost = meta.hostSessionId === room.sessionId;
-    const vsBot = seats.some(([, p]) => p.bot);
-    const invite = `来玩大创造时代：打开 ${location.origin}${location.pathname}，输入房间码 ${room.roomId}`;
-
-    const copy = async () => {
-        try {
-            await navigator.clipboard.writeText(invite);
-            setCopied("已复制，发给朋友吧");
-        } catch {
-            setCopied("浏览器不让复制，请手动复制房间码");
-        }
-    };
-
-    return (
-        <div className="aoi-root start-root">
-            <main className="start waitroom">
-                <header className="waitroom-head">
-                    <h1>{vsBot ? "人机对战" : "房间"} <span className="waitroom-code">{room.roomId}</span></h1>
-                    {!vsBot && <button type="button" onClick={() => void copy()}>复制邀请</button>}
-                </header>
-                <p className="start-intro">
-                    {vsBot
-                        ? "对手是随机走的电脑：它自己选派系、做决定、行动；只有开局放初始工坊时由你替它放。"
-                        : copied ?? "把房间码发给朋友，他们在首页填上名字和房间码就能进来。"}
-                </p>
-                {reconnecting && <p className="notice" role="status">连接断了，正在重连…</p>}
-                {error && <p className="notice" role="alert">{error}</p>}
-
-                <section aria-label="座位">
-                    <h2>座位（{seats.length} / 5）</h2>
-                    <ol className="waitroom-seats">
-                        {seats.map(([id, p]) => (
-                            <li key={id} className={p.connected ? undefined : "waitroom-offline"}>
-                                <span className="waitroom-name">{p.nickname}</span>
-                                {p.bot && <span className="waitroom-tag">随机走</span>}
-                                {id === meta.hostSessionId && <span className="waitroom-tag">房主</span>}
-                                {id === room.sessionId && <span className="waitroom-tag waitroom-me">你</span>}
-                                {!p.connected && <span className="waitroom-tag">离线</span>}
-                            </li>
-                        ))}
-                    </ol>
-                </section>
-
-                {isHost ? (
-                    <fieldset>
-                        <legend>开局方式</legend>
-                        <label className="radio">
-                            <input type="radio" name="mode" checked={mode === "sets"} onChange={() => setMode("sets")} />
-                            固定组合：7 组"规划板 + 派系 + 回合奖励板块"，每人选一组
-                        </label>
-                        <label className="radio">
-                            <input type="radio" name="mode" checked={mode === "draft"} onChange={() => setMode("draft")} />
-                            轮抽：4 类东西分开摆，蛇形顺序轮流拿
-                        </label>
-                        <label className="radio">
-                            <input type="radio" name="mode" checked={mode === "draftAll"} onChange={() => setMode("draftAll")} />
-                            全摆轮抽：所有规划板、派系、回合奖励板块、宫殿板块都摆出来，蛇形顺序轮流拿
-                        </label>
-                    </fieldset>
-                ) : (
-                    <p className="waitroom-wait">等房主开始…</p>
-                )}
-                {isHost && <FactionRulesField value={rules} onChange={setRules} />}
-
-                <p className="start-buttons">
-                    {isHost && (
-                        <button type="button" className="primary" disabled={seats.length < 2} onClick={() => void startGame(mode, rules)}>
-                            {seats.length < 2 ? "至少 2 个人才能开始" : `开始游戏（${seats.length} 人）`}
-                        </button>
-                    )}
-                    <button type="button" onClick={leaveRoom}>离开房间</button>
-                </p>
-                <p className="start-note">
-                    {vsBot ? "" : "开局以后新的人就进不来了。"}刷新页面不会丢座位；关掉了也能在首页"回到房间"。
-                </p>
-            </main>
+        <div className="aoi-root loading-root">
+            <p className="loading" role="status"><i aria-hidden />{text}</p>
         </div>
     );
 }

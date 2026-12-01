@@ -1,0 +1,18 @@
+// 导航栏上的几项。加一页、改顺序、改名字都在这里改。
+// soon：还没做好的页面，导航栏上灰着、点不了
+import type { Route } from "./router.ts";
+
+export interface NavItem {
+    label: string;
+    route: Route;
+    /** 现在在哪一页时这一项算"选中" */
+    active: Route["name"][];
+    soon?: boolean;
+}
+
+export const NAV_ITEMS: NavItem[] = [
+    { label: "首页", route: { name: "home" }, active: ["home", "room"] },
+    { label: "本地试玩", route: { name: "local" }, active: ["local"] },
+    { label: "组件图鉴", route: { name: "codex", category: null, item: null }, active: ["codex"] },
+    { label: "规则速查", route: { name: "rules" }, active: ["rules"], soon: true },
+];

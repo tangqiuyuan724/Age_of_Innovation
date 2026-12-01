@@ -5,7 +5,8 @@ import { create } from "zustand";
 
 export type AssetKind =
     | "faction" | "factionDiy" | "planning" | "planningCard" | "competency" | "palace" | "bonus" | "bookAction"
-    | "roundScore" | "finalRound" | "marker" | "book" | "board" | "terrain" | "powerAction" | "cityTile" | "innovation";
+    | "roundScore" | "finalRound" | "marker" | "book" | "board" | "terrain" | "powerAction" | "cityTile" | "innovation"
+    | "brand";
 
 /** public 文件夹里的文件，网页上从根路径 / 开始就能访问到 */
 export function assetUrl(kind: AssetKind, id: string | number): string {

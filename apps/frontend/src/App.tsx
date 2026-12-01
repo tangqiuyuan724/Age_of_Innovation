@@ -1,27 +1,50 @@
 import { useEffect } from "react";
+import { Shell } from "./app/Shell.tsx";
+import { href, navigate, useRoute } from "./app/router.ts";
 import { resumeAfterReload, useOnline } from "./net.ts";
-import { Lobby } from "./Lobby.tsx";
 import { AoiPreview } from "./aoi/AoiPreview.tsx";
-import { LocalPlay } from "./aoi/LocalPlay.tsx";
-import { OnlinePlay } from "./aoi/OnlinePlay.tsx";
-import { useHash } from "./useHash.ts";
+import { CodexPage } from "./pages/codex/CodexPage.tsx";
+import { HomePage } from "./pages/HomePage.tsx";
+import { LocalPage } from "./pages/LocalPage.tsx";
+import { RoomPage } from "./pages/RoomPage.tsx";
 
-/**
- * 网址 # 后面是什么就显示哪一页：
- *   #aoi-preview  界面预览（假数据）
- *   #aoi-local    本地试玩（一台电脑轮流操作）
- *   其他          联机：在房间里就是房间，不在就是首页
- */
+/** 网址 # 后面是哪一页就显示哪一页（见 app/router.ts） */
 export function App() {
-    const room = useOnline((s) => s.room);
-    const hash = useHash();
+    const route = useRoute();
+    const roomId = useOnline((s) => s.room?.roomId ?? null);
+
+    // 以前的网址（#aoi-local、#aoi-preview、空的 #）换成新的写法
+    const raw = window.location.hash;
+    useEffect(() => {
+        if (raw === "" || raw === "#" || raw === "#aoi-local" || raw === "#aoi-preview") navigate(route, true);
+    }, [raw]);   // eslint-disable-line react-hooks/exhaustive-deps
 
     // 刷新页面以后：这个标签页刚才在一个房间里，自动带着座位令牌回去
     useEffect(() => {
-        if (hash !== "#aoi-preview" && hash !== "#aoi-local") resumeAfterReload();
-    }, []);   // 空数组：只在页面刚打开时做一次
+        if (route.name !== "local" && route.name !== "preview") resumeAfterReload();
+    }, []);   // eslint-disable-line react-hooks/exhaustive-deps
 
-    if (hash === "#aoi-preview") return <AoiPreview />;
-    if (hash === "#aoi-local") return <LocalPlay />;
-    return room ? <OnlinePlay /> : <Lobby />;
+    // 进了一个房间（开房间、用房间码加入、回到房间）：网址换成这个房间的，分享出去朋友点开就能进
+    useEffect(() => {
+        if (roomId !== null) navigate({ name: "room", code: roomId });
+    }, [roomId]);
+
+    switch (route.name) {
+        case "home": return <HomePage />;
+        case "room": return <RoomPage code={route.code} />;
+        case "local": return <LocalPage />;
+        case "codex": return <CodexPage category={route.category} item={route.item} />;
+        case "preview": return <AoiPreview />;
+        case "rules":
+        case "notFound":
+            return (
+                <Shell>
+                    <section className="ui-panel empty-page">
+                        <h1>{route.name === "rules" ? "规则速查还没做" : "没有这一页"}</h1>
+                        <p className="muted">{route.name === "rules" ? "以后会放每一阶段的流程、行动和计分的速查表。" : "可能是网址打错了。"}</p>
+                        <a className="ui-btn" href={href({ name: "home" })}>回首页</a>
+                    </section>
+                </Shell>
+            );
+    }
 }

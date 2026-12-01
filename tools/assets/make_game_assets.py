@@ -189,6 +189,7 @@ MAX_SIZE: dict[str, tuple[int, int]] = {
     "powerAction": (380, 200),
     "cityTile": (220, 200),
     "innovation": (332, 202),
+    "brand": (840, 700),
     "planningCard": (300, 440),
 }
 
@@ -476,9 +477,9 @@ def find_tool_html() -> Path | None:
     return None
 
 
-def read_tool_art(path: Path) -> dict[str, Image.Image]:
+def read_tool_art(path: Path, art_id: str = TOOL_ART_ID) -> dict[str, Image.Image]:
     text = path.read_text(encoding="utf-8")
-    m = re.search(r'<script type="application/json" id="' + TOOL_ART_ID + r'">(.*?)</script>', text, re.S)
+    m = re.search(r'<script type="application/json" id="' + art_id + r'">(.*?)</script>', text, re.S)
     if m is None:
         return {}
     art: dict[str, Image.Image] = {}
@@ -542,6 +543,20 @@ def make_planning_cards(save: Callable[[str, str, Image.Image], None], missing: 
         save("planningCard", terrain, card.resize((CARD_W * 2, CARD_H * 2), Image.Resampling.LANCZOS))
 
 
+def make_brand(save: Callable[[str, str, Image.Image], None], missing: list[str]) -> None:
+    """首页、导航栏用的两张图：开局工具里的盒装封面（box）和圆形小图标（cover）"""
+    path = find_tool_html()
+    if path is None:
+        missing.append(f"{TOOL_HTML}：首页的盒装封面")
+        return
+    art = read_tool_art(path, "layout-art-sources")
+    for key in ("box", "cover"):
+        if key in art:
+            save("brand", key, art[key])
+        else:
+            missing.append(f"开局工具里的 {key}：首页的盒装封面 / 图标")
+
+
 def make_diy_factions(save: Callable[[str, str, Image.Image], None], missing: list[str]) -> None:
     path = find_tool_html()
     if path is None:
@@ -599,6 +614,7 @@ def main() -> int:
     make_city_tiles(save, missing)
     make_skins(save, missing)
     make_diy_factions(save, missing)
+    make_brand(save, missing)
     make_planning_cards(save, missing)
 
     print(f"生成了 {made} 张图，放在 {OUT.relative_to(ROOT)}")

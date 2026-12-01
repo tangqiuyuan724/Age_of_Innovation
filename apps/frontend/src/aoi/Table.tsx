@@ -53,7 +53,7 @@ interface Props {
     meLabel?: string;
     /** 联机时掉线了的座位，玩家卡片上标"离线" */
     offline?: readonly Seat[];
-    /** 「⋯」菜单里要不要"回大厅"的链接。联机时离开房间要点"离开房间"，就不要这个链接 */
+    /** 「⋯」菜单里要不要"回首页"的链接。联机时离开房间要点"离开房间"，就不要这个链接 */
     lobbyLink?: boolean;
 }
 
@@ -178,7 +178,7 @@ export function Table({ state, name, me, actAs, send, log, notice, onCloseNotice
                     {(more || lobbyLink) && (
                         <MoreMenu>
                             {more}
-                            {lobbyLink && <a className="btn btn-quiet" href="#">回大厅</a>}
+                            {lobbyLink && <a className="btn btn-quiet" href="#/">回首页</a>}
                         </MoreMenu>
                     )}
                 </div>

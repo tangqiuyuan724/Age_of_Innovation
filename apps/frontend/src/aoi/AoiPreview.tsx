@@ -17,7 +17,7 @@ export function AoiPreview() {
                     className="btn btn-quiet"
                     onClick={() => {
                         startFromMock();
-                        window.location.hash = "#aoi-local";
+                        window.location.hash = "#/local";
                     }}
                 >
                     用这个局面试玩
