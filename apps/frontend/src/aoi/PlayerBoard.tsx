@@ -4,6 +4,7 @@ import {
 } from "@aoi/engine/aoi";
 import { useEffect, useRef, useState } from "react";
 import { usePrevious } from "./anim.tsx";
+import { UsedX, UsedXSvg, specialUsed } from "./specials.tsx";
 import { TERRAIN_COLOR } from "./colors.ts";
 import { assetUrl, reportMissing } from "./assets.ts";
 import { describeBundle, factionTitle, innovationTitle, palaceTitle } from "./describe.ts";
@@ -80,6 +81,7 @@ export function PlayerBoard({ p, name, isMe, options }: Props) {
                     <g>
                         <title>{palaceTitle(p.palaceTile)}</title>
                         <image href={assetUrl("palace", p.palaceTile)} {...xywh(PALACE_TILE)} preserveAspectRatio="xMidYMid meet" />
+                        {specialUsed(p, "palace", p.palaceTile) && <UsedXSvg kind="palace" id={p.palaceTile} box={PALACE_TILE} />}
                     </g>
                 )}
 
@@ -87,12 +89,15 @@ export function PlayerBoard({ p, name, isMe, options }: Props) {
                     <g key={tile}>
                         <title>{innovationTitle(tile)}</title>
                         <image href={assetUrl("innovation", tile)} {...xywh(INNOVATION_SLOTS[i])} preserveAspectRatio="xMidYMid meet" className="pboard-innov" />
+                        {specialUsed(p, "innovation", tile) && <UsedXSvg kind="innovation" id={tile} box={INNOVATION_SLOTS[i]} />}
                     </g>
                 ))}
 
                 <g>
                     <title>{factionTitle(p.faction, options)}</title>
                     <image href={assetUrl(options.diyBalance === true ? "factionDiy" : "faction", p.faction)} {...xywh(FACTION_AREA)} preserveAspectRatio="xMidYMid meet" className="pboard-faction" />
+                    {specialUsed(p, options.diyBalance === true ? "factionDiy" : "faction", p.faction)
+                        && <UsedXSvg kind={options.diyBalance === true ? "factionDiy" : "faction"} id={p.faction} box={FACTION_AREA} />}
                 </g>
 
                 {/* 两条轨道上的标记 */}
@@ -143,7 +148,7 @@ export function PlayerBoard({ p, name, isMe, options }: Props) {
             <div className="pboard-supply">
                 <ul className="pboard-comps" aria-label="能力板块">
                     {p.competencies.map((c) => (
-                        <li key={c}><Art kind="competency" id={c} alt={COMPETENCY_LABEL[c].text} /></li>
+                        <li key={c} className="special-host"><Art kind="competency" id={c} alt={COMPETENCY_LABEL[c].text} />{specialUsed(p, "competency", c) && <UsedX kind="competency" id={c} />}</li>
                     ))}
                 </ul>
                 <span className="pboard-pile" title={`供应区里的学者：${p.scholarsInSupply} 个`} aria-label={`供应区里的学者 ${p.scholarsInSupply} 个`}>

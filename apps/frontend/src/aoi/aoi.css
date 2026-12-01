@@ -301,6 +301,8 @@ body:has(.aoi-root.table) { overflow: hidden; }
 .slot-ready > button { box-shadow: 0 0 0 2px var(--pick), 0 0 18px var(--pick-glow); animation: pick-pulse 1.8s ease-in-out infinite; }
 .slot-ready > button:hover { transform: translateY(-2px); }
 .slot-picked > button { box-shadow: 0 0 0 3px #FFFFFF, 0 0 12px rgba(255,255,255,.45); }
+.special-host { position: relative; display: block; }
+.special-x { position: absolute; pointer-events: auto; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .55)); }
 .slot-x { position: absolute; width: 40%; right: 7%; top: 50%; transform: translateY(-50%); }
 @keyframes pick-pulse { 50% { box-shadow: 0 0 0 2px var(--pick), 0 0 6px rgba(245, 196, 81, .3); } }
 

@@ -8,6 +8,7 @@ import { CoinIcon } from "./icons.tsx";
 import { BONUS_TILE_LABEL, CITY_TILE_LABEL, CITY_TILES_IN_ORDER, reasonText } from "./labels.ts";
 import type { Choice } from "./options.ts";
 import { Art, CubeIcon } from "./pieces.tsx";
+import { UsedX, specialUsed } from "./specials.tsx";
 
 interface BonusProps {
     state: GameState;
@@ -44,7 +45,11 @@ export function BonusTiles({ state, name, passing, send }: BonusProps) {
                             : `${name(owner.seat)}本轮的板块（还没 pass）`;
                         return (
                             <li key={id} className="bonus bonus-taken" title={`${who}。${label.text}`}>
-                                <Art kind="bonus" id={id} alt={`${who}：${label.text}`} />
+                                {/* 板块上的特殊行动这一轮用过了：八边形上盖一个叉 */}
+                                <span className="special-host">
+                                    <Art kind="bonus" id={id} alt={`${who}：${label.text}`} />
+                                    {specialUsed(owner, "bonus", id) && <UsedX kind="bonus" id={id} />}
+                                </span>
                                 <span className="bonus-cube"><CubeIcon color={color} size={22} /></span>
                                 {next >= 0 && <span className="bonus-next num">{next + 1}</span>}
                             </li>
