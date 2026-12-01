@@ -49,7 +49,7 @@ COLORS: dict[str, str] = {
     "swamp": "#1C1C21",
     "lake": "#1A7BE6",
     "forest": "#12A03C",
-    "mountain": "#C8CED6",
+    "mountain": "#6E7B8C",  # 石板灰：比山地格子深，也和中立的米白、学科板上浅色的医学塔分得开
     "wasteland": "#EE2418",
     "neutral": "#F1E8D4",
 }
