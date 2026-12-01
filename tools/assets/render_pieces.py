@@ -45,7 +45,7 @@ PIECES: dict[str, tuple[str, float]] = {
 # 棋子的颜色：比地形色（colors.ts 的 TERRAIN_COLOR）更鲜艳，和地图、规划板上印的画面分得开
 COLORS: dict[str, str] = {
     "desert": "#FFC414",
-    "plains": "#B9531A",
+    "plains": "#6B3A1C",  # 深巧克力棕：原来的橙棕（#B9531A）打上光以后和荒地的红色分不太开
     "swamp": "#1C1C21",
     "lake": "#1A7BE6",
     "forest": "#12A03C",
