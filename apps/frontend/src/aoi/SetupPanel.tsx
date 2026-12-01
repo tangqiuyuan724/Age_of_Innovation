@@ -19,9 +19,29 @@ interface Props {
 
 /**
  * 开局选择：放在底栏（这时还没有玩家板可以显示）。
- * 固定组合开局显示 7 组；轮抽开局显示 4 类东西和每人已经拿到的。
+ * 左边是选择（固定组合 7 组，或者轮抽的 4 类东西），右边是地形转换圈，选规划板时看看家园地形和别的地形隔多远
  */
-export function SetupPanel({ state, actor, name, send }: Props) {
+export function SetupPanel(props: Props) {
+    return (
+        <div className="setup-wrap">
+            <SetupChoices {...props} />
+            <TerrainWheel />
+        </div>
+    );
+}
+
+/** 地形转换圈：7 种地形围成一圈，改造时沿着圈走，隔几格就要几把铲子 */
+function TerrainWheel() {
+    return (
+        <figure className="terrain-wheel" title="地形转换：沿着圈走，相邻的地形 1 铲，隔一种 2 铲，最远（隔两种）3 铲">
+            <Art kind="board" id="terrainWheel" alt="地形转换圈" />
+            <figcaption>地形转换<small>相邻 1 铲<br />隔一种 2 铲<br />最远 3 铲</small></figcaption>
+        </figure>
+    );
+}
+
+/** 固定组合开局显示 7 组；轮抽开局显示 4 类东西和每人已经拿到的 */
+function SetupChoices({ state, actor, name, send }: Props) {
     const d = state.pending[0];
     const myDecision = d !== undefined && d.seat === actor && send !== undefined;
 

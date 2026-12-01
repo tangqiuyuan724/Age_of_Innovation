@@ -145,6 +145,7 @@ ASSETS: dict[str, list[tuple[str, str]]] = {
     ],
     "board": [
         ("display", "C3CDCF92.jpg"),  # 创新板块和能力板块的展示板
+        ("terrainWheel", "B65E983.png"),  # 地形转换圈：7 种地形围成一圈，相邻一格 = 1 铲
     ],
     # 18 种创新板块，顺序和引擎的 INNOVATION_IDS 一样。这些扫描图是旧版（数值和新版不一样），
     # Images/贴图/创新/ 里有新版的就用新版的盖掉（见 make_skins）；注释里是扫描图上印的名字

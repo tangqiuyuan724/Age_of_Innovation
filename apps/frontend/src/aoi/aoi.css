@@ -552,7 +552,13 @@ body:has(.aoi-root.table) { overflow: hidden; }
 .ftoken img { position: absolute; width: 230%; height: auto; max-width: none; left: -69.6%; top: -27.9%; }
 
 /* ---------- 开局：选组合 / 轮抽（放在抽屉里规划板的位置） ---------- */
+.setup-wrap { min-width: 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
 .setup { display: grid; gap: 10px; align-content: start; min-height: 0; overflow: auto; }
+/* 地形转换圈：和抽屉一样高，中间写说明 */
+.terrain-wheel { position: relative; height: 100%; aspect-ratio: 1; margin: 0; display: grid; place-items: center; }
+.terrain-wheel .art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 6px 12px rgba(0,0,0,.45)); }
+.terrain-wheel figcaption { position: relative; display: grid; gap: 4px; text-align: center; font: 700 12px/1.2 var(--sans); letter-spacing: .1em; color: var(--text-2); }
+.terrain-wheel small { font-weight: 400; font-size: 11px; letter-spacing: 0; line-height: 1.5; color: var(--text-3); }
 .setup-title { font-size: 14px; font-weight: 700; }
 .setup-rules { margin-left: 12px; font-size: 12px; font-weight: 400; color: var(--text-2); }
 .setup-sets { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
@@ -771,4 +777,4 @@ td.finalsheet-total { font: 800 28px/1 var(--sans); color: #FFFFFF; }
 }
 
 /* 开局时抽屉左边是选组合 / 轮抽，宽度不够就往下滚 */
-.drawer-body:has(> .setup) { grid-template-columns: minmax(0, 1fr) minmax(300px, 420px); }
+.drawer-body:has(> .setup-wrap) { grid-template-columns: minmax(0, 1fr) minmax(300px, 420px); }
