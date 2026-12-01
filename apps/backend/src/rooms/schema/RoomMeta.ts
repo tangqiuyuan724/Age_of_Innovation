@@ -4,6 +4,7 @@ export const PlayerMeta = schema({
     nickname: t.string().default(""),
     seat: t.uint8().default(0),
     connected: t.boolean().default(true),
+    bot: t.boolean().default(false),     // 电脑玩家（人机对战）
 });
 
 export type PlayerMeta = SchemaType<typeof PlayerMeta>;

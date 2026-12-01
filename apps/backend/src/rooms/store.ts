@@ -11,7 +11,10 @@ import { CONTRACT_VERSION, type Move, type Seat, type SetupOptions } from "@aoi/
 export interface SavedSeat {
     seat: Seat;
     nickname: string;
+    /** 电脑玩家没有令牌，是空字符串 */
     seatToken: string;
+    /** 电脑玩家（人机对战）；不写就是人 */
+    bot?: boolean;
 }
 
 /** 存下来的一局 */

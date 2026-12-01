@@ -66,12 +66,16 @@ export function createGame(options: SetupOptions, seed: string): GameState {
         // 宫殿板块：17 号每局都在，另外随机放"人数 + 1"个，升级宫殿时再选
         palaceTiles = [PALACE_TILE_ALWAYS, ...take(otherPalaces).slice(0, n + 1)];
     } else {
-        // 轮抽：4 类东西分开摆，每类"人数 + 几"个；宫殿板块不用 17 号
+        // 轮抽：4 类东西分开摆；宫殿板块不用 17 号。
+        // 普通轮抽每类随机摆"人数 + 几"个；全摆轮抽所有能选的都摆出来，按编号排好，不用洗
+        const all = options.setupMode.all === true;
+        const lay = <T>(ids: readonly T[], category: DraftCategory): T[] =>
+            all ? [...ids] : take(ids).slice(0, n + DRAFT_EXTRA[category]);
         draft = {
-            planning: take(PLANNING_IDS).slice(0, n + DRAFT_EXTRA.planning),
-            faction: take(FACTION_IDS).slice(0, n + DRAFT_EXTRA.faction),
-            bonusTile: take(BONUS_TILE_IDS).slice(0, n + DRAFT_EXTRA.bonusTile),
-            palaceTile: take(otherPalaces).slice(0, n + DRAFT_EXTRA.palaceTile),
+            planning: lay(PLANNING_IDS, "planning"),
+            faction: lay(FACTION_IDS, "faction"),
+            bonusTile: lay(BONUS_TILE_IDS, "bonusTile"),
+            palaceTile: lay(otherPalaces, "palaceTile"),
             picks: Array.from({ length: n }, (): DraftPicks => ({
                 planning: null, faction: null, bonusTile: null, palaceTile: null,
             })),
@@ -268,10 +272,17 @@ export function applyDraftPick(state: GameState, seat: Seat, item: DraftItem): G
         ...createPlayer(s, { planning: p.planning!, faction: p.faction!, bonusTile: p.bonusTile! }, state.options),
         palaceTile: p.palaceTile,
     }));
-    // 剩下的回合奖励板块放到场上，各放 1 金币；其他剩下的收回盒子
+    // 剩下的回合奖励板块放到场上，各放 1 金币；其他剩下的收回盒子。
+    // 全摆轮抽剩下的多：随机抽 3 块放到场上（和别的开局方式一样，场上比人数多 3 块）
+    let onBoard = pool.bonusTile;
+    let rng = state.rng;
+    if (onBoard.length > DRAFT_EXTRA.bonusTile) {
+        [onBoard, rng] = shuffle(onBoard, rng);
+        onBoard = onBoard.slice(0, DRAFT_EXTRA.bonusTile);
+    }
     const leftover: DraftPool = { ...pool, bonusTile: [] };
-    const board = { ...next.board, draft: leftover, bonusTiles: pool.bonusTile.map((id) => ({ id, coins: 1 })) };
-    return startInitialWorkshops({ ...next, board, players });
+    const board = { ...next.board, draft: leftover, bonusTiles: onBoard.map((id) => ({ id, coins: 1 })) };
+    return startInitialWorkshops({ ...next, rng, board, players });
 }
 
 // ---------- 建立玩家 ----------

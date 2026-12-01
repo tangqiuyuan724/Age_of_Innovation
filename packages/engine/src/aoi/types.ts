@@ -5,7 +5,7 @@
 // 所有类型都必须能直接 JSON 序列化：不用 class、Map、Set、Date。
 // ============================================================
 
-export const CONTRACT_VERSION = 16;
+export const CONTRACT_VERSION = 17;
 
 // ---------- 基础 ----------
 
@@ -424,10 +424,15 @@ export interface TurnInfo {
  */
 export type DraftOrder = "snake";
 
-/** 开局方式 */
+/**
+ * 开局方式：
+ *  - 固定组合：7 块规划板各配 1 个派系、1 个回合奖励板块，每人选一组
+ *  - 轮抽：规划板、派系、回合奖励板块、宫殿板块分开摆，轮流拿。
+ *    all 不写或 false：每类随机摆"人数 + 几"个；true（全摆轮抽）：所有能选的都摆出来
+ */
 export type SetupMode =
-    | { kind: "sets" }                       // 固定组合：7 块规划板各配 1 个派系、1 个回合奖励板块，每人选一组
-    | { kind: "draft"; order: DraftOrder };  // 轮抽：规划板、派系、回合奖励板块、宫殿板块分开摆，轮流拿
+    | { kind: "sets" }
+    | { kind: "draft"; order: DraftOrder; all?: boolean };
 
 export interface SetupOptions {
     playerCount: number; // 2~5

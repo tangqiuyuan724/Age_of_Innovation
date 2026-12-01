@@ -108,11 +108,13 @@ describe("随机对局", () => {
     const cases: [number, SetupMode][] = [
         [2, { kind: "sets" }], [3, { kind: "sets" }], [4, { kind: "sets" }], [5, { kind: "sets" }],
         [3, { kind: "draft", order: "snake" }], [4, { kind: "draft", order: "snake" }],
+        [2, { kind: "draft", order: "snake", all: true }], [5, { kind: "draft", order: "snake", all: true }],
     ];
     // 每种开法打两局（种子不同）
     cases.flatMap(([playerCount, setupMode], i) => [[playerCount, setupMode, i + 1], [playerCount, setupMode, i + 101]] as const)
         .forEach(([playerCount, setupMode, seed]) => {
-            it(`${playerCount} 人、${setupMode.kind === "sets" ? "固定组合" : "轮抽"}、种子 ${seed}：打到第 6 轮结束，终局分对得上`, () => {
+            const modeName = setupMode.kind === "sets" ? "固定组合" : setupMode.all ? "全摆轮抽" : "轮抽";
+            it(`${playerCount} 人、${modeName}、种子 ${seed}：打到第 6 轮结束，终局分对得上`, () => {
                 const { state } = playOut(playerCount, setupMode, seed);
                 expect(state.round).toBe(6);
                 expect(state.finalScores).toHaveLength(playerCount);

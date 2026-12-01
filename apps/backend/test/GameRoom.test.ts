@@ -1,9 +1,10 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import { ColyseusTestServer, boot } from "@colyseus/testing";
-import { getLegalMoves, type GameState, type Move, type Seat } from "@aoi/engine/aoi";
+import { getLegalMoves, isSetupPlacement, type GameState, type Move, type Seat } from "@aoi/engine/aoi";
 import { matchMaker } from "colyseus";
 import appConfig from "../src/app.config.js";
-import { SEAT_TAKEN, type GameRoom, type Snapshot, type SyncReply, type Undone } from "../src/rooms/GameRoom.js";
+import { GameRoom, SEAT_TAKEN, type Snapshot, type SyncReply, type Undone } from "../src/rooms/GameRoom.js";
+import { replay } from "../src/rooms/replay.js";
 import { store } from "../src/rooms/store.js";
 
 /** 每个人的座位令牌（真正的浏览器里是随机生成的） */
@@ -50,7 +51,10 @@ async function waitUntilGone(code: string) {
 describe("GameRoom", () => {
     let colyseus: ColyseusTestServer<typeof appConfig>;
 
-    beforeAll(async () => { colyseus = await boot(appConfig); });
+    beforeAll(async () => {
+        colyseus = await boot(appConfig);
+        GameRoom.botDelayMs = 0;   // 测试里电脑不用等，马上走
+    });
     afterAll(async () => { await colyseus.shutdown(); });
     beforeEach(async () => { await colyseus.cleanup(); });
 
@@ -351,5 +355,138 @@ describe("GameRoom", () => {
         const after = (await me.request("sync")).state!;
         // 结束回合以后马上轮到别人了（就算别人还要先决定吸不吸能）：不能撤
         await expect(me.request("undo", { version: after.version })).rejects.toMatchObject({ reason: "not-your-turn" });
+    });
+
+    it("开局方式可以选全摆轮抽：所有板块都摆出来", async () => {
+        const { clients: [alice] } = await roomWith("Alice", "Bob");
+        await alice.request("start", { setupMode: "draftAll" });
+        const state = (await alice.request("sync")).state!;
+        expect(state.options.setupMode).toEqual({ kind: "draft", order: "snake", all: true });
+        expect(state.board.draft!.planning).toHaveLength(7);
+        expect(state.board.draft!.palaceTile).toHaveLength(16);
+    });
+
+    // ---------- 人机对战 ----------
+
+    /** 建一个人机对战的房间，Alice 进来 */
+    async function botRoom() {
+        const room = await colyseus.createRoom("game", { bot: true });
+        const alice = await colyseus.connectTo(room, { nickname: "Alice", seatToken: token("Alice") });
+        return { room, alice };
+    }
+
+    /** 电脑坐在几号座位 */
+    const botSeatOf = (room: { state: GameRoom["state"] }) => room.state.players.get("bot")!.seat;
+
+    /**
+     * 等电脑走完：一直 sync，直到打完了、轮到人了，或者轮到人替电脑摆放（开局的初始工坊等）。
+     * 测试里电脑不用等（botDelayMs = 0），可还是在 Alice 收到回复以后才走，所以要等一会儿。
+     * sync 是"发一次 sync 请求"
+     */
+    async function untilHuman(sync: () => Promise<SyncReply>, botSeat: Seat): Promise<GameState> {
+        for (let i = 0; i < 1000; i++) {
+            const state = (await sync()).state!;
+            if (state.phase === "ended" || actingSeat(state) !== botSeat || isSetupPlacement(state)) return state;
+            await new Promise((resolve) => setTimeout(resolve, 5));
+        }
+        throw new Error("电脑一直没走完");
+    }
+
+    it("人机对战：创建房间时开启，房间里多一个电脑；别人进不来", async () => {
+        const { room, alice } = await botRoom();
+        expect(room.state.players.size).toBe(2);
+        const bot = room.state.players.get("bot")!;
+        expect([bot.nickname, bot.seat, bot.bot, bot.connected]).toEqual(["电脑", 1, true, true]);
+        const me = room.state.players.get(alice.sessionId)!;
+        expect([me.seat, me.bot]).toEqual([0, false]);
+        expect(room.state.hostSessionId).toBe(alice.sessionId);
+        await expect(colyseus.connectTo(room, { nickname: "Bob", seatToken: token("Bob") })).rejects.toThrow("bot-room");
+        // 不开人机对战的房间里没有电脑
+        const { room: normal } = await roomWith("Carol");
+        expect([...normal.state.players.values()].some((p) => p.bot)).toBe(false);
+    });
+
+    it("人机对战：电脑自己走；电脑的初始工坊由人替它放；一直打到终局", async () => {
+        const { room, alice } = await botRoom();
+        await alice.request("start", { setupMode: "draftAll" });
+        const botSeat = botSeatOf(room);
+        expect(store.load(room.roomId)!.seats).toContainEqual({ seat: botSeat, nickname: "电脑", seatToken: "", bot: true });
+
+        const random = randomFrom(21);
+        let placedForBot = 0;
+        let state = await untilHuman(() => alice.request("sync"), botSeat);
+        for (let i = 0; i < 3000 && state.phase !== "ended"; i++) {
+            const seat = actingSeat(state);   // 轮到 Alice，或者轮到 Alice 替电脑摆放
+            if (seat === botSeat) {
+                expect(isSetupPlacement(state)).toBe(true);
+                placedForBot++;
+            }
+            await alice.request("move", { move: pick(state, getLegalMoves(state, seat), random), version: state.version });
+            expect(store.load(room.roomId)!.moves.at(-1)!.seat).toBe(seat);   // 替电脑放的，记在电脑名下
+            state = await untilHuman(() => alice.request("sync"), botSeat);
+        }
+
+        expect(placedForBot).toBeGreaterThanOrEqual(1);   // 2 个初始工坊（电脑是僧侣的话是 1 个大学）
+        expect(state.phase).toBe("ended");
+        expect(state.finalScores).toHaveLength(2);
+        // 电脑自己走的也都存了档：重放出来和现在一样
+        const saved = store.load(room.roomId)!;
+        expect(saved.moves.filter((m) => m.seat === botSeat).length).toBeGreaterThan(20);
+        expect(replay(saved).state.finalScores).toEqual(state.finalScores);
+    }, 60000);
+
+    it("人机对战：轮到电脑的时候人不能替它走（开局摆放以外）", async () => {
+        GameRoom.botDelayMs = 60000;   // 这个测试里电脑先不走
+        try {
+            const { room, alice } = await botRoom();
+            await alice.request("start", { setupMode: "sets" });
+            const botSeat = botSeatOf(room);
+            const state = (await alice.request("sync")).state!;
+            // 选组合是行动顺序倒过来：第一个选的可能是电脑，也可能是 Alice
+            if (actingSeat(state) === botSeat) {
+                const move = getLegalMoves(state, botSeat)[0];
+                await expect(alice.request("move", { move, version: 0 })).rejects.toMatchObject({ reason: "not-your-decision" });
+            } else {
+                await alice.request("move", { move: getLegalMoves(state, actingSeat(state))[0], version: 0 });
+                const next = (await alice.request("sync")).state!;
+                expect(actingSeat(next)).toBe(botSeat);
+                const move = getLegalMoves(next, botSeat)[0];
+                await expect(alice.request("move", { move, version: 1 })).rejects.toMatchObject({ reason: "not-your-decision" });
+            }
+        } finally {
+            GameRoom.botDelayMs = 0;
+        }
+    });
+
+    it("人机对战：离开以后凭存档建回来，电脑还在，接着走", async () => {
+        const { room, alice } = await botRoom();
+        await alice.request("start", { setupMode: "sets" });
+        const code = room.roomId;
+        const botSeat = botSeatOf(room);
+        const random = randomFrom(31);
+        let state = await untilHuman(() => alice.request("sync"), botSeat);
+        while (state.phase !== "actions") {
+            await alice.request("move", { move: pick(state, getLegalMoves(state, actingSeat(state)), random), version: state.version });
+            state = await untilHuman(() => alice.request("sync"), botSeat);
+        }
+
+        await alice.leave();
+        await waitUntilGone(code);
+
+        const back = await colyseus.sdk.create("game", { nickname: "Alice", seatToken: token("Alice"), resume: code });
+        const resumed = colyseus.getRoomById<GameRoom>(code);
+        const bot = resumed.state.players.get("bot")!;
+        expect([bot.seat, bot.bot, bot.connected]).toEqual([botSeat, true, true]);
+        expect(resumed.state.players.get(back.sessionId)!.seat).toBe(1 - botSeat);
+        expect((await back.request("sync")).state).toEqual(state);
+
+        // 接着打几个回合：电脑也接着走
+        const before = store.load(code)!.moves.length;
+        for (let i = 0; i < 10 && state.phase !== "ended"; i++) {
+            await back.request("move", { move: pick(state, getLegalMoves(state, actingSeat(state)), random), version: state.version });
+            state = await untilHuman(() => back.request("sync"), botSeat);
+        }
+        const after = store.load(code)!.moves.slice(before);
+        expect(after.some((m) => m.seat === botSeat)).toBe(true);
     });
 });
