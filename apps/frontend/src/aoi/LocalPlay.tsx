@@ -91,10 +91,17 @@ function AutoPlay({ ended }: { ended: boolean }) {
     );
 }
 
+/** 三种开局方式 */
+const SETUP_MODES: Record<"sets" | "draft" | "draftAll", SetupMode> = {
+    sets: { kind: "sets" },
+    draft: { kind: "draft", order: "snake" },
+    draftAll: { kind: "draft", order: "snake", all: true },
+};
+
 /** 新开一局之前的设置 */
 function StartScreen({ notice }: { notice: string | null }) {
     const [playerCount, setPlayerCount] = useState(3);
-    const [mode, setMode] = useState<SetupMode["kind"]>("sets");
+    const [mode, setMode] = useState<keyof typeof SETUP_MODES>("sets");
     const [rules, setRules] = useState<FactionRules>(OFFICIAL_RULES);
     // 种子决定这一局的随机结果（派系、板块怎么摆）。同一个种子开出来的局一模一样，方便重现问题
     const [seed, setSeed] = useState(() => `试玩-${Math.floor(Math.random() * 100000)}`);
@@ -103,7 +110,7 @@ function StartScreen({ notice }: { notice: string | null }) {
     const saved = hasSavedGame();
 
     const start = () => {
-        const setupMode: SetupMode = mode === "sets" ? { kind: "sets" } : { kind: "draft", order: "snake" };
+        const setupMode = SETUP_MODES[mode];
         const finalNames = names.slice(0, playerCount).map((n, i) => n.trim() || `玩家${i + 1}`);
         startLocalGame({ kind: "new", options: { playerCount, mapId, setupMode, ...rules }, seed }, finalNames);
     };
@@ -136,6 +143,10 @@ function StartScreen({ notice }: { notice: string | null }) {
                     <label className="radio">
                         <input type="radio" name="mode" checked={mode === "draft"} onChange={() => setMode("draft")} />
                         轮抽：4 类东西分开摆，蛇形顺序轮流拿
+                    </label>
+                    <label className="radio">
+                        <input type="radio" name="mode" checked={mode === "draftAll"} onChange={() => setMode("draftAll")} />
+                        全摆轮抽：所有规划板、派系、回合奖励板块、宫殿板块都摆出来，蛇形顺序轮流拿
                     </label>
                 </fieldset>
 

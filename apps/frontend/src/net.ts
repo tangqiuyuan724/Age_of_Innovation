@@ -119,9 +119,10 @@ function forget(code: string) {
 
 // ---------- 加入、离开 ----------
 
-export async function createRoom(nickname: string) {
+/** 开一个房间。bot：人机对战，对手是服务器上随机走的电脑，别人进不来 */
+export async function createRoom(nickname: string, bot = false) {
     const seat = { code: "", nickname, seatToken: newSeatToken() };
-    await connect(seat, () => sdk.create("game", { nickname, seatToken: seat.seatToken }));
+    await connect(seat, () => sdk.create("game", { nickname, seatToken: seat.seatToken, ...(bot ? { bot: true } : {}) }));
 }
 
 /** 用房间码加入：新的座位，新的令牌 */
@@ -325,8 +326,11 @@ function onUndone({ state }: Undone) {
 
 // ---------- 发指令 ----------
 
+/** 开局方式：固定组合 / 轮抽 / 全摆轮抽（和服务器 GameRoom.ts 的 StartMessage 一样） */
+export type StartMode = "sets" | "draft" | "draftAll";
+
 /** 房主开局：开局方式，和两个派系规则开关（派系强化包、DIY 平衡） */
-export async function startGame(setupMode: "sets" | "draft", rules: { enhanced: boolean; diyBalance: boolean }) {
+export async function startGame(setupMode: StartMode, rules: { enhanced: boolean; diyBalance: boolean }) {
     const { room, reconnecting } = get();
     if (!room) return;
     if (reconnecting) return set({ error: RECONNECTING_TEXT });
@@ -400,6 +404,7 @@ function requestErrorText(e: unknown): string {
 function joinErrorText(message: string): string {
     if (message.includes("game-started")) return "这一局已经开始了，新的人进不来。如果你原来就在这一局里，点下面的\"回到房间\"";
     if (message.includes("room-full")) return "房间满了（最多 5 人）";
+    if (message.includes("bot-room")) return "这是别人的人机对战房间，进不来";
     if (message.includes("not found")) return "没有这个房间：房间码输错了，或者大家都离开以后房间已经关了";
     if (message.includes("not-found")) return "这个房间已经关了：还没开局的房间，所有人离开以后就没有了";
     if (message.includes("ECONNREFUSED") || message.includes("Failed to fetch") || message.includes("NetworkError")) {

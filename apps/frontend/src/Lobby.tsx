@@ -33,7 +33,7 @@ export function Lobby() {
         <div className="aoi-root start-root">
             <main className="start lobby">
                 <h1>大创造时代</h1>
-                <p className="start-intro">一个人开房间，把房间码发给朋友；大家都进来以后，房主点"开始游戏"。</p>
+                <p className="start-intro">一个人开房间，把房间码发给朋友；大家都进来以后，房主点"开始游戏"。一个人也可以和电脑打。</p>
                 {error && <p className="notice" role="alert">{error}</p>}
                 {joining && <p className="lobby-joining" role="status">正在进入房间…</p>}
 
@@ -48,6 +48,12 @@ export function Lobby() {
                         onClick={() => { rememberName(); void createRoom(name); }}
                     >
                         创建房间
+                    </button>
+                    <button
+                        type="button" disabled={!name || joining} title="对手是随机走的电脑；电脑的初始工坊由你来放"
+                        onClick={() => { rememberName(); void createRoom(name, true); }}
+                    >
+                        和电脑打
                     </button>
                     <span className="lobby-or">或者</span>
                     <form

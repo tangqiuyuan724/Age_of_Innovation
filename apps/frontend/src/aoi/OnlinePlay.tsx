@@ -1,8 +1,7 @@
 import "./aoi.css";
 import { useEffect, useRef, useState } from "react";
-import { getLegalMoves, validateUndo, type Seat } from "@aoi/engine/aoi";
-import { clearError, leaveRoom, sendMove, startGame, undoMove, useOnline } from "../net.ts";
-import { pickRandomMove } from "./autoPlay.ts";
+import { getLegalMoves, isSetupPlacement, pickRandomMove, validateUndo, type Seat } from "@aoi/engine/aoi";
+import { clearError, leaveRoom, sendMove, startGame, undoMove, useOnline, type StartMode } from "../net.ts";
 import { FactionRulesField, OFFICIAL_RULES, type FactionRules } from "./FactionRulesField.tsx";
 import { actingSeat } from "./options.ts";
 import { Table } from "./Table.tsx";
@@ -11,6 +10,7 @@ import { Table } from "./Table.tsx";
  * 联机：进了房间以后的页面。
  *  - 还没开局：等人的房间（座位、房间码、房主选开局方式）
  *  - 开局以后：整张桌面。和本地试玩是同一个 Table，只是指令发给服务器，我只能操作自己的座位
+ *    （人机对战时还有一个例外：电脑的初始工坊由我来放，那时我替电脑的座位操作）
  */
 export function OnlinePlay() {
     const room = useOnline((s) => s.room)!;
@@ -23,10 +23,14 @@ export function OnlinePlay() {
 
     const seats = meta ? Object.values(meta.players) : [];
     const me = meta?.players[room.sessionId]?.seat ?? null;
-    const myTurn = state !== null && me !== null && state.phase !== "ended" && actingSeat(state) === me;
+    // 人机对战：轮到电脑的开局摆放（初始工坊等）时，我替电脑放
+    const botSeat = seats.find((p) => p.bot)?.seat ?? null;
+    const placingForBot = state !== null && botSeat !== null && isSetupPlacement(state) && state.pending[0].seat === botSeat;
+    const actAs = placingForBot ? botSeat : me;
+    const myTurn = state !== null && actAs !== null && state.phase !== "ended" && actingSeat(state) === actAs;
 
     useTurnTitle(myTurn);
-    useAutoPlay(autoPlay && myTurn, me);
+    useAutoPlay(autoPlay && myTurn, actAs);
 
     if (meta === null) return <Waiting text="正在进入房间…" />;
     if (meta.phase === "waiting") return <WaitingRoom />;
@@ -42,6 +46,7 @@ export function OnlinePlay() {
             state={state}
             name={name}
             me={me}
+            actAs={actAs ?? me}
             meLabel="你"
             send={sendMove}
             log={steps}
@@ -52,6 +57,7 @@ export function OnlinePlay() {
             tools={
                 <>
                     {reconnecting && <span className="online-status" role="status">连接断了，正在重连…</span>}
+                    {placingForBot && <span className="online-status online-auto" role="status">替电脑放</span>}
                     <span className="online-code" title="房间码">房间 {room.roomId}</span>
                     {state.phase !== "ended" && (
                         <button
@@ -121,12 +127,13 @@ function WaitingRoom() {
     const meta = useOnline((s) => s.meta)!;
     const error = useOnline((s) => s.error);
     const reconnecting = useOnline((s) => s.reconnecting);
-    const [mode, setMode] = useState<"sets" | "draft">("sets");
+    const [mode, setMode] = useState<StartMode>("sets");
     const [rules, setRules] = useState<FactionRules>(OFFICIAL_RULES);
     const [copied, setCopied] = useState<string | null>(null);
 
     const seats = Object.entries(meta.players).sort(([, a], [, b]) => a.seat - b.seat);
     const isHost = meta.hostSessionId === room.sessionId;
+    const vsBot = seats.some(([, p]) => p.bot);
     const invite = `来玩大创造时代：打开 ${location.origin}${location.pathname}，输入房间码 ${room.roomId}`;
 
     const copy = async () => {
@@ -142,10 +149,14 @@ function WaitingRoom() {
         <div className="aoi-root start-root">
             <main className="start waitroom">
                 <header className="waitroom-head">
-                    <h1>房间 <span className="waitroom-code">{room.roomId}</span></h1>
-                    <button type="button" onClick={() => void copy()}>复制邀请</button>
+                    <h1>{vsBot ? "人机对战" : "房间"} <span className="waitroom-code">{room.roomId}</span></h1>
+                    {!vsBot && <button type="button" onClick={() => void copy()}>复制邀请</button>}
                 </header>
-                <p className="start-intro">{copied ?? "把房间码发给朋友，他们在首页填上名字和房间码就能进来。"}</p>
+                <p className="start-intro">
+                    {vsBot
+                        ? "对手是随机走的电脑：它自己选派系、做决定、行动；只有开局放初始工坊时由你替它放。"
+                        : copied ?? "把房间码发给朋友，他们在首页填上名字和房间码就能进来。"}
+                </p>
                 {reconnecting && <p className="notice" role="status">连接断了，正在重连…</p>}
                 {error && <p className="notice" role="alert">{error}</p>}
 
@@ -155,6 +166,7 @@ function WaitingRoom() {
                         {seats.map(([id, p]) => (
                             <li key={id} className={p.connected ? undefined : "waitroom-offline"}>
                                 <span className="waitroom-name">{p.nickname}</span>
+                                {p.bot && <span className="waitroom-tag">随机走</span>}
                                 {id === meta.hostSessionId && <span className="waitroom-tag">房主</span>}
                                 {id === room.sessionId && <span className="waitroom-tag waitroom-me">你</span>}
                                 {!p.connected && <span className="waitroom-tag">离线</span>}
@@ -174,6 +186,10 @@ function WaitingRoom() {
                             <input type="radio" name="mode" checked={mode === "draft"} onChange={() => setMode("draft")} />
                             轮抽：4 类东西分开摆，蛇形顺序轮流拿
                         </label>
+                        <label className="radio">
+                            <input type="radio" name="mode" checked={mode === "draftAll"} onChange={() => setMode("draftAll")} />
+                            全摆轮抽：所有规划板、派系、回合奖励板块、宫殿板块都摆出来，蛇形顺序轮流拿
+                        </label>
                     </fieldset>
                 ) : (
                     <p className="waitroom-wait">等房主开始…</p>
@@ -188,7 +204,9 @@ function WaitingRoom() {
                     )}
                     <button type="button" onClick={leaveRoom}>离开房间</button>
                 </p>
-                <p className="start-note">开局以后新的人就进不来了。刷新页面不会丢座位；关掉了也能在首页"回到房间"。</p>
+                <p className="start-note">
+                    {vsBot ? "" : "开局以后新的人就进不来了。"}刷新页面不会丢座位；关掉了也能在首页"回到房间"。
+                </p>
             </main>
         </div>
     );

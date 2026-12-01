@@ -573,6 +573,13 @@ body:has(.aoi-root.table) { overflow: hidden; }
 .draft .setup-faction { width: 72px; height: 72px; object-fit: cover; border-radius: 50%; }
 .draft .setup-bonus { width: 40px; }
 .draft .setup-palace { width: 110px; }
+/* 全摆轮抽：东西多，摆小一点 */
+.draft-all { grid-template-columns: 1.3fr 1.3fr 1fr 1.4fr; gap: 10px; }
+.draft-all .draft-col ul { gap: 4px; }
+.draft-all .setup-planning { width: 84px; }
+.draft-all .setup-faction { width: 44px; height: 44px; }
+.draft-all .setup-bonus { width: 28px; }
+.draft-all .setup-palace { width: 64px; }
 .draft-picks { border-collapse: collapse; font-size: 12px; }
 .draft-picks caption { text-align: left; font-weight: 600; color: var(--text-2); padding-bottom: 4px; }
 .draft-picks th, .draft-picks td { padding: 1px 28px 1px 0; text-align: left; border-bottom: 1px solid var(--line); }

@@ -2,11 +2,10 @@
 // 流程和服务端处理一条指令完全一样：validateMove 通过了才 applyMove，只是少了网络这一段。
 // M2 接上服务器以后，界面不用改，只要把下面的 sendLocal 换成"发给服务器"。
 import {
-    applyMove, createGame, getLegalMoves, validateMove,
+    applyMove, createGame, getLegalMoves, pickRandomMove, validateMove,
     type GameEvent, type GameState, type Move, type Seat, type SetupOptions,
 } from "@aoi/engine/aoi";
 import { create } from "zustand";
-import { pickRandomMove } from "./autoPlay.ts";
 import { RULE_ERROR_TEXT } from "./labels.ts";
 import { MOCK_NAMES, MOCK_STATE } from "./mock.ts";
 import { actingSeat } from "./options.ts";

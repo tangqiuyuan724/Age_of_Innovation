@@ -68,7 +68,7 @@ export function SetupPanel({ state, actor, name, send }: Props) {
             <p className="setup-title">
                 {d?.kind === "draftPick" ? `${name(d.seat)}拿一样（每类只能拿一个）` : "轮抽"}
             </p>
-            <div className="draft">
+            <div className={state.options.setupMode.kind === "draft" && state.options.setupMode.all ? "draft draft-all" : "draft"}>
                 <DraftColumn category="planning">
                     {pool.planning.map((id) => (
                         <ItemButton key={id} item={{ category: "planning", id }} can={can} pick={pick}><PlanningChip terrain={id} /></ItemButton>

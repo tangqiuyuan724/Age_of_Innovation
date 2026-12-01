@@ -37,6 +37,8 @@ interface Props {
      * 只读预览时是"我"的座位
      */
     me: Seat;
+    /** 替别的座位操作（联机人机对战：电脑的初始工坊由人来放）。不传就是操作 me */
+    actAs?: Seat;
     /** 发指令。不传就是只读预览：能看、能点格子看信息，但没有操作按钮 */
     send?: (move: Move) => void;
     log?: LogEntry[];
@@ -63,7 +65,7 @@ interface Props {
  *   游戏结束时：终局计分表盖在最上面
  * 预览页、本地试玩、联机共用这一个组件：预览页没有 send；本地试玩的 send 交给浏览器里的引擎；联机的 send 发给服务器
  */
-export function Table({ state, name, me, send, log, notice, onCloseNotice, tools, more, meLabel, offline, lobbyLink = true }: Props) {
+export function Table({ state, name, me, actAs, send, log, notice, onCloseNotice, tools, more, meLabel, offline, lobbyLink = true }: Props) {
     const geo = mapGeometry(state.options.mapId);
     const labels = useMemo(() => boardLabels(geo), [geo]);
     const namer: Namer = { name, hex: (id) => labels[id] ?? id };
@@ -91,12 +93,13 @@ export function Table({ state, name, me, send, log, notice, onCloseNotice, tools
     }, [sideTab, logCount, seen]);
     const unread = logCount - seen;
 
-    // 换人操作了（本地试玩时轮到下一个人），就切到这个人的玩家板
+    // 换人操作了（本地试玩时轮到下一个人、人机对战替电脑放工坊），就切到这个人的玩家板
+    const operator = actAs ?? me;
     useEffect(() => {
-        setViewed(me);
+        setViewed(operator);
         setSelected(null);
         setMenu(NO_MENU);
-    }, [me]);
+    }, [operator]);
     // 每执行一步（version 变了），关掉格子卡片、pass 选择，行动列表回到第一步，免得上面的选项已经过时
     useEffect(() => {
         setSelected(null);
@@ -108,7 +111,7 @@ export function Table({ state, name, me, send, log, notice, onCloseNotice, tools
         if (ended) setShowFinal(true);
     }, [ended]);
 
-    const actor = send ? me : null;
+    const actor = send ? operator : null;
     const d = state.pending[0];
     const myDecision = d !== undefined && actor !== null && d.seat === actor ? d : null;
     // 能做主行动：轮到操作的人、还没做主行动、没有人在等决定、不在选 pass 板块
