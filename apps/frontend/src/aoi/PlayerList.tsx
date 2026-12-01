@@ -1,5 +1,9 @@
-import { DISCIPLINES, TOOLS_PER_SPADE, incomeOf, largestArea, type GameState, type PlayerState, type Seat } from "@aoi/engine/aoi";
+import {
+    DISCIPLINES, LAST_ROUND, TOOLS_PER_SPADE, addBundles, incomeOf, largestArea, scienceBonusOf,
+    type GameState, type PlayerState, type ResourceBundle, type Seat,
+} from "@aoi/engine/aoi";
 import { AnimatedNumber } from "./anim.tsx";
+import { describeBundle } from "./describe.ts";
 import { TERRAIN_COLOR } from "./colors.ts";
 import { BookIcon, CoinIcon, KeyIcon, PowerIcon, ToolIcon } from "./icons.tsx";
 import { BOOK_NAME, CITY_TILE_LABEL, DISCIPLINE_NAME, TERRAIN_NAME, factionName } from "./labels.ts";
@@ -49,7 +53,7 @@ export function PlayerList({ state, name, me, meLabel, offline = [], viewed, onV
                                 </span>
                                 <span className="pcard-vp" aria-label={`${p ? p.vp : 0} 分`}><span className="num">{p ? <AnimatedNumber value={p.vp} /> : "—"}</span></span>
                             </span>
-                            {p === undefined ? <span className="pcard-sub">还没选派系</span> : <Holdings p={p} color={color} status={status} on={active || deciding} area={largestArea(state, seat)} />}
+                            {p === undefined ? <span className="pcard-sub">还没选派系</span> : <Holdings p={p} color={color} status={status} on={active || deciding} area={largestArea(state, seat)} bonus={roundBonus(state, seat)} />}
                         </button>
                     </li>
                 );
@@ -58,10 +62,26 @@ export function PlayerList({ state, name, me, meLabel, offline = [], viewed, onV
     );
 }
 
-/** 一位玩家手上的东西 */
-function Holdings({ p, color, status, on, area }: { p: PlayerState; color: string; status: string; on: boolean; area: number }) {
-    const income = incomeOf(p);
+/**
+ * 这一轮轮末的科学奖励（回合计分板块右半边，按现在的学科等级算）：第 1~5 轮才有，第 6 轮、开局时是 null。
+ * 铲子放进 spades 一起返回
+ */
+function roundBonus(state: GameState, seat: Seat): ResourceBundle | null {
+    if (state.round < 1 || state.round >= LAST_ROUND) return null;
+    const { gain, spades } = scienceBonusOf(state, seat);
+    return spades > 0 ? { ...gain, spades } : gain;
+}
+
+/** 一位玩家手上的东西。收入 = 建筑等的每轮收入 + 这一轮轮末的科学奖励 */
+function Holdings({ p, color, status, on, area, bonus }: {
+    p: PlayerState; color: string; status: string; on: boolean; area: number; bonus: ResourceBundle | null;
+}) {
+    const base = incomeOf(p);
+    const income = bonus ? addBundles(base, bonus) : base;
     const incomeBooks = income.books ? Object.values(income.books).reduce((a, b) => a + (b ?? 0), 0) : 0;
+    const incomeTitle = bonus
+        ? `收入 = 每轮收入（收入阶段拿）${describeBundle(base)} + 本轮轮末科学奖励 ${describeBundle(bonus)}`
+        : "每轮收入（收入阶段拿）";
     return (
         <>
             <span className="pcard-sub">
@@ -90,7 +110,7 @@ function Holdings({ p, color, status, on, area }: { p: PlayerState; color: strin
                 ))}
             </span>
 
-            <span className="pcard-income" title="每轮收入（收入阶段拿）">
+            <span className="pcard-income" title={incomeTitle}>
                 <span className="pcard-label">收入</span>
                 <span title="工具"><ToolIcon size={14} />+{income.tools ?? 0}</span>
                 <span title="金币"><CoinIcon size={14} />+{income.coins ?? 0}</span>
@@ -98,6 +118,7 @@ function Holdings({ p, color, status, on, area }: { p: PlayerState; color: strin
                 <span title="能量"><PowerIcon size={14} />+{income.power ?? 0}</span>
                 {incomeBooks > 0 && <span title="书">书 +{incomeBooks}</span>}
                 {(income.vp ?? 0) > 0 && <span title="分数">分 +{income.vp}</span>}
+                {(income.spades ?? 0) > 0 && <span title="免费铲子（轮末科学奖励）">铲 +{income.spades}</span>}
             </span>
 
             <span className="pcard-extra">

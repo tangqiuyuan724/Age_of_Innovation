@@ -19,19 +19,14 @@ interface Props {
 
 /**
  * 开局选择：放在底栏（这时还没有玩家板可以显示）。
- * 左边是选择（固定组合 7 组，或者轮抽的 4 类东西），右边是地形转换圈，选规划板时看看家园地形和别的地形隔多远
+ * 固定组合 7 组，或者轮抽的 4 类东西（地形转换圈在左栏玩家卡片下面，见 TerrainWheel）
  */
 export function SetupPanel(props: Props) {
-    return (
-        <div className="setup-wrap">
-            <SetupChoices {...props} />
-            <TerrainWheel />
-        </div>
-    );
+    return <SetupChoices {...props} />;
 }
 
-/** 地形转换圈：7 种地形围成一圈，改造时沿着圈走，隔几格就要几把铲子 */
-function TerrainWheel() {
+/** 地形转换圈：7 种地形围成一圈，改造时沿着圈走，隔几格就要几把铲子。开局时放在左栏玩家卡片下面 */
+export function TerrainWheel() {
     return (
         <figure className="terrain-wheel" title="地形转换：沿着圈走，相邻的地形 1 铲，隔一种 2 铲，最远（隔两种）3 铲">
             <Art kind="board" id="terrainWheel" alt="地形转换圈" />

@@ -1,5 +1,5 @@
 import "./aoi.css";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { getLegalMoves, type GameState, type HexId, type Move, type Seat } from "@aoi/engine/aoi";
 import { HEX_KINDS, NO_MENU, innovationTiles, menuTargets, type MenuState } from "./actionMenu.ts";
 import { ActionPanel, StatusLine } from "./ActionPanel.tsx";
@@ -21,7 +21,7 @@ import { PieceFilters } from "./pieces.tsx";
 import { PlayerList } from "./PlayerList.tsx";
 import { RoundTrack } from "./RoundTrack.tsx";
 import { ScienceBoard } from "./ScienceBoard.tsx";
-import { SetupPanel } from "./SetupPanel.tsx";
+import { SetupPanel, TerrainWheel } from "./SetupPanel.tsx";
 import { BonusTiles, CityAndPalaceTiles } from "./SupplyTiles.tsx";
 import { PHASE_NAME } from "./labels.ts";
 
@@ -84,6 +84,8 @@ export function Table({ state, name, me, actAs, send, log, notice, onCloseNotice
     // 右边公共版图看哪一页；底部抽屉开着还是收起
     const [tab, setTab] = useState<PublicTab>("science");
     const [drawerOpen, setDrawerOpen] = useState(true);
+    // 抽屉高度：拖抽屉上边缘调；不拖就用 CSS 里的默认值（--drawer-h）
+    const [drawerH, onGripDown, resetDrawerH] = useDrawerHeight();
     // 左边栏看玩家还是日志；上次看日志时有几步（撤销、重新开局后日志变短了，也跟着变小）
     const [sideTab, setSideTab] = useState<"players" | "log">("players");
     const logCount = log?.length ?? 0;
@@ -165,7 +167,7 @@ export function Table({ state, name, me, actAs, send, log, notice, onCloseNotice
     );
 
     return (
-        <div className="aoi-root table">
+        <div className="aoi-root table" style={drawerH === null ? undefined : { ["--drawer-h" as string]: `${drawerH}px` }}>
             <PieceFilters />
             <header className="topbar">
                 <div className="brand"><span className="brand-mark">AoI</span><span className="brand-name">大创造时代</span></div>
@@ -216,7 +218,11 @@ export function Table({ state, name, me, actAs, send, log, notice, onCloseNotice
                 </div>
                 <div key={sideTab} className={`panel-body side-${sideTab}`}>
                     {sideTab === "players"
-                        ? <PlayerList state={state} name={name} me={me} meLabel={meLabel ?? (send ? "操作中" : "你")} offline={offline} viewed={viewed} onView={setViewed} />
+                        ? <>
+                            <PlayerList state={state} name={name} me={me} meLabel={meLabel ?? (send ? "操作中" : "你")} offline={offline} viewed={viewed} onView={setViewed} />
+                            {/* 开局时：地形转换圈，选规划板、放初始工坊时看看家园地形和别的地形隔多远 */}
+                            {state.phase === "setup" && <TerrainWheel />}
+                        </>
                         : log ? <GameLog entries={log} state={state} namer={namer} /> : <p className="muted">预览页没有日志。</p>}
                 </div>
             </aside>
@@ -307,6 +313,12 @@ export function Table({ state, name, me, actAs, send, log, notice, onCloseNotice
             </aside>
 
             <section className={drawerOpen ? "panel drawer" : "panel drawer drawer-closed"}>
+                {drawerOpen && (
+                    <div
+                        className="drawer-grip" role="separator" aria-orientation="horizontal" aria-label="拖动调整抽屉高度"
+                        title="上下拖动调整抽屉高度（双击恢复默认）" onPointerDown={onGripDown} onDoubleClick={resetDrawerH}
+                    />
+                )}
                 <button type="button" className="drawer-handle" aria-expanded={drawerOpen} onClick={() => setDrawerOpen(!drawerOpen)}>
                     <span>{choosingSetup || viewedPlayer === undefined ? "开局" : `${name(viewed)}的规划板`}</span>
                     {!drawerOpen && isMyMove && <span className="drawer-mine">轮到你</span>}
@@ -317,7 +329,8 @@ export function Table({ state, name, me, actAs, send, log, notice, onCloseNotice
                         {choosingSetup || viewedPlayer === undefined
                             ? <SetupPanel state={state} actor={actor} name={name} send={send} />
                             : <PlayerBoard p={viewedPlayer} name={name(viewed)} isMe={viewed === me} options={state.options} />}
-                        {actionPanel}
+                        {/* 选开局组合、轮抽的时候，顶栏已经写了轮到谁、做什么，就在左边点，不要右边的行动面板 */}
+                        {!choosingSetup && actionPanel}
                     </div>
                 )}
             </section>
@@ -342,4 +355,73 @@ function lastTurnText(log: LogEntry[], state: GameState, namer: Namer): string |
     }
     if (moves.length === 0) return null;
     return `上一回合 · ${namer.name(seat)}：${moves.join("；")}`;
+}
+
+const DRAWER_H_KEY = "aoi-drawer-h";
+/** 抽屉最矮多少；最高不超过窗口的 60%，地图总要留一块 */
+const DRAWER_MIN = 130;
+
+function savedDrawerHeight(): number | null {
+    try {
+        const v = Number(localStorage.getItem(DRAWER_H_KEY));
+        return Number.isFinite(v) && v > 0 ? v : null;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * 抽屉高度：按住抽屉上边缘上下拖。抽屉变高，地图那一行就变矮，地图、学科板按剩下的地方自己缩放；
+ * 抽屉里的规划板也是按抽屉高度缩放的。记在浏览器里，下次打开还是这个高度；双击恢复默认
+ */
+function useDrawerHeight(): [number | null, (e: ReactPointerEvent<HTMLDivElement>) => void, () => void] {
+    const [height, setHeight] = useState<number | null>(savedDrawerHeight);
+    const clamp = (h: number) => Math.round(Math.min(Math.max(h, DRAWER_MIN), window.innerHeight * 0.6));
+
+    const onDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+        e.preventDefault();
+        const grip = e.currentTarget;
+        const body = grip.parentElement?.querySelector<HTMLElement>(".drawer-body");
+        if (!body) return;
+        const startY = e.clientY;
+        const startH = body.getBoundingClientRect().height;
+        let last = startH;
+        grip.setPointerCapture(e.pointerId);
+        const move = (ev: PointerEvent) => {
+            last = clamp(startH - (ev.clientY - startY));
+            setHeight(last);
+        };
+        const up = () => {
+            grip.removeEventListener("pointermove", move);
+            grip.removeEventListener("pointerup", up);
+            grip.removeEventListener("pointercancel", up);
+            try {
+                localStorage.setItem(DRAWER_H_KEY, String(last));
+            } catch {
+                // 存不了就算了：只是下次打开回到默认高度
+            }
+        };
+        grip.addEventListener("pointermove", move);
+        grip.addEventListener("pointerup", up);
+        grip.addEventListener("pointercancel", up);
+    };
+
+    const reset = () => {
+        setHeight(null);
+        try {
+            localStorage.removeItem(DRAWER_H_KEY);
+        } catch {
+            // 同上
+        }
+    };
+
+    // 窗口变矮了，存下来的高度可能超过 60%：跟着缩
+    useEffect(() => {
+        const fit = () => setHeight((h) => (h === null ? h : clamp(h)));
+        fit();
+        window.addEventListener("resize", fit);
+        return () => window.removeEventListener("resize", fit);
+    }, []);
+
+    return [height, onDown, reset];
 }

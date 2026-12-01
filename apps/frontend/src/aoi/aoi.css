@@ -370,6 +370,14 @@ body:has(.aoi-root.table) { overflow: hidden; }
 
 /* ---------- 右边：公共版图（学科 / 创新·能力 / 奖励·城市·宫殿 三页） ---------- */
 .public { grid-area: pub; }
+/* 右栏：页签竖着排在最右边，字也竖着写，上面就不占一行，学科板能更高 */
+.public { flex-direction: row-reverse; }
+.public .panel-head { flex-direction: column; align-items: stretch; padding: 6px 4px; border-bottom: 0; border-left: 1px solid var(--line); }
+.public .seg { flex-direction: column; width: auto; flex: 1; }
+.public .seg button { flex: 1; writing-mode: vertical-rl; padding: 8px 3px; letter-spacing: .2em; }
+.public .panel-body { min-width: 0; }
+.public .panel-body { padding: 6px; gap: 6px; }
+.public .panel-body.public-science { padding: 4px; }
 /* 学科板整块放进去、不滚动：按高度缩放（图是 616 × 968） */
 .public-science { container-type: size; overflow: hidden; justify-items: center; }
 .public-science > .science { width: min(100cqw, (100cqh - 4px) * .6364); }
@@ -448,6 +456,16 @@ body:has(.aoi-root.table) { overflow: hidden; }
 
 /* ---------- 下面：抽屉（规划板 │ 供应区 │ 行动），可以收起 ---------- */
 .drawer { grid-area: drawer; min-width: 0; }
+/* 抽屉上边缘：按住上下拖，调抽屉高度（Table.tsx 的 useDrawerHeight） */
+.drawer-grip {
+    position: absolute; z-index: 5; left: 0; right: 0; top: -7px; height: 12px;
+    cursor: ns-resize; touch-action: none;
+}
+.drawer-grip::after {
+    content: ""; position: absolute; left: 50%; top: 4px; width: 44px; height: 4px; margin-left: -22px;
+    border-radius: 2px; background: var(--line-strong); transition: background .15s;
+}
+.drawer-grip:hover::after, .drawer-grip:active::after { background: var(--accent); }
 .drawer-handle {
     flex: none; display: flex; align-items: center; gap: 8px; padding: 7px 12px;
     border: 0; border-bottom: 1px solid var(--line); background: transparent; cursor: pointer;
@@ -552,10 +570,9 @@ body:has(.aoi-root.table) { overflow: hidden; }
 .ftoken img { position: absolute; width: 230%; height: auto; max-width: none; left: -69.6%; top: -27.9%; }
 
 /* ---------- 开局：选组合 / 轮抽（放在抽屉里规划板的位置） ---------- */
-.setup-wrap { min-width: 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
 .setup { display: grid; gap: 10px; align-content: start; min-height: 0; overflow: auto; }
-/* 地形转换圈：和抽屉一样高，中间写说明 */
-.terrain-wheel { position: relative; height: 100%; aspect-ratio: 1; margin: 0; display: grid; place-items: center; }
+/* 地形转换圈：开局时在左栏玩家卡片下面，中间写说明 */
+.terrain-wheel { position: relative; width: 100%; max-width: 220px; justify-self: center; aspect-ratio: 1; margin: 4px 0 0; display: grid; place-items: center; }
 .terrain-wheel .art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 6px 12px rgba(0,0,0,.45)); }
 .terrain-wheel figcaption { position: relative; display: grid; gap: 4px; text-align: center; font: 700 12px/1.2 var(--sans); letter-spacing: .1em; color: var(--text-2); }
 .terrain-wheel small { font-weight: 400; font-size: 11px; letter-spacing: 0; line-height: 1.5; color: var(--text-3); }
@@ -590,18 +607,19 @@ body:has(.aoi-root.table) { overflow: hidden; }
 .draft .setup-palace { width: 110px; }
 /* 全摆轮抽：东西多，摆小一点 */
 .draft-all { grid-template-columns: 1.3fr 1.3fr 1fr 1.4fr; gap: 10px; }
-.draft-all .draft-col ul { gap: 4px; }
+.draft-all .draft-col ul { gap: 6px; }
 .draft-all .setup-planning { width: 84px; }
-.draft-all .setup-faction { width: 44px; height: 44px; }
-.draft-all .setup-bonus { width: 28px; }
-.draft-all .setup-palace { width: 64px; }
-.draft .setup-planning-card { width: 58px; border-radius: 6px; }
-.draft-all .setup-planning-card { width: 50px; }
+.draft-all .setup-faction { width: 68px; height: 68px; }
+.draft-all .setup-bonus { width: 44px; }
+.draft-all .setup-palace { width: 100px; }
+.draft .setup-planning-card { width: 84px; border-radius: 6px; }
+.draft-all .setup-planning-card { width: 78px; }
 .draft-picks { border-collapse: collapse; font-size: 12px; }
 /* 已经拿到的：放板块的小图 */
 .draft-picks td { vertical-align: middle; }
-.draft-picks .art { display: block; height: 40px; width: auto; }
-.draft-picks .setup-faction { width: 40px; height: 40px; object-fit: cover; border-radius: 50%; }
+.draft-picks .art { display: block; height: 76px; width: auto; }
+.draft-picks .setup-faction { width: 64px; height: 64px; object-fit: cover; border-radius: 50%; }
+.draft-picks td { padding-top: 4px; padding-bottom: 4px; }
 .draft-picks caption { text-align: left; font-weight: 600; color: var(--text-2); padding-bottom: 4px; }
 .draft-picks th, .draft-picks td { padding: 1px 28px 1px 0; text-align: left; border-bottom: 1px solid var(--line); }
 
@@ -777,4 +795,5 @@ td.finalsheet-total { font: 800 28px/1 var(--sans); color: #FFFFFF; }
 }
 
 /* 开局时抽屉左边是选组合 / 轮抽，宽度不够就往下滚 */
-.drawer-body:has(> .setup-wrap) { grid-template-columns: minmax(0, 1fr) minmax(300px, 420px); }
+.drawer-body:has(> .setup) { grid-template-columns: minmax(0, 1fr); }
+.drawer-body:has(> .setup):has(> .actions) { grid-template-columns: minmax(0, 1fr) minmax(300px, 420px); }
