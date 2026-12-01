@@ -104,7 +104,9 @@ body:has(.aoi-root.table) { overflow: hidden; }
         "side drawer drawer";
     gap: 10px;
     padding: 0 10px 10px;
-    overflow: hidden;
+    /* clip 而不是 hidden：hidden 的元素还能被"滚"（比如焦点移到边上的按钮时浏览器自动滚过去），
+       背景那层往外伸出 60px，整张桌面就会被滚得往左偏。clip 完全不能滚 */
+    overflow: clip;
 }
 /* 背景：地图插画放大、模糊、压暗，垫在最底下 */
 .aoi-root.table::before {
@@ -364,7 +366,10 @@ body:has(.aoi-root.table) { overflow: hidden; }
 /* 学科板整块放进去、不滚动：按高度缩放（图是 616 × 968） */
 .public-science { container-type: size; overflow: hidden; justify-items: center; }
 .public-science > .science { width: min(100cqw, (100cqh - 4px) * .6364); }
-.public-science:has(.neutral) > .science { width: min(100cqw, (100cqh - 100px) * .6364); }
+.public-science:has(.neutral) > .science { width: min(100cqw, (100cqh - 92px) * .6364); }
+/* 中立派系（第 6 轮起才出现）：标题和区域板块排成一行 */
+.public-science > .neutral { width: 100%; grid-template-columns: 1fr auto; align-items: center; padding: 8px 12px; }
+.pcard-area b { color: #FFFFFF; }
 .science { position: relative; filter: drop-shadow(0 10px 20px rgba(0,0,0,.5)); }
 .science-overlay { position: absolute; inset: 0; width: 100%; height: 100%; }
 .science-space { fill: rgba(245,196,81,.28); stroke: var(--pick); stroke-width: 12; cursor: pointer; }

@@ -1,4 +1,4 @@
-import { DISCIPLINES, TOOLS_PER_SPADE, incomeOf, type GameState, type PlayerState, type Seat } from "@aoi/engine/aoi";
+import { DISCIPLINES, TOOLS_PER_SPADE, incomeOf, largestArea, type GameState, type PlayerState, type Seat } from "@aoi/engine/aoi";
 import { AnimatedNumber } from "./anim.tsx";
 import { TERRAIN_COLOR } from "./colors.ts";
 import { BookIcon, CoinIcon, KeyIcon, PowerIcon, ToolIcon } from "./icons.tsx";
@@ -49,7 +49,7 @@ export function PlayerList({ state, name, me, meLabel, offline = [], viewed, onV
                                 </span>
                                 <span className="pcard-vp" aria-label={`${p ? p.vp : 0} 分`}><span className="num">{p ? <AnimatedNumber value={p.vp} /> : "—"}</span></span>
                             </span>
-                            {p === undefined ? <span className="pcard-sub">还没选派系</span> : <Holdings p={p} color={color} status={status} on={active || deciding} />}
+                            {p === undefined ? <span className="pcard-sub">还没选派系</span> : <Holdings p={p} color={color} status={status} on={active || deciding} area={largestArea(state, seat)} />}
                         </button>
                     </li>
                 );
@@ -59,7 +59,7 @@ export function PlayerList({ state, name, me, meLabel, offline = [], viewed, onV
 }
 
 /** 一位玩家手上的东西 */
-function Holdings({ p, color, status, on }: { p: PlayerState; color: string; status: string; on: boolean }) {
+function Holdings({ p, color, status, on, area }: { p: PlayerState; color: string; status: string; on: boolean; area: number }) {
     const income = incomeOf(p);
     const incomeBooks = income.books ? Object.values(income.books).reduce((a, b) => a + (b ?? 0), 0) : 0;
     return (
@@ -101,6 +101,10 @@ function Holdings({ p, color, status, on }: { p: PlayerState; color: string; sta
             </span>
 
             <span className="pcard-extra">
+                {/* 最大区域：互相够得着（相邻、隔河在航行范围内、有桥）的建筑连成一片，最大那片有几座。终局按这个排名 */}
+                <span className="pcard-area" title="最大区域：互相够得着的建筑连成一片，最大那片有几座（终局按这个排名）">
+                    区域 <b className="num"><AnimatedNumber value={area} /></b>
+                </span>
                 <span title="航行轨等级">航行 <b className="num">{p.sailing}</b></span>
                 <span title={`改造轨 ${p.terraforming} 级：每铲 ${TOOLS_PER_SPADE[p.terraforming]} 个工具`}>每铲 <b className="num">{TOOLS_PER_SPADE[p.terraforming]}</b> 工具</span>
                 <span title={DISCIPLINES.map((d) => `${DISCIPLINE_NAME[d]} ${p.science[d]} 级`).join("，")}>
