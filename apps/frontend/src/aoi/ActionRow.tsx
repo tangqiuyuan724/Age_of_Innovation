@@ -5,7 +5,7 @@ import {
 } from "@aoi/engine/aoi";
 import { BOOK_ACTION_LABEL, BOOK_NAME, POWER_ACTION_LABEL, reasonText } from "./labels.ts";
 import { POWER_ACTIONS, autoBooks, bookActionChoices, powerActionChoices, type Choice } from "./options.ts";
-import { boardBox } from "./mapView.ts";
+import { BOARD_PX, boardBox } from "./mapView.ts";
 import { Art } from "./pieces.tsx";
 
 /** 底图最下面一排行动格的位置（底图像素）：左边 3 个书本行动、右边 6 个能量行动，每格 148 × 83 */
@@ -79,7 +79,12 @@ export function ActionRow({ state, actor, hexName, send }: Props) {
                 })}
             </ul>
             {paying !== null && actor !== null && send && (
-                <BookActionForm key={paying} state={state} seat={actor} id={paying} hexName={hexName} send={send} onCancel={() => setPaying(null)} />
+                <div
+                    className="actionrow-pay"
+                    style={{ left: boardBox(BOOK_SLOT_X[board.bookActions.indexOf(paying)], 0, 0, 0).left, bottom: `calc(${(1 - SLOT_Y / BOARD_PX.h) * 100}% + 8px)` }}
+                >
+                    <BookActionForm key={paying} state={state} seat={actor} id={paying} hexName={hexName} send={send} onCancel={() => setPaying(null)} />
+                </div>
             )}
         </div>
     );

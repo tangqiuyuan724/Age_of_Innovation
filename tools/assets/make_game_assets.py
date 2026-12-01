@@ -188,6 +188,7 @@ MAX_SIZE: dict[str, tuple[int, int]] = {
     "powerAction": (380, 200),
     "cityTile": (220, 200),
     "innovation": (332, 202),
+    "planningCard": (300, 440),
 }
 
 
@@ -513,6 +514,33 @@ def psychics_six(board: Image.Image, six: Image.Image) -> Image.Image:
     return board
 
 
+# 规划板的小卡片（轮抽开局时用）：素材/地形N.png 是截图，卡片外面有一圈蓝框、米色桌面和阴影
+PLANNING_CARDS = {1: "swamp", 2: "lake", 3: "wasteland", 4: "desert", 5: "plains", 6: "forest", 7: "mountain"}
+CARD_W, CARD_H = 150, 220   # 截图里卡片的大小
+
+
+def make_planning_cards(save: Callable[[str, str, Image.Image], None], missing: list[str]) -> None:
+    """找出截图里木头颜色的那一块（就是卡片），裁成同样大小，切掉圆角外面的背景"""
+    import numpy as np
+    for n, terrain in PLANNING_CARDS.items():
+        src = ROOT / "素材" / f"地形{n}.png"
+        if not src.is_file():
+            missing.append(f"planningCard/{terrain}（素材/地形{n}.png）")
+            continue
+        with Image.open(src) as img:
+            img = img.convert("RGBA")
+        a = np.asarray(img.convert("RGB")).astype(int)
+        r, g, b = a[..., 0], a[..., 1], a[..., 2]
+        wood = (r > g) & (g >= b - 5) & (r - b > 20) & (r < 175) & (r > 40)
+        x0 = int(np.where(wood.mean(0) > 0.35)[0].min())
+        y0 = int(np.where(wood[:, x0 + 2:x0 + 12].mean(1) > 0.6)[0].min())
+        card = img.crop((x0, y0, x0 + CARD_W, y0 + CARD_H))
+        mask = Image.new("L", card.size, 0)
+        ImageDraw.Draw(mask).rounded_rectangle((0, 0, CARD_W - 1, CARD_H - 1), radius=9, fill=255)
+        card.putalpha(mask)
+        save("planningCard", terrain, card.resize((CARD_W * 2, CARD_H * 2), Image.Resampling.LANCZOS))
+
+
 def make_diy_factions(save: Callable[[str, str, Image.Image], None], missing: list[str]) -> None:
     path = find_tool_html()
     if path is None:
@@ -570,6 +598,7 @@ def main() -> int:
     make_city_tiles(save, missing)
     make_skins(save, missing)
     make_diy_factions(save, missing)
+    make_planning_cards(save, missing)
 
     print(f"生成了 {made} 张图，放在 {OUT.relative_to(ROOT)}")
     for m in missing:

@@ -6,7 +6,7 @@ import {
 } from "@aoi/engine/aoi";
 import { TERRAIN_COLOR } from "./colors.ts";
 import { factionRulesText, factionTitle, palaceTitle } from "./describe.ts";
-import { BONUS_TILE_LABEL, DRAFT_CATEGORY_NAME, TERRAIN_NAME, factionName } from "./labels.ts";
+import { BONUS_TILE_LABEL, DRAFT_CATEGORY_NAME, TERRAIN_NAME } from "./labels.ts";
 import { Art } from "./pieces.tsx";
 
 interface Props {
@@ -45,8 +45,8 @@ export function SetupPanel({ state, actor, name, send }: Props) {
                                     onClick={() => send!({ t: "decide", id: d.id, choice: { kind: "pickSet", set: set.id } })}
                                     style={{ ["--seat-color" as string]: TERRAIN_COLOR[set.planning] }}
                                 >
+                                    <PlanningCard terrain={set.planning} />
                                     <FactionCard id={set.faction} options={state.options} />
-                                    <PlanningChip terrain={set.planning} />
                                     <BonusChip id={set.bonusTile} />
                                     {set.takenBy !== null && <span className="setup-stamp">{name(set.takenBy)}选了</span>}
                                 </button>
@@ -71,7 +71,7 @@ export function SetupPanel({ state, actor, name, send }: Props) {
             <div className={state.options.setupMode.kind === "draft" && state.options.setupMode.all ? "draft draft-all" : "draft"}>
                 <DraftColumn category="planning">
                     {pool.planning.map((id) => (
-                        <ItemButton key={id} item={{ category: "planning", id }} can={can} pick={pick}><PlanningChip terrain={id} /></ItemButton>
+                        <ItemButton key={id} item={{ category: "planning", id }} can={can} pick={pick}><PlanningCard terrain={id} /></ItemButton>
                     ))}
                 </DraftColumn>
                 <DraftColumn category="faction">
@@ -101,10 +101,10 @@ export function SetupPanel({ state, actor, name, send }: Props) {
                         return (
                             <tr key={seat}>
                                 <th scope="row">{name(seat)}</th>
-                                <td>{p.planning ? TERRAIN_NAME[p.planning] : "—"}</td>
-                                <td>{p.faction ? factionName(p.faction) : "—"}</td>
-                                <td>{p.bonusTile ? BONUS_TILE_LABEL[p.bonusTile].short : "—"}</td>
-                                <td>{p.palaceTile ? `#${p.palaceTile}` : "—"}</td>
+                                <td>{p.planning ? <PlanningCard terrain={p.planning} /> : "—"}</td>
+                                <td>{p.faction ? <FactionCard id={p.faction} options={state.options} /> : "—"}</td>
+                                <td>{p.bonusTile ? <BonusChip id={p.bonusTile} /> : "—"}</td>
+                                <td>{p.palaceTile ? <PalaceChip id={p.palaceTile} /> : "—"}</td>
                             </tr>
                         );
                     })}
@@ -143,6 +143,11 @@ function ItemButton({ item, can, pick, children }: ItemButtonProps) {
 /** 派系板：开了"DIY 平衡"用开局工具里的 DIY 派系板，否则用官方的；鼠标悬停显示这局的派系能力 */
 export function FactionCard({ id, options }: { id: FactionId; options: SetupOptions }) {
     return <Art kind={options.diyBalance === true ? "factionDiy" : "faction"} id={id} alt={factionTitle(id, options)} className="setup-faction" />;
+}
+
+/** 规划板的小卡片（家园地形 + 规划板上的特殊之处），轮抽时用，比整张规划板小、好认 */
+export function PlanningCard({ terrain }: { terrain: Terrain }) {
+    return <Art kind="planningCard" id={terrain} alt={`${TERRAIN_NAME[terrain]}规划板`} className="setup-planning-card" />;
 }
 
 export function PlanningChip({ terrain }: { terrain: Terrain }) {

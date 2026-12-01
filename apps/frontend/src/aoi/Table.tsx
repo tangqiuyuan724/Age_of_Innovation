@@ -5,7 +5,7 @@ import { HEX_KINDS, NO_MENU, innovationTiles, menuTargets, type MenuState } from
 import { ActionPanel, StatusLine } from "./ActionPanel.tsx";
 import { ActionRow } from "./ActionRow.tsx";
 import { useMissingAssets } from "./assets.ts";
-import type { Namer } from "./describe.ts";
+import { describeMove, type Namer } from "./describe.ts";
 import { DisplayBoard } from "./DisplayBoard.tsx";
 import { FinalScoreSheet } from "./FinalScoreSheet.tsx";
 import { GameLog, type LogEntry } from "./GameLog.tsx";
@@ -170,7 +170,7 @@ export function Table({ state, name, me, actAs, send, log, notice, onCloseNotice
             <header className="topbar">
                 <div className="brand"><span className="brand-mark">AoI</span><span className="brand-name">大创造时代</span></div>
                 <div className="round-chip"><b>{roundText}</b>{state.round > 0 && <span>{PHASE_NAME[state.phase]}</span>}</div>
-                <StatusLine state={state} actor={actor} name={name} send={send} />
+                <StatusLine state={state} actor={actor} name={name} send={send} last={log ? lastTurnText(log, state, namer) : null} />
                 <div className="topbar-tools">
                     {tools}
                     {(more || lobbyLink) && (
@@ -323,4 +323,23 @@ export function Table({ state, name, me, actAs, send, log, notice, onCloseNotice
             </section>
         </div>
     );
+}
+
+/**
+ * 顶栏第二行："上一回合 · 电脑：升级 B6 为行会；结束回合"。
+ * 从日志最后往前看：先跳过现在操作的人自己刚走的（这一回合里的），
+ * 再往前连着是同一个人走的那几步，就是"上一个人上一回合做的事"。结束回合不写
+ */
+function lastTurnText(log: LogEntry[], state: GameState, namer: Namer): string | null {
+    const now = state.pending[0]?.seat ?? state.turn?.seat ?? null;
+    let i = log.length - 1;
+    while (i >= 0 && log[i].seat === now) i--;
+    if (i < 0) return null;
+    const seat = log[i].seat;
+    const moves: string[] = [];
+    for (; i >= 0 && log[i].seat === seat; i--) {
+        if (log[i].move.t !== "endTurn") moves.unshift(describeMove(log[i].move, namer));
+    }
+    if (moves.length === 0) return null;
+    return `上一回合 · ${namer.name(seat)}：${moves.join("；")}`;
 }

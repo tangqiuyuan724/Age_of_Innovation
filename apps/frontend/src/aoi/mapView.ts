@@ -34,7 +34,7 @@ const PAD = 8;                        // 地图四周留白
  * 在图上量的：A1 的中心在 (245.5, 102)，左右相邻两格中心隔 99.9 像素，上下相邻两行隔 83.0 像素。
  * 图上的六边形比正六边形扁一点（高只有 96%），所以横竖用不同的比例，把图拉到正好对上 SVG 里的正六边形格子
  */
-const BOARD_PX = { w: 1552, h: 968, a1x: 245.5, a1y: 102, col: 99.9, row: 83.0 };
+export const BOARD_PX = { w: 1552, h: 968, a1x: 245.5, a1y: 102, col: 99.9, row: 83.0 };
 const BOARD_SX = HEX_W / BOARD_PX.col;
 const BOARD_SY = (1.5 * HEX_R) / BOARD_PX.row;
 export const BOARD = {

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
     DISCIPLINES, bridgeOptions, swapTowerOptions, validateMove,
     type Decision, type DecisionChoice, type Discipline, type GameState, type HexId, type Move, type Seat,
@@ -39,7 +39,11 @@ function isMine(state: GameState, actor: Seat | null, send: unknown): boolean {
  * 顶栏中间那一句：现在轮到谁、要做什么。轮到操作的人时前面有一块金色的"轮到你"。
  * 只是说明，按钮都在底部抽屉的行动面板（ActionPanel）里
  */
-export function StatusLine({ state, actor, name, send }: { state: GameState; actor: Seat | null; name: (seat: Seat) => string; send?: unknown }) {
+export function StatusLine({ state, actor, name, send, last }: {
+    state: GameState; actor: Seat | null; name: (seat: Seat) => string; send?: unknown;
+    /** 上一个人上一回合做了什么（一行字），没有就不显示 */
+    last?: string | null;
+}) {
     const d = state.pending[0];
     const turn = state.turn;
     const mine = isMine(state, actor, send);
@@ -60,7 +64,10 @@ export function StatusLine({ state, actor, name, send }: { state: GameState; act
     return (
         <p className={mine ? "status status-mine" : "status"} aria-live="polite">
             {mine && <span className="status-badge">轮到你</span>}
-            <span className="status-text">{text}</span>
+            <span className="status-lines">
+                <span className="status-text">{text}</span>
+                {last && <span className="status-last" title={last}>{last}</span>}
+            </span>
         </p>
     );
 }
@@ -74,6 +81,7 @@ export function ActionPanel({ state, actor, name, hexName, send, legal, menu, on
     const d = state.pending[0];
     const turn = state.turn;
     const mine = isMine(state, actor, send);
+    const panel = usePinnedPopovers();
 
     let body: ReactNode;
     if (state.phase === "ended") {
@@ -104,7 +112,7 @@ export function ActionPanel({ state, actor, name, hexName, send, legal, menu, on
     }
 
     return (
-        <section className={mine ? "actions actions-mine" : "actions"} aria-label="行动">
+        <section ref={panel} className={mine ? "actions actions-mine" : "actions"} aria-label="行动">
             <h3 className="actions-title">{mine ? "轮到你 · 行动" : "行动"}</h3>
             <div className="actions-body">{body}</div>
         </section>
@@ -198,4 +206,41 @@ function BookColorPicker({ count, onDone }: { count: number; onDone: (books: Par
             </button>
         </span>
     );
+}
+
+/**
+ * 行动面板里弹出的小面板（付书、研发创新、转换）：position: fixed，钉在行动面板正上方、左边对齐。
+ * 行动面板是可以滚动的（overflow: auto），用 absolute 的话小面板超出面板的部分会被切掉；
+ * fixed 不受滚动框限制。小面板是子组件自己开关的，所以用 MutationObserver 看面板里的元素有没有变
+ */
+function usePinnedPopovers() {
+    const ref = useRef<HTMLElement>(null);
+    useLayoutEffect(() => {
+        const root = ref.current;
+        if (!root) return;
+        const place = () => {
+            const box = root.getBoundingClientRect();
+            for (const el of root.querySelectorAll<HTMLElement>(".bookform, .free-panel")) {
+                // 抽屉有 backdrop-filter，fixed 是相对抽屉定位的，不是相对整个窗口。
+                // 放一个 left: 0; bottom: 0 的小探针，量出抽屉的左下角在窗口的哪里，再换算
+                const probe = document.createElement("i");
+                probe.style.cssText = "position: fixed; left: 0; bottom: 0; width: 0; height: 0;";
+                root.parentElement!.appendChild(probe);   // 放在行动面板外面（还在抽屉里），不会触发下面的 MutationObserver
+                const origin = probe.getBoundingClientRect();
+                probe.remove();
+                const left = Math.max(8, Math.min(box.left, window.innerWidth - el.offsetWidth - 8));
+                el.style.left = `${left - origin.left}px`;
+                el.style.bottom = `${origin.bottom - (box.top - 8)}px`;
+            }
+        };
+        place();
+        const observer = new MutationObserver(place);
+        observer.observe(root, { childList: true, subtree: true });
+        window.addEventListener("resize", place);
+        return () => {
+            observer.disconnect();
+            window.removeEventListener("resize", place);
+        };
+    }, []);
+    return ref;
 }

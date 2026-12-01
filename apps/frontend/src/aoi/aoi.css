@@ -172,7 +172,9 @@ body:has(.aoi-root.table) { overflow: hidden; }
 .round-chip b { padding: 2px 9px; border-radius: 6px; font-size: 12px; background: rgba(92, 200, 240, .12); border: 1px solid rgba(92, 200, 240, .35); }
 .round-chip span { font-size: 12px; color: var(--text-2); }
 .status { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 0 16px; font-size: 13px; }
+.status-lines { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .status-text { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.status-last { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; color: var(--text-3); }
 .status-text strong { font-size: 14px; color: #FFFFFF; }
 .status-hint { margin-left: 12px; font-size: 12px; color: var(--text-3); }
 .status-badge {
@@ -300,7 +302,9 @@ body:has(.aoi-root.table) { overflow: hidden; }
 .slots { display: contents; }
 .slot { position: absolute; pointer-events: auto; }
 .slot .art { width: 100%; height: 100%; object-fit: contain; }
-.actionrow .bookform { pointer-events: auto; }
+/* 付书的小面板：行动格在地图最底下，小面板从行动格往上弹到地图上，不然会被下面的抽屉盖住 */
+.actionrow-pay { position: absolute; z-index: 15; pointer-events: auto; }
+.actionrow-pay > .bookform { position: static; }
 .slot > button { display: block; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 12px; background: none; cursor: pointer; position: relative; transition: transform .15s; }
 .slot > button:disabled { cursor: not-allowed; }
 .slot-ready > button { box-shadow: 0 0 0 2px var(--pick), 0 0 18px var(--pick-glow); animation: pick-pulse 1.8s ease-in-out infinite; }
@@ -520,8 +524,9 @@ body:has(.aoi-root.table) { overflow: hidden; }
 .aoi-root .action-end { margin-top: auto; height: 28px; justify-content: center; }
 .menu-group { display: inline-flex; gap: 4px; }
 .menu-pop { position: relative; align-self: stretch; }
-/* 抽屉在页面最下面：从行动面板弹出的小面板（付书、转换、创新）往上弹 */
-.actions .bookform, .actions .free-panel { top: auto; bottom: calc(100% + 8px); z-index: 35; width: max-content; }
+/* 抽屉在页面最下面：从行动面板弹出的小面板（付书、转换、创新）往上弹。
+   行动面板会滚动，absolute 的小面板会被它切掉，所以用 fixed，位置由 ActionPanel.tsx 的 usePinnedPopovers 算 */
+.actions .bookform, .actions .free-panel { position: fixed; top: auto; bottom: 0; left: 0; z-index: 35; width: max-content; }
 .actions .innovform { width: min(440px, 86vw); }
 .innovform-text { font-size: 13px; color: var(--text-2); }
 .innovform-cost { font-size: 13px; font-weight: 600; }
@@ -553,16 +558,17 @@ body:has(.aoi-root.table) { overflow: hidden; }
 .setup-sets { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
 .setup-card {
     position: relative; width: 100%;
-    display: grid; grid-template-columns: 64px 1fr; gap: 6px; align-items: center; padding: 8px;
+    /* 一组排成一行：规划板卡片 │ 派系 │ 回合奖励板块 */
+    display: flex; justify-content: space-evenly; gap: 8px; align-items: center; padding: 8px;
     color: var(--text); background: rgba(255,255,255,.04);
     border: 1px solid var(--line); border-top: 3px solid var(--seat-color); border-radius: 8px;
     cursor: pointer; transition: box-shadow .15s, border-color .15s;
 }
 .setup-card:not(:disabled):hover { box-shadow: 0 0 0 2px var(--pick), 0 6px 14px rgba(0,0,0,.3); }
 .setup-card:disabled { cursor: default; }
-.setup-card .setup-faction { grid-row: span 2; width: 64px; height: 64px; object-fit: cover; border-radius: 50%; }
-.setup-card .setup-planning { grid-column: 2; }
-.setup-card .setup-bonus { grid-column: 1 / -1; width: 36px; justify-self: center; }
+.setup-card .setup-planning-card { width: 62px; border-radius: 6px; }
+.setup-card .setup-faction { width: 64px; height: 64px; object-fit: cover; border-radius: 50%; }
+.setup-card .setup-bonus { width: 36px; }
 .setup-taken { opacity: .45; }
 .setup-stamp { position: absolute; top: 8px; right: 8px; padding: 0 6px; border-radius: 3px; background: var(--accent); color: #0B1018; font-size: 11px; }
 .draft { display: grid; grid-template-columns: 1.4fr 1fr .9fr 1fr; gap: 12px; }
@@ -583,7 +589,13 @@ body:has(.aoi-root.table) { overflow: hidden; }
 .draft-all .setup-faction { width: 44px; height: 44px; }
 .draft-all .setup-bonus { width: 28px; }
 .draft-all .setup-palace { width: 64px; }
+.draft .setup-planning-card { width: 58px; border-radius: 6px; }
+.draft-all .setup-planning-card { width: 50px; }
 .draft-picks { border-collapse: collapse; font-size: 12px; }
+/* 已经拿到的：放板块的小图 */
+.draft-picks td { vertical-align: middle; }
+.draft-picks .art { display: block; height: 40px; width: auto; }
+.draft-picks .setup-faction { width: 40px; height: 40px; object-fit: cover; border-radius: 50%; }
 .draft-picks caption { text-align: left; font-weight: 600; color: var(--text-2); padding-bottom: 4px; }
 .draft-picks th, .draft-picks td { padding: 1px 28px 1px 0; text-align: left; border-bottom: 1px solid var(--line); }
 
