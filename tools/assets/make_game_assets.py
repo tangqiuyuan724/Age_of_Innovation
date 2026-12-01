@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""把 Images 文件夹里的扫描图裁剪、缩小，放进前端能读到的 apps/frontend/public/game-assets/。
+"""把 素材/Images 文件夹里的扫描图裁剪、缩小，放进前端能读到的 apps/frontend/public/game-assets/。
+（下面说的"Images"都是指 素材/Images；以前放在仓库根目录的 Images 也还认。城市板块用 素材/城市.png。）
 地图和学科板用的是 Images/贴图/ 里的两张贴图，创新板块优先用 Images/贴图/创新/ 里的新版（见下面的 SKIN_*）。
 "DIY 平衡"版的派系板从开局工具（大创造时代开局工具*.html，放在 Images、Images/贴图 或仓库根目录都行）里取（见 make_diy_factions）。
 
-这些图是官方美术，只在你自己电脑上用：Images 和 game-assets 都写在 .gitignore 里，
+这些图是官方美术，只在你自己电脑上用：素材 和 game-assets 都写在 .gitignore 里，
 不会被提交，也不会被部署出去。前端完全靠这些图来画桌面，没有它们页面上会出现
 "缺少素材"的提示，所以第一次运行网页之前、以及每次更新了这个脚本之后，都要运行一次。
 
@@ -25,8 +26,8 @@ from typing import Callable
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps, features
 
 ROOT = Path(__file__).resolve().parents[2]
-# 素材文件夹默认是仓库根目录的 Images；设置环境变量 AOI_IMAGES 可以换成别的地方
-SRC = Path(os.environ.get("AOI_IMAGES", ROOT / "Images"))
+# 扫描图的文件夹：默认是 素材/Images（以前放在仓库根目录的 Images，也认）；设置环境变量 AOI_IMAGES 可以换成别的地方
+SRC = Path(os.environ.get("AOI_IMAGES") or next((p for p in (ROOT / "素材" / "Images", ROOT / "Images") if p.is_dir()), ROOT / "素材" / "Images"))
 OUT = ROOT / "apps" / "frontend" / "public" / "game-assets"
 
 # Images 里的文件名很长（从 Steam 创意工坊下载时自动起的），最后 8 个字符已经不会重复，
@@ -536,7 +537,7 @@ def make_diy_factions(save: Callable[[str, str, Image.Image], None], missing: li
 
 def main() -> int:
     if not SRC.is_dir():
-        print(f"找不到 {SRC}，请把素材放在仓库根目录的 Images 文件夹里")
+        print(f"找不到 {SRC}，请把扫描图放在 素材/Images 文件夹里")
         return 1
     if not features.check("webp"):
         print("这个 Pillow 不支持 webp，请升级：pip install -U pillow")

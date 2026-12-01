@@ -82,6 +82,14 @@ export function Table({ state, name, me, send, log, notice, onCloseNotice, tools
     // 右边公共版图看哪一页；底部抽屉开着还是收起
     const [tab, setTab] = useState<PublicTab>("science");
     const [drawerOpen, setDrawerOpen] = useState(true);
+    // 左边栏看玩家还是日志；上次看日志时有几步（撤销、重新开局后日志变短了，也跟着变小）
+    const [sideTab, setSideTab] = useState<"players" | "log">("players");
+    const logCount = log?.length ?? 0;
+    const [seen, setSeen] = useState(logCount);
+    useEffect(() => {
+        if (sideTab === "log" || logCount < seen) setSeen(logCount);
+    }, [sideTab, logCount, seen]);
+    const unread = logCount - seen;
 
     // 换人操作了（本地试玩时轮到下一个人），就切到这个人的玩家板
     useEffect(() => {
@@ -190,19 +198,24 @@ export function Table({ state, name, me, send, log, notice, onCloseNotice, tools
                 </div>
             )}
 
-            <aside className="side" aria-label="玩家和日志">
-                <section className="panel side-players">
-                    <div className="panel-head"><h3 className="panel-title">玩家</h3><span className="panel-note">按行动顺序 · 点一位看 TA 的规划板</span></div>
-                    <div className="panel-body">
-                        <PlayerList state={state} name={name} me={me} meLabel={meLabel ?? (send ? "操作中" : "你")} offline={offline} viewed={viewed} onView={setViewed} />
+            <aside className="panel side" aria-label="玩家和日志">
+                <div className="panel-head">
+                    <div className="seg" role="tablist">
+                        <button type="button" role="tab" aria-selected={sideTab === "players"} className={sideTab === "players" ? "seg-on" : undefined} onClick={() => setSideTab("players")}>
+                            玩家
+                        </button>
+                        <button type="button" role="tab" aria-selected={sideTab === "log"} className={sideTab === "log" ? "seg-on" : undefined} onClick={() => setSideTab("log")}>
+                            日志
+                            {/* 停在"玩家"时有人走了新的一步：日志页签上写新了几步 */}
+                            {unread > 0 && <i className="seg-count num">{unread}</i>}
+                        </button>
                     </div>
-                </section>
-                <section className="panel side-log">
-                    <div className="panel-head"><h3 className="panel-title">事件日志</h3>{log && <span className="panel-note">{log.length} 步</span>}</div>
-                    <div className="panel-body">
-                        {log ? <GameLog entries={log} state={state} namer={namer} /> : <p className="muted">预览页没有日志。</p>}
-                    </div>
-                </section>
+                </div>
+                <div className={`panel-body side-${sideTab}`}>
+                    {sideTab === "players"
+                        ? <PlayerList state={state} name={name} me={me} meLabel={meLabel ?? (send ? "操作中" : "你")} offline={offline} viewed={viewed} onView={setViewed} />
+                        : log ? <GameLog entries={log} state={state} namer={namer} /> : <p className="muted">预览页没有日志。</p>}
+                </div>
             </aside>
 
             <main className="stage">

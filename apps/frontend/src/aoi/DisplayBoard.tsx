@@ -5,7 +5,7 @@ import {
 import { TERRAIN_COLOR } from "./colors.ts";
 import { assetUrl, reportMissing } from "./assets.ts";
 import { COMPETENCY_LABEL, DISCIPLINE_NAME } from "./labels.ts";
-import { Disc } from "./pieces.tsx";
+import { FactionBadge } from "./pieces.tsx";
 
 // 展示板的图是 3282 × 4082 像素：上半部分放创新板块（InnovationBoard），下半部分是 4 列 × 3 行的能力板块。
 // 这里画下半部分（从 y = 2522 往下），坐标都是在原图上量的。
@@ -67,10 +67,11 @@ export function DisplayBoard({ state, name, choosing, send }: Props) {
                                 </>
                             )}
                             {can && <rect className="comp-ring" x={x - 14} y={y - 14} width={w + 28} height={h + 28} rx={32} />}
+                            {/* 已经拿了这张的人：派系头像压在板块右下角，多人往左排 */}
                             {owners.map((p, k) => (
                                 <g key={p.seat}>
-                                    <title>{`${name(p.seat)}有这张`}</title>
-                                    <Disc color={TERRAIN_COLOR[p.homeTerrain]} x={x2 - 6} y={y1 + 90 + k * 110} r={60} />
+                                    <title>{`${name(p.seat)}拿了这张`}</title>
+                                    <FactionBadge faction={p.faction} color={TERRAIN_COLOR[p.homeTerrain]} cx={x + w - 70 - k * 170} cy={y + h - 72} r={80} />
                                 </g>
                             ))}
                         </g>

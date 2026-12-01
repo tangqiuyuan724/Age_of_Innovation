@@ -198,10 +198,12 @@ body:has(.aoi-root.table) { overflow: hidden; }
 .toast code { margin: 0 4px; padding: 1px 6px; border-radius: 4px; background: rgba(0,0,0,.35); font-size: 12px; }
 .toast button { margin-left: auto; border: 0; background: none; color: inherit; font-size: 18px; cursor: pointer; }
 
-/* ---------- 左边：玩家卡片、日志 ---------- */
-.side { grid-area: side; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 10px; }
-.side-players .panel-body { padding: 8px; gap: 6px; max-height: 62vh; }
-.side-log .panel-body { padding: 8px 10px; }
+/* ---------- 左边：玩家 / 日志 两个页签 ---------- */
+.side { grid-area: side; }
+.side-players { padding: 8px; gap: 6px; }
+.side-log { padding: 8px 10px; }
+.seg-count { margin-left: 6px; padding: 0 6px; border-radius: 9px; font: 700 11px/16px var(--sans); font-style: normal; color: #1A1405; background: var(--pick); }
+.seg-on .seg-count { color: var(--pick); background: #0B1018; }
 
 .players { display: grid; gap: 6px; }
 .pcard {
@@ -238,7 +240,7 @@ body:has(.aoi-root.table) { overflow: hidden; }
 .pcard-levels { font-size: 11px; color: var(--text-2); }
 .pcard-extra { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; font-size: 11px; color: var(--text-2); }
 .pcard-cities { display: inline-flex; gap: 2px; }
-.pcard-cities .art { width: 22px; }
+.pcard-cities .art { width: 26px; }
 
 .log { display: grid; align-content: start; gap: 6px; }
 .log > li {
@@ -387,6 +389,8 @@ body:has(.aoi-root.table) { overflow: hidden; }
 .innov-can { cursor: pointer; }
 .innov-can:hover image, .innov-can:focus-visible image { filter: brightness(1.12); }
 .innov-can:focus-visible { outline: none; }
+.innov-taken image:first-child { filter: grayscale(.85); }
+.innov-taken-name { font: 700 64px var(--sans); fill: #FFFFFF; text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: rgba(0,0,0,.7); stroke-width: 10px; }
 .innov-picked { stroke: #FFF8E4; stroke-width: 26; }
 .comp-count circle { fill: rgba(11,16,24,.9); stroke: var(--pick); stroke-width: 7; }
 .comp-count text { fill: #FFF6DE; font: 700 74px var(--sans); text-anchor: middle; dominant-baseline: central; }
@@ -409,10 +413,14 @@ body:has(.aoi-root.table) { overflow: hidden; }
 }
 .bonus-coins { position: absolute; left: 50%; bottom: 4%; transform: translateX(-50%); display: flex; flex-direction: column-reverse; align-items: center; }
 .bonus-coins .icon + .icon { margin-bottom: -15px; }
-.city-row { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
-.city { position: relative; filter: drop-shadow(0 3px 3px rgba(0,0,0,.4)); }
-.city > button { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; border-radius: 50%; }
-.city-can > button { box-shadow: 0 0 0 2px var(--pick), 0 0 18px var(--pick-glow); animation: pick-pulse 1.8s ease-in-out infinite; }
+/* 城市板块：两排，上 4 下 3（8 列，每块占 2 列；第二排从第 2 列开始，正好错开半块） */
+.city-row { display: grid; grid-template-columns: repeat(8, 1fr); gap: 8px 6px; padding: 4px 2px 0; }
+.city { grid-column: span 2; position: relative; filter: drop-shadow(0 4px 4px rgba(0,0,0,.45)); transition: transform .15s, filter .2s; }
+.city:nth-child(5) { grid-column: 2 / span 2; }
+.city > button { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
+/* 能拿的那几种：板块是六边形，光晕用 drop-shadow 跟着形状走 */
+.city-can { filter: drop-shadow(0 0 2px var(--pick)) drop-shadow(0 0 10px var(--pick-glow)); }
+.city-can:hover { transform: translateY(-2px); }
 .city-gone { opacity: .35; }
 .stack-count {
     position: absolute; right: -2px; top: -4px; min-width: 18px; padding: 0 4px;

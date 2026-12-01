@@ -1,5 +1,6 @@
 // 桌面上的"实物"：扫描图（Art）和木头棋子。
 // 棋子（建筑、学者、方块）是 3D 模型渲染的图（tools/assets/render_pieces.py）；桥还是用 SVG 画的木条。
+import { useId } from "react";
 import type { StructureType } from "@aoi/engine/aoi";
 import { NEUTRAL_WOOD, TERRAIN_COLOR, shade } from "./colors.ts";
 import { assetUrl, reportMissing, type AssetKind } from "./assets.ts";
@@ -138,6 +139,26 @@ function SpriteIcon({ kind, color, size, fit, cy }: { kind: SpriteKind; color?: 
 
 export function ScholarIcon({ color, size = 18 }: { color: string; size?: number }) {
     return <SpriteIcon kind="scholar" color={color} size={size} fit={0.465} cy={0.498} />;
+}
+
+/**
+ * 派系头像（用在 SVG 里）：圆片里放派系板中间的人物，外面一圈玩家色。
+ * 展示区上标"这块被谁拿了"用。裁法和下面的 FactionToken 一样
+ */
+export function FactionBadge({ faction, color, cx, cy, r }: { faction: string; color: string; cx: number; cy: number; r: number }) {
+    const clip = useId();
+    const d = 2 * r, url = assetUrl("faction", faction);
+    return (
+        <g className="faction-badge">
+            <clipPath id={clip}><circle cx={cx} cy={cy} r={r} /></clipPath>
+            <circle cx={cx + r * 0.08} cy={cy + r * 0.14} r={r * 1.12} fill="rgba(0,0,0,.45)" />
+            <circle cx={cx} cy={cy} r={r} fill="#2A2620" />
+            <image href={url} clipPath={`url(#${clip})`} x={cx - r - 0.696 * d} y={cy - r - 0.279 * d} width={2.3 * d} height={2.3 * d * 352 / 520}
+                preserveAspectRatio="none" onError={() => reportMissing(url)} />
+            <circle cx={cx} cy={cy} r={r} fill="none" stroke={color} strokeWidth={r * 0.16} />
+            <circle cx={cx} cy={cy} r={r * 1.08} fill="none" stroke="#FFFFFF" strokeWidth={r * 0.06} />
+        </g>
+    );
 }
 
 /**

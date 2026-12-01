@@ -5,7 +5,7 @@ import {
 import { TERRAIN_COLOR } from "./colors.ts";
 import { assetUrl, reportMissing } from "./assets.ts";
 import { innovationBooksText, innovationTitle } from "./describe.ts";
-import { Disc } from "./pieces.tsx";
+import { FactionBadge } from "./pieces.tsx";
 
 // 展示板的图是 3282 × 4082 像素，上半部分是创新板块。坐标都是在原图上量的：
 //  - y 0 ~ 1040：2、4 人局拼在最上面的那一段（两格各跨两列）。3、5 人局不画
@@ -113,11 +113,17 @@ export function InnovationBoard({ state, name, actor = null, picking }: Props) {
                 {placed.map(({ space, x, y }) => {
                     const { tile, takenBy } = space;
                     if (takenBy !== null) {
+                        // 已经被人研发走了：板块画成灰暗的，上面放研发者的派系头像和名字
                         const owner = state.players[takenBy];
+                        const color = owner ? TERRAIN_COLOR[owner.homeTerrain] : "#888888";
+                        const url = assetUrl("innovation", tile);
                         return (
-                            <g key={tile}>
-                                <title>{`${name(takenBy)}拿走了：${innovationTitle(tile)}`}</title>
-                                <Disc color={owner ? TERRAIN_COLOR[owner.homeTerrain] : "#888"} x={x + TILE_W / 2} y={y + TILE_H / 2} r={70} />
+                            <g key={tile} className="innov-taken">
+                                <title>{`${name(takenBy)}研发了：${innovationTitle(tile)}`}</title>
+                                <image href={url} x={x} y={y} width={TILE_W} height={TILE_H} onError={() => reportMissing(url)} />
+                                <rect x={x} y={y} width={TILE_W} height={TILE_H} rx={18} fill="rgba(11,16,24,.62)" />
+                                {owner && <FactionBadge faction={owner.faction} color={color} cx={x + TILE_W / 2} cy={y + TILE_H * 0.42} r={110} />}
+                                <text className="innov-taken-name" x={x + TILE_W / 2} y={y + TILE_H * 0.9}>{name(takenBy)}</text>
                             </g>
                         );
                     }
