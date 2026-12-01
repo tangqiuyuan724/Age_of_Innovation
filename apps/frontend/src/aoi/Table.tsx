@@ -17,6 +17,7 @@ import { NeutralPanel } from "./NeutralPanel.tsx";
 import { boardLabels, mapGeometry, reachableEmpty } from "./mapView.ts";
 import { decisionTargets, passChoices } from "./options.ts";
 import { PlayerBoard } from "./PlayerBoard.tsx";
+import { PieceFilters } from "./pieces.tsx";
 import { PlayerList } from "./PlayerList.tsx";
 import { RoundTrack } from "./RoundTrack.tsx";
 import { ScienceBoard } from "./ScienceBoard.tsx";
@@ -154,6 +155,7 @@ export function Table({ state, name, me, send, log, notice, onCloseNotice, tools
 
     return (
         <div className="aoi-root table">
+            <PieceFilters />
             <header className="topbar">
                 <div className="brand"><span className="brand-mark">AoI</span><span className="brand-name">大创造时代</span></div>
                 <div className="round-chip"><b>{roundText}</b>{state.round > 0 && <span>{PHASE_NAME[state.phase]}</span>}</div>

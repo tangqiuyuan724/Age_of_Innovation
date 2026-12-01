@@ -70,7 +70,7 @@ export function DisplayBoard({ state, name, choosing, send }: Props) {
                             {owners.map((p, k) => (
                                 <g key={p.seat}>
                                     <title>{`${name(p.seat)}有这张`}</title>
-                                    <Disc color={TERRAIN_COLOR[p.homeTerrain]} x={x2 - 6} y={y1 + 90 + k * 96} r={46} />
+                                    <Disc color={TERRAIN_COLOR[p.homeTerrain]} x={x2 - 6} y={y1 + 90 + k * 110} r={60} />
                                 </g>
                             ))}
                         </g>

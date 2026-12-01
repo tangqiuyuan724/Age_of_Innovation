@@ -444,6 +444,12 @@ body:has(.aoi-root.table) { overflow: hidden; }
 .pboard-caption { display: none; }
 .pboard-svg { display: block; height: 100%; width: auto; border-radius: 8px; filter: drop-shadow(0 10px 20px rgba(0,0,0,.5)); }
 .pboard-svg .piece { pointer-events: none; }
+/* 规划板上的建筑：鼠标停上去往上浮，露出格子上印的收入（PlayerBoard.tsx 的 pboard-piece） */
+.pboard-svg .pboard-piece { pointer-events: bounding-box; cursor: help; }
+.pboard-piece image { transition: transform .22s cubic-bezier(.2, .8, .3, 1.2); }
+.pboard-piece ellipse { transition: transform .22s ease, opacity .22s ease; transform-box: fill-box; transform-origin: center; }
+.pboard-piece:hover image { transform: translateY(-38px); }
+.pboard-piece:hover ellipse { transform: scale(.7); opacity: .55; }
 .pboard-bowl text {
     font: 700 30px var(--sans); fill: #FFFFFF; text-anchor: middle; dominant-baseline: central;
     stroke: #2A1540; stroke-width: 6px; paint-order: stroke;

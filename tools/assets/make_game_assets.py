@@ -300,7 +300,36 @@ def scholar_figure(size: int) -> Image.Image:
     return fig
 
 
+# 素材/城市.png：7 种城市板块摆在木桌上的截图（606 × 310），每种一叠。
+# 只取每叠最上面那一块（正面）：下面是那一块六边形的中心（截图里的像素）和中心到顶点的距离。
+CITY_SHEET = ROOT / "素材" / "城市.png"
+CITY_SHEET_CENTERS = {
+    "scholar": (82, 83.5), "levels": (232, 83.5), "tools": (384, 84), "power": (535, 84),
+    "coins": (149, 242), "books": (304, 242), "spades": (455.5, 242),
+}
+CITY_SHEET_R = 51
+
+
+def make_city_tiles_from_sheet(save: Callable[[str, str, Image.Image], None]) -> None:
+    """从 素材/城市.png 裁 7 块：按六边形切下最上面那块，去掉木桌、下面叠着的几块和影子"""
+    up = 4  # 先放大 4 倍再切，六边形的边才不会有锯齿
+    with Image.open(CITY_SHEET) as img:
+        sheet = img.convert("RGBA").resize((img.width * up, img.height * up), Image.Resampling.LANCZOS)
+    r = CITY_SHEET_R * up
+    w, h = round(r * 0.866 * 2) + 4, round(r * 2) + 4
+    for tile_id, (cx, cy) in CITY_SHEET_CENTERS.items():
+        x0, y0 = round(cx * up - w / 2), round(cy * up - h / 2)
+        part = sheet.crop((x0, y0, x0 + w, y0 + h))
+        part.putalpha(ImageChops.multiply(part.getchannel("A"), hex_mask((w, h), r)))
+        # 缩到原来的 2 倍大小：网页上显示得更小，2 倍留给高分屏
+        save("cityTile", tile_id, part.resize((w // 2, h // 2), Image.Resampling.LANCZOS))
+
+
 def make_city_tiles(save: Callable[[str, str, Image.Image], None], missing: list[str]) -> None:
+    # 有 素材/城市.png 就用它（7 种都有，而且是新版的图）；没有才用 Images 里的扫描图拼
+    if CITY_SHEET.exists():
+        make_city_tiles_from_sheet(save)
+        return
     fronts: dict[str, Image.Image] = {}
     for tile_id, suffix in CITY_SCANS.items():
         src = find(suffix)

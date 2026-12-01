@@ -1,10 +1,10 @@
 import {
-    BUILDINGS_TOTAL, TOOLS_PER_SPADE,
+    BUILDINGS_TOTAL, PLANNING_DISPLAYS, TOOLS_PER_SPADE,
     type BuildingType, type PlayerState, type SetupOptions,
 } from "@aoi/engine/aoi";
 import { TERRAIN_COLOR } from "./colors.ts";
 import { assetUrl, reportMissing } from "./assets.ts";
-import { factionTitle, innovationTitle, palaceTitle } from "./describe.ts";
+import { describeBundle, factionTitle, innovationTitle, palaceTitle } from "./describe.ts";
 import { COMPETENCY_LABEL, STRUCTURE_NAME, TERRAIN_NAME, factionName } from "./labels.ts";
 import { AnnexIcon, Art, BridgeIcon, Disc, FactionToken, Piece, ScholarIcon } from "./pieces.tsx";
 
@@ -118,12 +118,20 @@ export function PlayerBoard({ p, name, isMe, options }: Props) {
                 ))}
 
                 {/* 还没建的建筑 */}
-                {pieces.filter((x) => x.onBoard).map(({ b, pos, i }) => (
-                    <g key={`${b}-${i}`}>
-                        <title>{`${STRUCTURE_NAME[b]}：还剩 ${p.buildingsLeft[b]} 座`}</title>
-                        <Piece type={b} color={color} x={pos.x} y={pos.y} scale={PIECE_SCALE[b]} />
-                    </g>
-                ))}
+                {/* 鼠标停在建筑上：建筑往上浮起来，露出格子上印的收入（建出这一座以后每轮多拿的） */}
+                {pieces.filter((x) => x.onBoard).map(({ b, pos, i }) => {
+                    const gain = PLANNING_DISPLAYS[p.planning].income[b]?.[i];
+                    const gainText = gain ? describeBundle(gain) : "无";
+                    const tip = b === "palace"
+                        ? "建出宫殿以后，宫殿板块上的收入开始生效"
+                        : gainText === "无" ? "这一格没有印收入" : `建出这一座，每轮收入 +${gainText}`;
+                    return (
+                        <g key={`${b}-${i}`} className="pboard-piece">
+                            <title>{`${STRUCTURE_NAME[b]}（还剩 ${p.buildingsLeft[b]} 座）：${tip}`}</title>
+                            <Piece type={b} color={color} x={pos.x} y={pos.y} scale={PIECE_SCALE[b]} look="board" />
+                        </g>
+                    );
+                })}
             </svg>
 
             {/* 板子下面一条：能力板块、供应区里的学者、还没用的桥、手上的附楼 */}

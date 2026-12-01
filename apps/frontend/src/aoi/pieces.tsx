@@ -1,7 +1,7 @@
-// 桌面上的"实物"：扫描图（Art）和木头棋子（建筑、学科标记、学者、桥）。
-// 棋子没有扫描图，用 SVG 画：正面是玩家色，后面错开一点画一层深色当作木头的厚度，下面一片影子。
+// 桌面上的"实物"：扫描图（Art）和木头棋子。
+// 棋子（建筑、学者、方块）是 3D 模型渲染的图（tools/assets/render_pieces.py）；桥还是用 SVG 画的木条。
 import type { StructureType } from "@aoi/engine/aoi";
-import { NEUTRAL_WOOD, shade } from "./colors.ts";
+import { NEUTRAL_WOOD, TERRAIN_COLOR, shade } from "./colors.ts";
 import { assetUrl, reportMissing, type AssetKind } from "./assets.ts";
 
 interface ArtProps {
@@ -24,23 +24,6 @@ export function Art({ kind, id, alt, className }: ArtProps) {
     );
 }
 
-/**
- * 建筑的正面轮廓。坐标以棋子中心为原点，大约占 26 × 24 个单位，底边在 y = 9。
- * 形状照实物：工坊是小房子，行会是带厢房的房子，学校是拱顶，大学是带灯笼的圆顶，宫殿是城堡
- */
-const OUTLINE: Record<StructureType, string> = {
-    workshop: "M-8 9V-1L0-9L8-1V9Z",
-    guild: "M-12 9V-2L-5-9L2-2V9ZM2 9V-3H11V9Z",
-    school: "M-9 9V-1A9 8.5 0 0 1 9-1V9Z",
-    university: "M-12 9V1A12 11 0 0 1 12 1V9ZM-2.2-10V-14.5H2.2V-10Z",
-    palace: "M-13 9V-4H-10V-7H-7V-4H-3V-12H3V-4H7V-7H10V-4H13V9Z",
-    tower: "M-5.5 9V-6L0-14L5.5-6V9Z",
-    monument: "M-6.5 9L-4-8L0-13.5L4-8L6.5 9Z",
-};
-
-/** 建筑的描边颜色 */
-const OUTLINE_COLOR = "#FFFFFF";
-
 interface PieceProps {
     type: StructureType;
     /** 玩家色；中立建筑不传 */
@@ -49,64 +32,112 @@ interface PieceProps {
     y: number;
     /** 1 = 原始大小 */
     scale?: number;
+    /** 地图上加一圈白边（建筑总是建在同色的家园地形上，不描边分不出来）；规划板上只要影子 */
+    look?: "map" | "board";
 }
 
-/** 地图上的一座建筑 */
-export function Piece({ type, color, x, y, scale = 1 }: PieceProps) {
-    const base = color ?? NEUTRAL_WOOD;
-    const d = OUTLINE[type];
-    return (
-        <g transform={`translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${scale})`} className="piece">
-            <ellipse cx={1.5} cy={9.5} rx={14} ry={3.6} fill="rgba(10,14,20,.45)" />
-            {/* 木头的厚度：同一个形状往右上错开，颜色更深。描边是白色，在深色的地形上也看得清 */}
-            <path d={d} transform="translate(3 -2.2)" fill={shade(base, 0.42)} stroke={OUTLINE_COLOR} strokeWidth={0.8} strokeLinejoin="round" />
-            <path d={d} fill={base} stroke={OUTLINE_COLOR} strokeWidth={0.9} strokeLinejoin="round" />
-            {/* 左上方来的光：正面左边一道亮边 */}
-            <path d={d} fill="none" stroke={shade(base, -0.45)} strokeWidth={0.8} opacity={0.55} transform="translate(-0.6 -0.6) scale(.94)" />
-        </g>
-    );
+// 棋子是 tools/assets/render_pieces.py 用 素材/Models 里的 3D 模型渲染的图（256 × 256），
+// 所有图用同一个相机：棋子底面中心都在图上 SPRITE_ANCHOR 这一点；整张图对应 2.8 个"模型单位"（地图上一格宽 3）
+const SPRITE_ANCHOR = { x: 0.5, y: 0.6194 };
+const SPRITE_SPAN = 2.8;
+/** 一个模型单位 = 多少 SVG 单位（地图上和以前手画的棋子差不多大） */
+const UNIT = 18;
+
+/** 玩家色 → 图片文件名里的颜色（家园地形）；中立和认不出的颜色用浅色木头 */
+function colorKey(color?: string): string {
+    if (color === undefined) return "neutral";
+    for (const [t, c] of Object.entries(TERRAIN_COLOR)) if (c.toLowerCase() === color.toLowerCase()) return t;
+    return "neutral";
 }
 
-/** 学科轨上的圆柱形标记：用在 SVG 里 */
-export function Disc({ color, x, y, r }: { color: string; x: number; y: number; r: number }) {
-    return (
-        <g className="disc">
-            <ellipse cx={x + r * 0.15} cy={y + r * 0.55} rx={r} ry={r * 0.62} fill="rgba(0,0,0,.45)" />
-            <ellipse cx={x} cy={y + r * 0.28} rx={r} ry={r * 0.62} fill={shade(color, 0.4)} stroke="rgba(0,0,0,.6)" strokeWidth={r * 0.08} />
-            <ellipse cx={x} cy={y} rx={r} ry={r * 0.62} fill={color} stroke="rgba(0,0,0,.55)" strokeWidth={r * 0.08} />
-            <ellipse cx={x - r * 0.25} cy={y - r * 0.15} rx={r * 0.45} ry={r * 0.22} fill={shade(color, -0.5)} opacity={0.45} />
-        </g>
-    );
+type SpriteKind = StructureType | "scholar" | "cube" | "marker";
+
+export function pieceSprite(kind: SpriteKind, color?: string): string {
+    return `/game-assets/piece/${kind}-${colorKey(color)}.png`;
 }
 
-/** 学者：小木人。用在 SVG 里，(x, y) 是底边中点 */
-export function Scholar({ color, x, y, h }: { color: string; x: number; y: number; h: number }) {
-    const s = h / 20;
+/**
+ * 棋子的白边和影子：SVG 滤镜，Table 里放一份，地图、规划板上的棋子用 filter="url(#…)" 引用。
+ * 滤镜的粗细按引用它的那张图自己的坐标算，所以地图（一格 69 个单位）和规划板（1400 宽）各要一个
+ */
+export function PieceFilters() {
     return (
-        <g transform={`translate(${x} ${y}) scale(${s})`} className="scholar">
-            <ellipse cx={1} cy={0} rx={7} ry={2.2} fill="rgba(0,0,0,.45)" />
-            <path d="M-5.6 0C-5.6-7-3-10.5 0-10.5S5.6-7 5.6 0Z" fill={color} stroke="rgba(0,0,0,.6)" strokeWidth={0.8} />
-            <circle cx={0} cy={-14} r={4} fill={color} stroke="rgba(0,0,0,.6)" strokeWidth={0.8} />
-            <circle cx={-1.3} cy={-15.2} r={1.4} fill={shade(color, -0.5)} opacity={0.5} />
-        </g>
-    );
-}
-
-/** 不在 SVG 里、单独摆在页面上的小棋子（玩家列表、玩家板上用） */
-export function PieceIcon({ type, color, size = 22 }: { type: StructureType; color?: string; size?: number }) {
-    return (
-        <svg width={size} height={size} viewBox="-15 -16 31 29" aria-hidden className="piece-icon">
-            <Piece type={type} color={color} x={0} y={0} />
+        <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden>
+            <defs>
+                <filter id="piece-map" x="-30%" y="-30%" width="160%" height="160%">
+                    {/* 把图的不透明部分往外扩一点、涂白，垫在下面就是白边 */}
+                    <feMorphology in="SourceAlpha" operator="dilate" radius="0.9" result="grow" />
+                    <feFlood floodColor="#FFFFFF" floodOpacity="0.85" />
+                    <feComposite in2="grow" operator="in" result="outline" />
+                    {/* 影子：模糊、往右下挪一点、涂黑 */}
+                    <feGaussianBlur in="SourceAlpha" stdDeviation="1.6" result="blur" />
+                    <feOffset in="blur" dx="1.2" dy="2.4" result="moved" />
+                    <feFlood floodColor="#000000" floodOpacity="0.6" />
+                    <feComposite in2="moved" operator="in" result="shadow" />
+                    <feMerge><feMergeNode in="shadow" /><feMergeNode in="outline" /><feMergeNode in="SourceGraphic" /></feMerge>
+                </filter>
+                <filter id="piece-board" x="-30%" y="-30%" width="160%" height="160%">
+                    <feGaussianBlur in="SourceAlpha" stdDeviation="4" result="blur" />
+                    <feOffset in="blur" dx="4" dy="7" result="moved" />
+                    <feFlood floodColor="#000000" floodOpacity="0.55" />
+                    <feComposite in2="moved" operator="in" result="shadow" />
+                    <feMerge><feMergeNode in="shadow" /><feMergeNode in="SourceGraphic" /></feMerge>
+                </filter>
+            </defs>
         </svg>
+    );
+}
+
+/** 一座建筑（用在 SVG 里）：底面中心落在 (x, y + 9 × scale) */
+export function Piece({ type, color, x, y, scale = 1, look = "map" }: PieceProps) {
+    const w = SPRITE_SPAN * UNIT * scale;
+    const by = y + 9 * scale;
+    return (
+        <g className="piece" filter={`url(#piece-${look})`}>
+            {/* 贴着地面的一小片影子，让棋子"站"在格子上 */}
+            <ellipse cx={x + 1.5 * scale} cy={by + 0.5 * scale} rx={9 * scale} ry={3 * scale} fill="rgba(0,0,0,.45)" />
+            <image href={pieceSprite(type, color)} x={x - w * SPRITE_ANCHOR.x} y={by - w * SPRITE_ANCHOR.y} width={w} height={w} />
+        </g>
+    );
+}
+
+/**
+ * 轨道标记（学科轨、航行轨、改造轨、展示区上的木头方块，用在 SVG 里）：(x, y) 是方块的中心，r 是大约的半宽。
+ * 方块在图上占 29% 宽，中心在图上 (50%, 53.7%)
+ */
+export function Disc({ color, x, y, r }: { color: string; x: number; y: number; r: number }) {
+    const w = (2 * r) / 0.29;
+    return <image className="disc" href={pieceSprite("cube", color)} x={x - w * 0.5} y={y - w * 0.537} width={w} height={w} />;
+}
+
+/** 学者：小木人（用在 SVG 里）。(x, y) 是底边中点，h 是大约的高度。小木人在图上占 46% 高 */
+export function Scholar({ color, x, y, h }: { color: string; x: number; y: number; h: number }) {
+    const w = h / 0.465;
+    return <image className="scholar" href={pieceSprite("scholar", color)} x={x - w * SPRITE_ANCHOR.x} y={y - w * 0.73} width={w} height={w} />;
+}
+
+/**
+ * 不在 SVG 里、单独摆在页面上的小棋子：一个 size × size 的方块，背景是棋子图，放大到棋子正好填满。
+ * fit 是棋子在图上占的比例（宽或高里大的那个），cy 是棋子中心在图上的高度
+ */
+function SpriteIcon({ kind, color, size, fit, cy }: { kind: SpriteKind; color?: string; size: number; fit: number; cy: number }) {
+    const s = size / fit;
+    return (
+        <span
+            className="piece-icon" aria-hidden
+            style={{
+                display: "inline-block", flex: "none", width: size, height: size,
+                backgroundImage: `url(${pieceSprite(kind, color)})`,
+                backgroundSize: `${s}px ${s}px`,
+                backgroundPosition: `${size / 2 - s * 0.5}px ${size / 2 - s * cy}px`,
+                backgroundRepeat: "no-repeat",
+            }}
+        />
     );
 }
 
 export function ScholarIcon({ color, size = 18 }: { color: string; size?: number }) {
-    return (
-        <svg width={size * 0.7} height={size} viewBox="-8 -20 16 23" aria-hidden className="piece-icon">
-            <Scholar color={color} x={0} y={1} h={20} />
-        </svg>
-    );
+    return <SpriteIcon kind="scholar" color={color} size={size} fit={0.465} cy={0.498} />;
 }
 
 /**
@@ -124,14 +155,7 @@ export function FactionToken({ faction, name, color, size = 28 }: { faction: str
 
 /** 木头方块：回合奖励板块上标记"这块是谁的" */
 export function CubeIcon({ color, size = 20 }: { color: string; size?: number }) {
-    return (
-        <svg width={size} height={size} viewBox="0 0 20 20" aria-hidden className="piece-icon">
-            <path d="M10 2.5l7 3.6v8.2l-7 3.6-7-3.6V6.1z" fill="rgba(0,0,0,.3)" transform="translate(.8 1)" />
-            <path d="M10 2.5l7 3.6-7 3.6-7-3.6z" fill={shade(color, -0.25)} stroke="rgba(0,0,0,.6)" strokeWidth=".8" strokeLinejoin="round" />
-            <path d="M3 6.1l7 3.6v8.2l-7-3.6z" fill={color} stroke="rgba(0,0,0,.6)" strokeWidth=".8" strokeLinejoin="round" />
-            <path d="M17 6.1l-7 3.6v8.2l7-3.6z" fill={shade(color, 0.3)} stroke="rgba(0,0,0,.6)" strokeWidth=".8" strokeLinejoin="round" />
-        </svg>
-    );
+    return <SpriteIcon kind="cube" color={color} size={size} fit={0.363} cy={0.537} />;
 }
 
 /** 中立附楼：一个浅色木头小方块（手上还没放出去的） */

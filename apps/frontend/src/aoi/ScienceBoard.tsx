@@ -125,7 +125,7 @@ export function ScienceBoard({ state, name, actor, choosingLevels, send }: Props
                                     return (
                                         <g key={k}>
                                             <title>{`${owner.who}的学者（${DISCIPLINE_NAME[d]}第 ${k + 1} 格）`}</title>
-                                            <Scholar color={owner.color} x={x} y={y + 16} h={40} />
+                                            <Scholar color={owner.color} x={x} y={y + 22} h={40} />
                                         </g>
                                     );
                                 }
