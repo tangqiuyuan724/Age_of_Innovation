@@ -36,9 +36,9 @@ body:has(.aoi-root.table) { overflow: hidden; }
     --serif: "Songti SC", "STSong", "Noto Serif SC", "Noto Serif CJK SC", "Source Han Serif SC", serif;
     --sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "Noto Sans CJK SC", system-ui, sans-serif;
     /* 三列的宽度跟着屏幕走：左边玩家、右边公共版图；地图占剩下的 */
-    --side-w: clamp(250px, 18vw, 320px);
-    --pub-w: clamp(300px, 22vw, 400px);
-    --drawer-h: clamp(230px, 33vh, 360px);
+    --side-w: clamp(218px, 15vw, 270px);
+    --pub-w: clamp(330px, 25vw, 460px);
+    --drawer-h: clamp(190px, 26vh, 290px);
 
     min-height: 100vh;
     color: var(--text);
@@ -443,12 +443,12 @@ body:has(.aoi-root.table) { overflow: hidden; }
 .drawer-handle i { margin-left: auto; font-style: normal; font-weight: 500; letter-spacing: 0; color: var(--accent); }
 .drawer-mine { padding: 2px 8px; border-radius: 999px; font-size: 11px; letter-spacing: .1em; color: #1A1405; background: var(--pick); }
 .drawer-body {
-    height: var(--drawer-h); padding: 10px 12px;
+    height: var(--drawer-h); padding: 8px 10px;
     display: grid; grid-template-columns: auto minmax(340px, 1fr); gap: 12px;
 }
 
 /* 规划板这一块自己再分两列：板子 │ 供应区 */
-.pboard { height: 100%; min-height: 0; display: grid; grid-template-columns: auto 128px; grid-template-rows: minmax(0, 1fr); gap: 12px; }
+.pboard { height: 100%; min-height: 0; display: grid; grid-template-columns: auto 118px; grid-template-rows: minmax(0, 1fr); gap: 12px; }
 .pboard-caption { display: none; }
 .pboard-svg { display: block; height: 100%; width: auto; border-radius: 8px; filter: drop-shadow(0 10px 20px rgba(0,0,0,.5)); }
 .pboard-svg .piece { pointer-events: none; }
@@ -477,15 +477,17 @@ body:has(.aoi-root.table) { overflow: hidden; }
 /* 行动面板（ActionPanel.tsx）：轮到你时金边；主行动按组一行一组，pass 在最下面 */
 .actions {
     min-width: 0; min-height: 0; max-width: 640px; position: relative;
-    display: flex; flex-direction: column; gap: 8px;
-    padding: 10px 12px; border-radius: 10px;
+    display: flex; flex-direction: column; gap: 6px;
+    padding: 8px 10px; border-radius: 10px;
     background: var(--panel-2); border: 1px solid var(--line);
     transition: border-color .3s, box-shadow .3s;
 }
 .actions-mine { border-color: rgba(245, 196, 81, .45); box-shadow: inset 0 0 0 1px rgba(245, 196, 81, .12), 0 0 24px rgba(245, 196, 81, .08); }
 .actions-title { font: 700 11px/1 var(--sans); letter-spacing: .14em; color: var(--text-2); }
 .actions-mine .actions-title { color: var(--pick); }
-.actions-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; overflow: auto; }
+.actions-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; overflow: auto; }
+/* 抽屉矮了：行动面板里的按钮小一号 */
+.actions .btn { height: 26px; padding: 0 10px; }
 .actions-wait { flex: 1; display: grid; place-items: center; font-size: 12px; color: var(--text-3); }
 .actions-wait strong { color: var(--text); }
 .prompt-text { font-size: 13px; line-height: 1.5; }
@@ -497,15 +499,15 @@ body:has(.aoi-root.table) { overflow: hidden; }
 .prompt-hint { font-size: 12px; color: var(--text-3); }
 
 .action-bar { flex: 1; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 0; }
-.action-group { display: grid; grid-template-columns: 58px 1fr; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
+.action-group { display: grid; grid-template-columns: 54px 1fr; align-items: center; padding: 4px 0; border-top: 1px solid var(--line); }
 .action-group:first-child { border-top: 0; padding-top: 0; }
 .action-group-label { font: 700 10px/1 var(--sans); letter-spacing: .14em; color: var(--text-3); }
 .action-group-btns { display: flex; flex-wrap: wrap; gap: 6px; }
 .action-group-free .btn small { display: none; }
 .action-group-pass { grid-template-columns: 1fr; margin-top: auto; border-top: 0; padding-bottom: 0; }
 .action-group-pass .action-group-label { display: none; }
-.aoi-root .action-group-pass .btn { width: 100%; justify-content: center; height: 32px; border-color: rgba(245, 196, 81, .5); color: var(--pick); background: rgba(245, 196, 81, .07); }
-.aoi-root .action-end { margin-top: auto; height: 32px; justify-content: center; }
+.aoi-root .action-group-pass .btn { width: 100%; justify-content: center; height: 28px; border-color: rgba(245, 196, 81, .5); color: var(--pick); background: rgba(245, 196, 81, .07); }
+.aoi-root .action-end { margin-top: auto; height: 28px; justify-content: center; }
 .menu-group { display: inline-flex; gap: 4px; }
 .menu-pop { position: relative; align-self: stretch; }
 /* 抽屉在页面最下面：从行动面板弹出的小面板（付书、转换、创新）往上弹 */
