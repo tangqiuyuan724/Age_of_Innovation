@@ -85,22 +85,25 @@ export function ScienceBoard({ state, name, actor, choosingLevels, send }: Props
                                 </rect>
                             )}
 
-                            {/* 每一级上的标记：同一级的人挤在一起，一行最多 3 个 */}
-                            {LEVEL_Y.map((y, level) => {
+                            {/* 每个人的标记：同一级的人挤在一起，一行最多 3 个。
+                                所有标记排在同一层、key 是"谁的"，前进时是同一个元素换位置，CSS 让它滑过去 */}
+                            {LEVEL_Y.flatMap((y, level) => {
                                 const players = here(level);
-                                // 标记摆在格子里印的数字右边；同一级的人挤在一起
+                                // 标记摆在格子里印的数字右边
                                 const x0 = level === 12 ? cx : cx + 11;
                                 return players.map((p, k) => {
                                     const row = Math.floor(k / 3), inRow = Math.min(3, players.length - row * 3);
                                     const x = x0 + ((k % 3) - (inRow - 1) / 2) * 25;
-                                    return (
-                                        <g key={p.key}>
-                                            <title>{`${p.who}：${DISCIPLINE_NAME[d]} ${level} 级`}</title>
-                                            <Disc color={p.color} x={x} y={y - 3 + row * 15.5} r={DISC_R} />
-                                        </g>
-                                    );
+                                    return { p, level, x, y: y - 3 + row * 15.5 };
                                 });
-                            })}
+                            })
+                                .sort((a, b) => a.p.key.localeCompare(b.p.key))
+                                .map(({ p, level, x, y }) => (
+                                    <g key={p.key}>
+                                        <title>{`${p.who}：${DISCIPLINE_NAME[d]} ${level} 级`}</title>
+                                        <Disc color={p.color} x={x} y={y} r={DISC_R} />
+                                    </g>
+                                ))}
 
                             {/* 学者退回供应区：点塔下面那段台阶（梯形），这门学科前进 1 级。只在能做时出现，平时看不出来 */}
                             {(() => {

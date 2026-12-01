@@ -4,6 +4,7 @@ import { assetUrl, reportMissing } from "./assets.ts";
 import { STRUCTURE_NAME, TERRAIN_NAME } from "./labels.ts";
 import "./boards.css";
 import { BOARD, HEX_R, HEX_W, LABEL_DY, boardLabels, hexCenter, hexPoints, outlinePath, type ReachableHex } from "./mapView.ts";
+import { useChangedHexes } from "./anim.tsx";
 import { Piece } from "./pieces.tsx";
 
 /** 地形图是 214 × 248 像素，宽对齐格子宽度，高按比例 */
@@ -31,6 +32,8 @@ export function MapBoard({ geo, state, name, reach, targets, selected, onHexClic
     const reachById = new Map(reach.map((r) => [r.id, r]));
     const land = geo.hexes.filter((h) => !h.river);
     const color = (seat: Seat) => TERRAIN_COLOR[state.players[seat].homeTerrain];
+    // 这一步里变了的格子：闪一下；新建筑落下来、新地形淡入
+    const justChanged = useChangedHexes(state);
 
     return (
         <svg
@@ -73,6 +76,8 @@ export function MapBoard({ geo, state, name, reach, targets, selected, onHexClic
                             {changed && (
                                 <>
                                     <image
+                                        key={terrain}
+                                        className={justChanged.has(h.id) ? "terrain-in" : undefined}
                                         href={url} x={c.x - HEX_W / 2} y={c.y - TILE_H / 2} width={HEX_W} height={TILE_H}
                                         preserveAspectRatio="none" onError={() => reportMissing(url)}
                                     />
@@ -140,8 +145,9 @@ export function MapBoard({ geo, state, name, reach, targets, selected, onHexClic
                     const s = state.hexes[h.id]?.structure;
                     if (!s) return null;
                     const c = hexCenter(h.row, h.col);
+                    // key 里带上建筑种类：升级时换成一个新元素，新建筑从上面落下来
                     return (
-                        <g key={h.id}>
+                        <g key={`${h.id}-${s.type}`} className={justChanged.has(h.id) ? "piece-drop" : undefined}>
                             {/* 中立建筑是浅色木头，下面垫一圈主人的颜色 */}
                             {s.neutral && <ellipse cx={c.x} cy={c.y + 12} rx={17} ry={5.5} fill={color(s.owner)} stroke="rgba(0,0,0,.5)" />}
                             <Piece type={s.type} color={s.neutral ? undefined : color(s.owner)} x={c.x} y={c.y + 2} scale={1.45} />
@@ -153,6 +159,16 @@ export function MapBoard({ geo, state, name, reach, targets, selected, onHexClic
                             )}
                         </g>
                     );
+                })}
+            </g>
+
+            {/* 第 6.5 层：刚变了的格子闪两下金光（key 带版本号，每一步都重新播） */}
+            <g aria-hidden className="hex-flashes">
+                {[...justChanged].map((id) => {
+                    const h = geo.byId[id];
+                    if (!h) return null;
+                    const c = hexCenter(h.row, h.col);
+                    return <polygon key={`${id}-${state.version}`} className="hex-flash" points={hexPoints(c.x, c.y, HEX_R - 3)} />;
                 })}
             </g>
 

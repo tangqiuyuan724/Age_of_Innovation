@@ -669,6 +669,72 @@ td.finalsheet-total { font: 800 28px/1 var(--sans); color: #FFFFFF; }
 .finalsheet-foot { display: flex; align-items: flex-end; gap: 24px; padding: 14px 28px 20px; }
 .finalsheet-foot p { flex: 1; max-width: 60em; font-size: 12px; color: var(--text-2); }
 
+/* ---------- 动画 ----------
+   都是一次性的：元素刚出现、或者刚加上某个 class 的时候播一遍。哪些东西"刚变了"由 anim.tsx 比较前后两次的游戏状态算出来 */
+
+/* 新建筑：从上面落下来，落地时压扁一点再弹回 */
+.piece-drop { animation: piece-drop .6s cubic-bezier(.25, .9, .35, 1) both; transform-box: fill-box; transform-origin: 50% 100%; }
+@keyframes piece-drop {
+    0% { transform: translateY(-34px) scale(1.06); opacity: 0; }
+    35% { opacity: 1; }
+    60% { transform: translateY(0) scale(1.08, .86); }
+    78% { transform: translateY(-3px) scale(.97, 1.04); }
+    100% { transform: none; }
+}
+/* 改造：新地形淡入 */
+.terrain-in { animation: terrain-in .5s ease-out both; }
+@keyframes terrain-in { from { opacity: 0; } }
+/* 刚变了的格子：金光闪两下 */
+.hex-flash { fill: rgba(245, 196, 81, .25); stroke: var(--pick); stroke-width: 3; pointer-events: none; animation: hex-flash 1.4s ease-out forwards; }
+@keyframes hex-flash {
+    0%, 40% { opacity: 1; }
+    20%, 60% { opacity: .25; }
+    100% { opacity: 0; }
+}
+/* 学科轨、航行轨、改造轨上的标记：换一级时滑过去 */
+.disc { transition: transform .55s cubic-bezier(.3, 1.25, .5, 1); }
+
+/* 数字滚动时旁边飘起的 +3 / -2 */
+.anum { position: relative; display: inline-block; }
+.anum-delta {
+    position: absolute; left: 50%; bottom: 70%; transform: translateX(-50%);
+    font: 800 11px/1 var(--sans); font-style: normal; white-space: nowrap; pointer-events: none;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, .8);
+    animation: float-up 1.2s ease-out forwards;
+}
+.anum-up { color: #7CEFA6; }
+.anum-down { color: #FF8F7E; }
+@keyframes float-up {
+    0% { opacity: 0; transform: translate(-50%, 6px); }
+    15% { opacity: 1; }
+    100% { opacity: 0; transform: translate(-50%, -14px); }
+}
+
+/* 轮到你：顶栏那一句从上面滑进来，行动面板亮一下 */
+.status-mine { animation: turn-in .5s ease-out; }
+@keyframes turn-in { from { opacity: .2; transform: translateY(-8px); } }
+.actions-mine { animation: actions-glow 1.2s ease-out; }
+@keyframes actions-glow { 0% { box-shadow: 0 0 0 2px var(--pick), 0 0 40px rgba(245, 196, 81, .45); } }
+
+/* 回合奖励板块被拿走：弹一下，小方块落上去 */
+.bonus-taken { animation: bonus-pop .45s cubic-bezier(.3, 1.4, .5, 1); }
+@keyframes bonus-pop { 0% { transform: scale(.92); } }
+.bonus-cube { animation: cube-drop .5s cubic-bezier(.3, 1.4, .5, 1) both; }
+@keyframes cube-drop { 0% { opacity: 0; transform: translateY(-14px); } }
+
+/* 页签切换、抽屉展开：内容淡入、往上滑一点 */
+.side .panel-body, .public .panel-body { animation: panel-in .25s ease-out; }
+@keyframes panel-in { from { opacity: 0; transform: translateY(6px); } }
+.drawer-body { animation: drawer-in .3s ease-out; }
+@keyframes drawer-in { from { opacity: 0; transform: translateY(14px); } }
+.more-panel, .hexpanel, .actions .bookform, .actions .free-panel { animation: pop-in .18s ease-out; }
+@keyframes pop-in { from { opacity: 0; scale: .96; } }
+.actions .bookform, .actions .free-panel { transform-origin: bottom left; }
+
+/* 终局计分表：从中间放大出来 */
+.finalsheet[open] { animation: sheet-in .4s cubic-bezier(.2, .9, .3, 1.1); }
+@keyframes sheet-in { from { opacity: 0; transform: scale(.92) translateY(12px); } }
+
 @media (prefers-reduced-motion: reduce) {
     .aoi-root *, .aoi-root *::before, .aoi-root *::after { animation: none !important; transition: none !important; }
 }

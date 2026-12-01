@@ -2,6 +2,8 @@ import {
     BUILDINGS_TOTAL, PLANNING_DISPLAYS, TOOLS_PER_SPADE,
     type BuildingType, type PlayerState, type SetupOptions,
 } from "@aoi/engine/aoi";
+import { useEffect, useRef, useState } from "react";
+import { usePrevious } from "./anim.tsx";
 import { TERRAIN_COLOR } from "./colors.ts";
 import { assetUrl, reportMissing } from "./assets.ts";
 import { describeBundle, factionTitle, innovationTitle, palaceTitle } from "./describe.ts";
@@ -117,6 +119,9 @@ export function PlayerBoard({ p, name, isMe, options }: Props) {
                     </g>
                 ))}
 
+                {/* 能量变了：紫色小球沿弧线从一个碗飞到另一个碗 */}
+                <PowerFlow seat={p.seat} power={p.power} />
+
                 {/* 还没建的建筑 */}
                 {/* 鼠标停在建筑上：建筑往上浮起来，露出格子上印的收入（建出这一座以后每轮多拿的） */}
                 {pieces.filter((x) => x.onBoard).map(({ b, pos, i }) => {
@@ -175,4 +180,64 @@ function tokenSpots(n: number): { x: number; y: number }[] {
 function boardSummary(p: PlayerState): string {
     const left = (Object.keys(SLOTS) as BuildingType[]).map((b) => `${STRUCTURE_NAME[b]}剩 ${p.buildingsLeft[b]}`).join("，");
     return `${left}；能量碗 ${p.power.join(" / ")}；航行 ${p.sailing} 级，改造 ${p.terraforming} 级；创新板块 ${p.innovations.length} 块`;
+}
+
+/** 一个飞着的能量球：从哪个碗到哪个碗、第几个（越往后出发越晚） */
+interface Orb { from: number; to: number; k: number }
+
+/**
+ * 能量在碗之间移动的动画。比较上一次和这一次三个碗里的数量，推出大概怎么走的：
+ *   碗 I 少了 n 个 → n 个球从 I 飞到 II；碗 III 多了 n 个 → n 个球从 II 飞到 III；
+ *   碗 III 少了 n 个（花掉了）→ n 个球从 III 飞回 I。
+ * 只是示意，不追求和规则一一对应；一次最多飞 6 个。换了查看的人不播
+ */
+function PowerFlow({ seat, power }: { seat: number; power: readonly [number, number, number] }) {
+    const prev = usePrevious({ seat, power });
+    const [flight, setFlight] = useState<{ orbs: Orb[]; key: number } | null>(null);
+
+    useEffect(() => {
+        if (!prev || prev.seat !== seat || prev.power === power) return;
+        const [a0, , a2] = prev.power, [b0, , b2] = power;
+        const orbs: Orb[] = [];
+        const add = (from: number, to: number, n: number) => {
+            for (let i = 0; i < Math.min(n, 6); i++) orbs.push({ from, to, k: orbs.length });
+        };
+        add(0, 1, a0 - b0);
+        if (b2 > a2) add(1, 2, b2 - a2);
+        if (b2 < a2) add(2, 0, a2 - b2);
+        if (orbs.length === 0) return;
+        setFlight({ orbs, key: performance.now() });
+        // 最后一个球落地以后把它们拿掉
+        const t = setTimeout(() => setFlight(null), 700 + orbs.length * 70);
+        return () => clearTimeout(t);
+    }, [seat, power]);
+
+    if (flight === null) return null;
+    return (
+        <g className="power-flow" aria-hidden>
+            {flight.orbs.map(({ from, to, k }) => {
+                const a = BOWLS[from], b = BOWLS[to];
+                // 弧线：中点往上抬，几个球错开一点，不叠成一个
+                const mx = (a.x + b.x) / 2 + (k % 3 - 1) * 14, my = Math.min(a.y, b.y) - 110 - (k % 2) * 20;
+                const path = `M${a.x} ${a.y} Q${mx} ${my} ${b.x} ${b.y}`;
+                return <PowerOrb key={`${flight.key}-${k}`} path={path} delay={k * 0.07} />;
+            })}
+        </g>
+    );
+}
+
+/** 一个能量球：放上去的时候开始沿 path 飞（SVG 自带的动画 SMIL；begin="indefinite" 表示等我们叫它开始） */
+function PowerOrb({ path, delay }: { path: string; delay: number }) {
+    const move = useRef<SVGAnimateMotionElement>(null);
+    const fade = useRef<SVGAnimateElement>(null);
+    useEffect(() => {
+        move.current?.beginElementAt(delay);
+        fade.current?.beginElementAt(delay);
+    }, [delay]);
+    return (
+        <circle r={13} fill="#9A6BE0" stroke="#2A1540" strokeWidth={2} opacity={0}>
+            <animateMotion ref={move} path={path} dur="0.55s" begin="indefinite" fill="freeze" calcMode="spline" keyTimes="0;1" keySplines="0.4 0 0.2 1" />
+            <animate ref={fade} attributeName="opacity" values="0;1;1;0" keyTimes="0;0.15;0.8;1" dur="0.6s" begin="indefinite" fill="freeze" />
+        </circle>
+    );
 }

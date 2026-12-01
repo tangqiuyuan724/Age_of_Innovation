@@ -211,7 +211,7 @@ export function Table({ state, name, me, send, log, notice, onCloseNotice, tools
                         </button>
                     </div>
                 </div>
-                <div className={`panel-body side-${sideTab}`}>
+                <div key={sideTab} className={`panel-body side-${sideTab}`}>
                     {sideTab === "players"
                         ? <PlayerList state={state} name={name} me={me} meLabel={meLabel ?? (send ? "操作中" : "你")} offline={offline} viewed={viewed} onView={setViewed} />
                         : log ? <GameLog entries={log} state={state} namer={namer} /> : <p className="muted">预览页没有日志。</p>}
@@ -261,7 +261,7 @@ export function Table({ state, name, me, send, log, notice, onCloseNotice, tools
                         ))}
                     </div>
                 </div>
-                <div className={`panel-body public-${tab}`}>
+                <div key={tab} className={`panel-body public-${tab}`}>
                     {tab === "science" && (
                         <>
                             <ScienceBoard

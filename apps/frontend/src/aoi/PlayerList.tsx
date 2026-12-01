@@ -1,4 +1,5 @@
 import { DISCIPLINES, TOOLS_PER_SPADE, incomeOf, type GameState, type PlayerState, type Seat } from "@aoi/engine/aoi";
+import { AnimatedNumber } from "./anim.tsx";
 import { TERRAIN_COLOR } from "./colors.ts";
 import { BookIcon, CoinIcon, KeyIcon, PowerIcon, ToolIcon } from "./icons.tsx";
 import { BOOK_NAME, CITY_TILE_LABEL, DISCIPLINE_NAME, TERRAIN_NAME, factionName } from "./labels.ts";
@@ -46,7 +47,7 @@ export function PlayerList({ state, name, me, meLabel, offline = [], viewed, onV
                                     {seat === me && <em>{meLabel}</em>}
                                     {offline.includes(seat) && <em className="pcard-offline" title="掉线了，等 TA 回来">离线</em>}
                                 </span>
-                                <span className="pcard-vp" aria-label={`${p ? p.vp : 0} 分`}><span className="num">{p ? p.vp : "—"}</span></span>
+                                <span className="pcard-vp" aria-label={`${p ? p.vp : 0} 分`}><span className="num">{p ? <AnimatedNumber value={p.vp} /> : "—"}</span></span>
                             </span>
                             {p === undefined ? <span className="pcard-sub">还没选派系</span> : <Holdings p={p} color={color} status={status} on={active || deciding} />}
                         </button>
@@ -72,19 +73,19 @@ function Holdings({ p, color, status, on }: { p: PlayerState; color: string; sta
             <span className="pcard-grid">
                 <span className="pcard-power" title={`能量碗 I / II / III：${p.power.join(" / ")}（碗 III 里的能量可以用）`}>
                     <PowerIcon size={16} />
-                    <b className="num">{p.power[0]}</b><b className="num">{p.power[1]}</b><b className="num pcard-power-ready">{p.power[2]}</b>
+                    <b className="num"><AnimatedNumber value={p.power[0]} /></b><b className="num"><AnimatedNumber value={p.power[1]} /></b><b className="num pcard-power-ready"><AnimatedNumber value={p.power[2]} /></b>
                 </span>
-                <span title="钥匙"><KeyIcon size={16} /><b className="num">{p.keys}</b></span>
-                <span title="工具"><ToolIcon size={16} /><b className="num">{p.tools}</b></span>
-                <span title="金币"><CoinIcon size={16} /><b className="num">{p.coins}</b></span>
-                <span title="手上的学者"><ScholarIcon color={color} size={16} /><b className="num">{p.scholars}</b></span>
-                <span title="还没用的桥"><BridgeIcon color={color} size={22} /><b className="num">{p.bridges}</b></span>
+                <span title="钥匙"><KeyIcon size={16} /><b className="num"><AnimatedNumber value={p.keys} /></b></span>
+                <span title="工具"><ToolIcon size={16} /><b className="num"><AnimatedNumber value={p.tools} /></b></span>
+                <span title="金币"><CoinIcon size={16} /><b className="num"><AnimatedNumber value={p.coins} /></b></span>
+                <span title="手上的学者"><ScholarIcon color={color} size={16} /><b className="num"><AnimatedNumber value={p.scholars} /></b></span>
+                <span title="还没用的桥"><BridgeIcon color={color} size={22} /><b className="num"><AnimatedNumber value={p.bridges} /></b></span>
             </span>
 
             <span className="pcard-books">
                 {DISCIPLINES.map((d) => (
                     <span key={d} className={p.books[d] === 0 ? "pcard-book-none" : undefined} title={`${BOOK_NAME[d]}书`}>
-                        <BookIcon color={d} /><b className="num">{p.books[d]}</b>
+                        <BookIcon color={d} /><b className="num"><AnimatedNumber value={p.books[d]} /></b>
                     </span>
                 ))}
             </span>

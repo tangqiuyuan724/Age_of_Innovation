@@ -108,7 +108,13 @@ export function Piece({ type, color, x, y, scale = 1, look = "map" }: PieceProps
  */
 export function Disc({ color, x, y, r }: { color: string; x: number; y: number; r: number }) {
     const w = (2 * r) / 0.29;
-    return <image className="disc" href={pieceSprite("cube", color)} x={x - w * 0.5} y={y - w * 0.537} width={w} height={w} />;
+    // 位置写在 transform 里（不写在 x、y 上）：换了一级时 CSS 能让它平滑地挪过去
+    return (
+        <image
+            className="disc" href={pieceSprite("cube", color)} width={w} height={w}
+            style={{ transform: `translate(${(x - w * 0.5).toFixed(1)}px, ${(y - w * 0.537).toFixed(1)}px)` }}
+        />
+    );
 }
 
 /** 学者：小木人（用在 SVG 里）。(x, y) 是底边中点，h 是大约的高度。小木人在图上占 46% 高 */
