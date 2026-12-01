@@ -94,7 +94,7 @@ body:has(.aoi-root.table) { overflow: hidden; }
    └───────────┴────────────────────────────────┘ */
 .aoi-root.table {
     position: relative;
-    height: 100vh; min-width: 1240px;
+    height: 100vh; min-width: 1240px; box-sizing: border-box;   /* 下边的 10px 留白算在 100vh 里面，不然整页多出 10px、能被滚动 */
     display: grid;
     grid-template-columns: var(--side-w) minmax(0, 1fr) var(--pub-w);
     grid-template-rows: auto minmax(0, 1fr) auto;
@@ -116,6 +116,9 @@ body:has(.aoi-root.table) { overflow: hidden; }
     opacity: .16;
 }
 .aoi-root.table > * { position: relative; z-index: 1; }
+/* 提示条浮在桌面上面，不占格子。上面那条规则会把它也改成 relative，
+   它就成了网格里多出来的一行，排在最下面（看不见），把整张桌面往上顶、底下空出一截 */
+.aoi-root.table > .toasts { position: fixed; z-index: 40; }
 
 /* ---------- 面板 ---------- */
 .panel {
