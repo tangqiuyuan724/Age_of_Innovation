@@ -19,6 +19,8 @@ const LEVEL_Y = [749, 694, 644, 581, 531, 467, 417, 352, 292, 249, 206, 162, 75]
 const SPACE_DX = [-30, 30, -30, 30];
 const SPACE_Y = [815, 815, 899, 899];
 const DISC_R = 14.5;
+/** 塔下面台阶（梯形）的上边 y：点这里把学者退回供应区 */
+const STAIRS_TOP = 933;
 
 interface Props {
     state: GameState;
@@ -100,6 +102,21 @@ export function ScienceBoard({ state, name, actor, choosingLevels, send }: Props
                                 });
                             })}
 
+                            {/* 学者退回供应区：点塔下面那段台阶（梯形），这门学科前进 1 级。只在能做时出现，平时看不出来 */}
+                            {(() => {
+                                const ret = list.at(-1);
+                                if (!ret || ret.error !== null) return null;
+                                return (
+                                    <g className="science-return" role="button" tabIndex={0}
+                                        aria-label={`学者退回供应区，${DISCIPLINE_NAME[d]}前进 1 级`}
+                                        onClick={() => send!(ret.move)}>
+                                        <title>{`学者退回供应区：${DISCIPLINE_NAME[d]}前进 1 级`}</title>
+                                        <polygon points={`${cx - 20},${STAIRS_TOP} ${cx + 20},${STAIRS_TOP} ${cx + 48},${H - 2} ${cx - 48},${H - 2}`} />
+                                        <text x={cx} y={STAIRS_TOP + 24}>+1</text>
+                                    </g>
+                                );
+                            })()}
+
                             {/* 学者格 */}
                             {state.board.scholarSpaces[d].map((seat, k) => {
                                 const x = cx + SPACE_DX[k], y = SPACE_Y[k];
@@ -131,19 +148,6 @@ export function ScienceBoard({ state, name, actor, choosingLevels, send }: Props
                     );
                 })}
             </svg>
-            {/* 学者退回供应区：每门学科一个小按钮，只在能做时出现 */}
-            {DISCIPLINES.some((d) => choices(d).at(-1)?.error === null) && (
-                <p className="science-return">
-                    {DISCIPLINES.map((d) => {
-                        const ret = choices(d).at(-1);
-                        return ret && ret.error === null ? (
-                            <button key={d} type="button" className="btn btn-small" title={`学者退回供应区，${DISCIPLINE_NAME[d]}前进 1 级`} onClick={() => send!(ret.move)}>
-                                退回 +1
-                            </button>
-                        ) : <span key={d} />;
-                    })}
-                </p>
-            )}
         </section>
     );
 }

@@ -34,8 +34,14 @@ export function LocalPlay() {
             onCloseNotice={clearNotice}
             tools={
                 <>
-                    <AutoPlay ended={state.phase === "ended"} />
-                    <button type="button" className="btn btn-quiet" disabled={steps.length === 0 || auto !== null} onClick={undoLocal}>撤销一步</button>
+                    {/* 正在随机走的时候，"停下"放在外面，不用打开菜单就能点 */}
+                    {auto !== null && <AutoPlay ended={state.phase === "ended"} />}
+                    <button type="button" className="btn btn-icon" title="撤销一步" disabled={steps.length === 0 || auto !== null} onClick={undoLocal}>↶ 撤销</button>
+                </>
+            }
+            more={
+                <>
+                    {auto === null && <AutoPlay ended={state.phase === "ended"} />}
                     <button type="button" className="btn btn-quiet" onClick={quitLocalGame}>结束试玩</button>
                 </>
             }

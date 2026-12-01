@@ -2,26 +2,31 @@ import "./aoi.css";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { getLegalMoves, type GameState, type HexId, type Move, type Seat } from "@aoi/engine/aoi";
 import { HEX_KINDS, NO_MENU, innovationTiles, menuTargets, type MenuState } from "./actionMenu.ts";
+import { ActionPanel, StatusLine } from "./ActionPanel.tsx";
 import { ActionRow } from "./ActionRow.tsx";
 import { useMissingAssets } from "./assets.ts";
 import type { Namer } from "./describe.ts";
 import { DisplayBoard } from "./DisplayBoard.tsx";
-import { FeedTabs } from "./FeedTabs.tsx";
 import { FinalScoreSheet } from "./FinalScoreSheet.tsx";
 import { GameLog, type LogEntry } from "./GameLog.tsx";
 import { HexPanel } from "./HexPanel.tsx";
 import { InnovationBoard } from "./InnovationBoard.tsx";
 import { MapBoard } from "./MapBoard.tsx";
+import { MoreMenu } from "./MoreMenu.tsx";
 import { NeutralPanel } from "./NeutralPanel.tsx";
 import { boardLabels, mapGeometry, reachableEmpty } from "./mapView.ts";
 import { decisionTargets, passChoices } from "./options.ts";
 import { PlayerBoard } from "./PlayerBoard.tsx";
 import { PlayerList } from "./PlayerList.tsx";
-import { PromptBar } from "./PromptBar.tsx";
 import { RoundTrack } from "./RoundTrack.tsx";
 import { ScienceBoard } from "./ScienceBoard.tsx";
 import { SetupPanel } from "./SetupPanel.tsx";
 import { BonusTiles, CityAndPalaceTiles } from "./SupplyTiles.tsx";
+import { PHASE_NAME } from "./labels.ts";
+
+/** 右边公共版图的几页 */
+type PublicTab = "science" | "display" | "supply";
+const PUBLIC_TABS: [PublicTab, string][] = [["science", "学科"], ["display", "创新 · 能力"], ["supply", "奖励 · 城市 · 宫殿"]];
 
 interface Props {
     state: GameState;
@@ -37,25 +42,27 @@ interface Props {
     /** 提示（比如引擎拒绝了一条指令） */
     notice?: string | null;
     onCloseNotice?: () => void;
-    /** 提示条右边的按钮 */
+    /** 顶栏右边一直露在外面的东西（撤销、房间码……） */
     tools?: ReactNode;
+    /** 顶栏最右「⋯」菜单里的按钮（随机走、结束试玩、离开房间……） */
+    more?: ReactNode;
     /** 玩家卡片上"我"的标签。默认：能操作时是"操作中"（本地试玩，大家轮流坐到电脑前），只读预览是"你" */
     meLabel?: string;
     /** 联机时掉线了的座位，玩家卡片上标"离线" */
     offline?: readonly Seat[];
-    /** 提示条上要不要"回大厅"的链接。联机时离开房间要点"离开房间"，就不要这个链接 */
+    /** 「⋯」菜单里要不要"回大厅"的链接。联机时离开房间要点"离开房间"，就不要这个链接 */
     lobbyLink?: boolean;
 }
 
 /**
- * 整张桌面，照实物摆：
- *   上：提示条（轮到谁、做什么）
- *   左：地图（回合轨、书本行动、能量行动都画在地图贴图上）　右：学科板、能力板块、回合奖励板块、城市和宫殿板块　最右：玩家 / 日志两个页签
- *   地图下面：正在查看的那位玩家的玩家板（开局时是选组合 / 轮抽）
+ * 整张桌面，一屏放下、不滚动（深色应用风）：
+ *   顶栏：品牌 │ 第几轮 │ 现在轮到谁、做什么 │ 撤销等工具、「⋯」菜单
+ *   左：玩家卡片、事件日志　中：地图（回合轨、书本行动、能量行动画在地图贴图上）　右：公共版图，分页签看
+ *   下：抽屉（可以收起），规划板 │ 供应区 │ 行动面板 三块并排
  *   游戏结束时：终局计分表盖在最上面
  * 预览页、本地试玩、联机共用这一个组件：预览页没有 send；本地试玩的 send 交给浏览器里的引擎；联机的 send 发给服务器
  */
-export function Table({ state, name, me, send, log, notice, onCloseNotice, tools, meLabel, offline, lobbyLink = true }: Props) {
+export function Table({ state, name, me, send, log, notice, onCloseNotice, tools, more, meLabel, offline, lobbyLink = true }: Props) {
     const geo = mapGeometry(state.options.mapId);
     const labels = useMemo(() => boardLabels(geo), [geo]);
     const namer: Namer = { name, hex: (id) => labels[id] ?? id };
@@ -71,6 +78,9 @@ export function Table({ state, name, me, send, log, notice, onCloseNotice, tools
     // 游戏结束时盖在桌面上的计分表。收起以后，点提示条上的"看终局计分"再打开
     const ended = state.phase === "ended" && state.finalScores !== null;
     const [showFinal, setShowFinal] = useState(true);
+    // 右边公共版图看哪一页；底部抽屉开着还是收起
+    const [tab, setTab] = useState<PublicTab>("science");
+    const [drawerOpen, setDrawerOpen] = useState(true);
 
     // 换人操作了（本地试玩时轮到下一个人），就切到这个人的玩家板
     useEffect(() => {
@@ -117,15 +127,47 @@ export function Table({ state, name, me, send, log, notice, onCloseNotice, tools
     const showReach = targets.size === 0 && state.phase !== "setup";
     const viewedPlayer = state.players[viewed];
     const choosingSetup = d !== undefined && (d.kind === "pickSet" || d.kind === "draftPick");
+    // 现在等操作的人做事（抽屉收起时，把手上提醒一下）
+    const isMyMove = actor !== null && (d !== undefined ? d.seat === actor : state.turn?.seat === actor);
+
+    // 公共版图哪一页上有要操作的人点的东西
+    const tabWants: Record<PublicTab, boolean> = {
+        science: myDecision?.kind === "scienceLevels",
+        display: myDecision?.kind === "competency",
+        supply: (passing && canAct) || myDecision?.kind === "cityTile" || myDecision?.kind === "palaceTile",
+    };
+    // 出现了要在某一页上点的决定（选能力板块、pass 选板块……），自动翻到那一页
+    const wantedTab = (Object.keys(tabWants) as PublicTab[]).find((k) => tabWants[k]);
+    useEffect(() => {
+        if (wantedTab) setTab(wantedTab);
+    }, [wantedTab]);
+
+    const roundText = state.round === 0 ? "开局" : `第 ${state.round} 轮`;
+    const actionPanel = (
+        <ActionPanel
+            state={state} actor={actor} name={name} hexName={namer.hex} send={send}
+            legal={legal} menu={menu} onMenu={setMenu}
+            passing={passing && canAct} onPassing={(on) => { setPassing(on); setMenu(NO_MENU); }}
+            onShowFinal={ended ? () => setShowFinal(true) : undefined}
+        />
+    );
 
     return (
         <div className="aoi-root table">
-            <PromptBar
-                state={state} actor={actor} name={name} hexName={namer.hex} send={send}
-                legal={legal} menu={menu} onMenu={setMenu}
-                passing={passing && canAct} onPassing={(on) => { setPassing(on); setMenu(NO_MENU); }} tools={tools} lobbyLink={lobbyLink}
-                onShowFinal={ended ? () => setShowFinal(true) : undefined}
-            />
+            <header className="topbar">
+                <div className="brand"><span className="brand-mark">AoI</span><span className="brand-name">大创造时代</span></div>
+                <div className="round-chip"><b>{roundText}</b>{state.round > 0 && <span>{PHASE_NAME[state.phase]}</span>}</div>
+                <StatusLine state={state} actor={actor} name={name} send={send} />
+                <div className="topbar-tools">
+                    {tools}
+                    {(more || lobbyLink) && (
+                        <MoreMenu>
+                            {more}
+                            {lobbyLink && <a className="btn btn-quiet" href="#">回大厅</a>}
+                        </MoreMenu>
+                    )}
+                </div>
+            </header>
 
             {ended && showFinal && <FinalScoreSheet state={state} name={name} onClose={() => setShowFinal(false)} />}
 
@@ -146,7 +188,22 @@ export function Table({ state, name, me, send, log, notice, onCloseNotice, tools
                 </div>
             )}
 
-            <main className="table-map">
+            <aside className="side" aria-label="玩家和日志">
+                <section className="panel side-players">
+                    <div className="panel-head"><h3 className="panel-title">玩家</h3><span className="panel-note">按行动顺序 · 点一位看 TA 的规划板</span></div>
+                    <div className="panel-body">
+                        <PlayerList state={state} name={name} me={me} meLabel={meLabel ?? (send ? "操作中" : "你")} offline={offline} viewed={viewed} onView={setViewed} />
+                    </div>
+                </section>
+                <section className="panel side-log">
+                    <div className="panel-head"><h3 className="panel-title">事件日志</h3>{log && <span className="panel-note">{log.length} 步</span>}</div>
+                    <div className="panel-body">
+                        {log ? <GameLog entries={log} state={state} namer={namer} /> : <p className="muted">预览页没有日志。</p>}
+                    </div>
+                </section>
+            </aside>
+
+            <main className="stage">
                 <div className="map-wrap">
                     <MapBoard
                         geo={geo} state={state} name={name}
@@ -175,56 +232,76 @@ export function Table({ state, name, me, send, log, notice, onCloseNotice, tools
                         />
                     )}
                 </div>
-                {showReach && viewedPlayer && (
-                    <p className="map-legend">
-                        虚线框：{name(viewed)}能到达的空格和改造要几铲{reach.some((r) => r.flight) ? "（写着“飞”的要飞过去：付 1 学者，得 5 分）" : ""}。点任意格子看详情{send ? "、在那里行动" : ""}
-                    </p>
-                )}
             </main>
 
-            <aside className="table-side" aria-label="公共版图">
-                <ScienceBoard
-                    state={state} name={name}
-                    actor={canAct && !passing ? actor : null}
-                    choosingLevels={myDecision?.kind === "scienceLevels" ? { seat: myDecision.seat, id: myDecision.id } : null}
-                    send={send}
-                />
-                <NeutralPanel state={state} />
-                {/* 创新板块和能力板块是同一块展示板的上下两半，紧挨着放，看起来是一整块 */}
-                <div className="display-stack">
-                    <InnovationBoard
-                        state={state} name={name} actor={actor}
-                        picking={innovations.length > 0 && !passing
-                            ? { tiles: innovations, selected: menu.innovation, onPick: (tile) => setMenu({ ...NO_MENU, kind: "innovation", innovation: tile }) }
-                            : null}
-                    />
-                    <DisplayBoard
-                        state={state} name={name}
-                        choosing={myDecision?.kind === "competency" ? { seat: myDecision.seat, id: myDecision.id, options: myDecision.options } : null}
-                        send={send}
-                    />
+            <aside className="panel public" aria-label="公共版图">
+                <div className="panel-head">
+                    <div className="seg" role="tablist">
+                        {PUBLIC_TABS.map(([k, label]) => (
+                            <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "seg-on" : undefined} onClick={() => setTab(k)}>
+                                {label}
+                                {/* 那一页上有东西能点（比如要选能力板块），页签上亮一个小点 */}
+                                {tab !== k && tabWants[k] && <i className="seg-dot" aria-label="这一页有要你点的" />}
+                            </button>
+                        ))}
+                    </div>
                 </div>
-                <BonusTiles state={state} name={name} passing={passing && canAct ? passChoices(state, actor!) : null} send={send} />
-                <CityAndPalaceTiles
-                    state={state}
-                    choosingCity={myDecision?.kind === "cityTile" ? { id: myDecision.id, options: myDecision.options } : null}
-                    choosingPalace={myDecision?.kind === "palaceTile" ? { id: myDecision.id, options: myDecision.options } : null}
-                    send={send}
-                />
+                <div className={`panel-body public-${tab}`}>
+                    {tab === "science" && (
+                        <>
+                            <ScienceBoard
+                                state={state} name={name}
+                                actor={canAct && !passing ? actor : null}
+                                choosingLevels={myDecision?.kind === "scienceLevels" ? { seat: myDecision.seat, id: myDecision.id } : null}
+                                send={send}
+                            />
+                            <NeutralPanel state={state} />
+                        </>
+                    )}
+                    {tab === "display" && (
+                        // 创新板块和能力板块是同一块展示板的上下两半，紧挨着放，看起来是一整块
+                        <div className="display-stack">
+                            <InnovationBoard
+                                state={state} name={name} actor={actor}
+                                picking={innovations.length > 0 && !passing
+                                    ? { tiles: innovations, selected: menu.innovation, onPick: (tile) => setMenu({ ...NO_MENU, kind: "innovation", innovation: tile }) }
+                                    : null}
+                            />
+                            <DisplayBoard
+                                state={state} name={name}
+                                choosing={myDecision?.kind === "competency" ? { seat: myDecision.seat, id: myDecision.id, options: myDecision.options } : null}
+                                send={send}
+                            />
+                        </div>
+                    )}
+                    {tab === "supply" && (
+                        <>
+                            <BonusTiles state={state} name={name} passing={passing && canAct ? passChoices(state, actor!) : null} send={send} />
+                            <CityAndPalaceTiles
+                                state={state}
+                                choosingCity={myDecision?.kind === "cityTile" ? { id: myDecision.id, options: myDecision.options } : null}
+                                choosingPalace={myDecision?.kind === "palaceTile" ? { id: myDecision.id, options: myDecision.options } : null}
+                                send={send}
+                            />
+                        </>
+                    )}
+                </div>
             </aside>
 
-            <aside className="table-feed" aria-label="玩家和日志">
-                <FeedTabs
-                    players={<PlayerList state={state} name={name} me={me} meLabel={meLabel ?? (send ? "操作中" : "你")} offline={offline} viewed={viewed} onView={setViewed} />}
-                    log={log ? <GameLog entries={log} state={state} namer={namer} /> : null}
-                    logCount={log?.length ?? 0}
-                />
-            </aside>
-
-            <section className="table-boards">
-                {choosingSetup || viewedPlayer === undefined
-                    ? <SetupPanel state={state} actor={actor} name={name} send={send} />
-                    : <PlayerBoard p={viewedPlayer} name={name(viewed)} isMe={viewed === me} options={state.options} />}
+            <section className={drawerOpen ? "panel drawer" : "panel drawer drawer-closed"}>
+                <button type="button" className="drawer-handle" aria-expanded={drawerOpen} onClick={() => setDrawerOpen(!drawerOpen)}>
+                    <span>{choosingSetup || viewedPlayer === undefined ? "开局" : `${name(viewed)}的规划板`}</span>
+                    {!drawerOpen && isMyMove && <span className="drawer-mine">轮到你</span>}
+                    <i aria-hidden>{drawerOpen ? "收起 ▾" : "展开 ▴"}</i>
+                </button>
+                {drawerOpen && (
+                    <div className="drawer-body">
+                        {choosingSetup || viewedPlayer === undefined
+                            ? <SetupPanel state={state} actor={actor} name={name} send={send} />
+                            : <PlayerBoard p={viewedPlayer} name={name(viewed)} isMe={viewed === me} options={state.options} />}
+                        {actionPanel}
+                    </div>
+                )}
             </section>
         </div>
     );

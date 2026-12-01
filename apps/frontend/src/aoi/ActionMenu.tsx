@@ -128,15 +128,35 @@ export function MyTurn({ state, me, name, hexName, send, legal, menu, onMenu, pa
                 {who}：{mainDone ? "主行动做完了。还可以做自由行动，然后结束回合" : "做一个主行动"}
                 {!mainDone && <span className="prompt-hint">选一种行动，或者直接点地图格子、行动格、学者格</span>}
             </p>
-            <span className="prompt-buttons">
-                {kinds.map((k) => <KindButton key={k} state={state} me={me} send={send} legal={legal} kind={k} onMenu={onMenu} onPassing={onPassing} />)}
+            <span className="prompt-buttons action-bar">
+                {ACTION_GROUPS.map((g) => {
+                    const ks = g.kinds.filter((k) => kinds.includes(k));
+                    if (ks.length === 0) return null;
+                    return (
+                        <span key={g.label} className={`action-group action-group-${g.id}`}>
+                            <span className="action-group-label">{g.label}</span>
+                            <span className="action-group-btns">
+                                {ks.map((k) => <KindButton key={k} state={state} me={me} send={send} legal={legal} kind={k} onMenu={onMenu} onPassing={onPassing} />)}
+                            </span>
+                        </span>
+                    );
+                })}
                 {mainDone && (
-                    <button type="button" className="btn btn-primary" disabled={end === undefined} onClick={() => end && send(end)}>结束回合</button>
+                    <button type="button" className="btn btn-primary action-end" disabled={end === undefined} onClick={() => end && send(end)}>结束回合</button>
                 )}
             </span>
         </>
     );
 }
+
+/** 第 1 步的按钮分组：顶栏第二行从左到右 */
+const ACTION_GROUPS: { id: string; label: string; kinds: MenuKind[] }[] = [
+    { id: "map", label: "地图", kinds: ["build", "upgrade", "annex", "toolBridge"] },
+    { id: "board", label: "版图", kinds: ["scholar", "innovation", "power", "book", "special"] },
+    { id: "track", label: "轨道", kinds: ["sailing", "terraforming"] },
+    { id: "free", label: "自由行动", kinds: ["convert", "riverCity"] },
+    { id: "pass", label: "", kinds: ["pass"] },
+];
 
 /** 第 2 步提示条上的说明 */
 const KIND_HINT: Record<MenuKind, string> = {
@@ -182,7 +202,7 @@ function KindButton({ state, me, send, legal, kind, onMenu, onPassing }: {
     }
     return (
         <button type="button" className="btn" onClick={() => onMenu({ ...NO_MENU, kind })}>
-            {MENU_LABEL[kind]}{free && <small>自由行动</small>}
+            {MENU_LABEL[kind]}
         </button>
     );
 }

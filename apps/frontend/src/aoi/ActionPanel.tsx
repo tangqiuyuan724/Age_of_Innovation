@@ -25,23 +25,55 @@ interface Props {
     /** 正在选 pass 时拿哪块回合奖励板块 */
     passing: boolean;
     onPassing: (on: boolean) => void;
-    /** 右边的按钮（撤销、结束试玩……） */
-    tools?: ReactNode;
     /** 游戏结束后重新打开终局计分表 */
     onShowFinal?: () => void;
-    /** 右上角要不要"回大厅"的链接 */
-    lobbyLink?: boolean;
+}
+
+/** 现在要等 actor 做事吗（轮到 TA 行动，或者第一个决定是 TA 的） */
+function isMine(state: GameState, actor: Seat | null, send: unknown): boolean {
+    const d = state.pending[0];
+    return send !== undefined && actor !== null && (d !== undefined ? d.seat === actor : state.turn?.seat === actor);
 }
 
 /**
- * 顶上的提示条：现在轮到谁、要做什么。轮到操作的人时变成金色，能点的按钮都在这一条上：
- * 轮到自己时是行动列表（ActionMenu.tsx），有人在等决定时是这个决定的选项。
- * 地图格子、行动格、学者格、板块也可以直接在桌面上点
+ * 顶栏中间那一句：现在轮到谁、要做什么。轮到操作的人时前面有一块金色的"轮到你"。
+ * 只是说明，按钮都在底部抽屉的行动面板（ActionPanel）里
  */
-export function PromptBar({ state, actor, name, hexName, send, legal, menu, onMenu, passing, onPassing, tools, onShowFinal, lobbyLink = true }: Props) {
+export function StatusLine({ state, actor, name, send }: { state: GameState; actor: Seat | null; name: (seat: Seat) => string; send?: unknown }) {
     const d = state.pending[0];
     const turn = state.turn;
-    const mine = send !== undefined && actor !== null && (d !== undefined ? d.seat === actor : turn?.seat === actor);
+    const mine = isMine(state, actor, send);
+    let text: ReactNode;
+    if (state.phase === "ended") {
+        text = <>游戏结束{state.finalScores && <>：<strong>{winnerText(state.finalScores, name)}</strong></>}</>;
+    } else if (d !== undefined) {
+        text = <><strong>{name(d.seat)}</strong>{mine ? "：" : " 正在决定："}{describeDecision(d, name)}</>;
+    } else if (turn) {
+        text = mine
+            ? turn.mainActionDone
+                ? <><strong>{name(turn.seat)}</strong>：主行动做完了，还可以做自由行动，然后结束回合</>
+                : <><strong>{name(turn.seat)}</strong>：做一个主行动<span className="status-hint">在下面选一种行动，或者直接点地图格子、行动格、学者格</span></>
+            : <><strong>{name(turn.seat)}</strong> 正在行动</>;
+    } else {
+        text = "等待下一步";
+    }
+    return (
+        <p className={mine ? "status status-mine" : "status"} aria-live="polite">
+            {mine && <span className="status-badge">轮到你</span>}
+            <span className="status-text">{text}</span>
+        </p>
+    );
+}
+
+/**
+ * 底部抽屉右边的行动面板：
+ * 轮到自己时是行动列表（ActionMenu.tsx），有人在等决定时是这个决定的说明和选项，轮到别人时写在等谁。
+ * 地图格子、行动格、学者格、板块也可以直接在桌面上点
+ */
+export function ActionPanel({ state, actor, name, hexName, send, legal, menu, onMenu, passing, onPassing, onShowFinal }: Props) {
+    const d = state.pending[0];
+    const turn = state.turn;
+    const mine = isMine(state, actor, send);
 
     let body: ReactNode;
     if (state.phase === "ended") {
@@ -66,19 +98,16 @@ export function PromptBar({ state, actor, name, hexName, send, legal, menu, onMe
     } else if (turn) {
         body = mine
             ? <MyTurn state={state} me={actor!} name={name} hexName={hexName} send={send!} legal={legal} menu={menu} onMenu={onMenu} passing={passing} onPassing={onPassing} />
-            : <p className="prompt-text"><strong>{name(turn.seat)}</strong> 正在行动</p>;
+            : <p className="actions-wait">等待 <strong>{name(turn.seat)}</strong> 行动…</p>;
     } else {
-        body = <p className="prompt-text">等待下一步</p>;
+        body = <p className="actions-wait">等待下一步</p>;
     }
 
     return (
-        <header className={mine ? "prompt prompt-mine" : "prompt"} aria-live="polite">
-            <div className="prompt-body">{body}</div>
-            <div className="prompt-tools">
-                {tools}
-                {lobbyLink && <a className="prompt-back" href="#">回大厅</a>}
-            </div>
-        </header>
+        <section className={mine ? "actions actions-mine" : "actions"} aria-label="行动">
+            <h3 className="actions-title">{mine ? "轮到你 · 行动" : "行动"}</h3>
+            <div className="actions-body">{body}</div>
+        </section>
     );
 }
 
@@ -147,7 +176,7 @@ function DecisionControls({ state, d, hexName, send }: {
             return <span className="prompt-buttons">{d.rewards.map((r) => option(r, { kind: "rewardOrder", next: r }, REWARD_PACKAGE_LABEL[r]))}</span>;
         case "pickSet":
         case "draftPick":
-            return <span className="prompt-buttons">{hint("在地图下面选")}</span>;
+            return <span className="prompt-buttons">{hint("在左边选")}</span>;
         default: {
             const unhandled: never = d;
             return unhandled;

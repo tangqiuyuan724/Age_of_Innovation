@@ -55,12 +55,17 @@ export function OnlinePlay() {
                     <span className="online-code" title="房间码">房间 {room.roomId}</span>
                     {state.phase !== "ended" && (
                         <button
-                            type="button" className="btn btn-quiet" disabled={!canUndo} onClick={() => void undoMove()}
+                            type="button" className="btn btn-icon" disabled={!canUndo} onClick={() => void undoMove()}
                             title={canUndo ? "撤销你这一回合里走的最后一步" : "只能撤销自己这一回合里走的；结束回合、pass 以后就不能撤了"}
                         >
-                            撤销一步
+                            ↶ 撤销
                         </button>
                     )}
+                    {autoPlay && <span className="online-status online-auto" role="status">电脑替你走中</span>}
+                </>
+            }
+            more={
+                <>
                     {state.phase !== "ended" && (
                         <button
                             type="button" className={autoPlay ? "btn btn-quiet autoplay-running" : "btn btn-quiet"} aria-pressed={autoPlay}
