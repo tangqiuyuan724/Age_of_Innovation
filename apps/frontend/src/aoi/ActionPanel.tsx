@@ -36,7 +36,7 @@ function isMine(state: GameState, actor: Seat | null, send: unknown): boolean {
 }
 
 /**
- * 顶栏中间那一句：现在轮到谁、要做什么。轮到操作的人时前面有一块金色的"轮到你"。
+ * 顶栏中间那一句：现在轮到谁、要做什么。轮到操作的人时前面有一块象牙白的"轮到你"。
  * 只是说明，按钮都在底部抽屉的行动面板（ActionPanel）里
  */
 export function StatusLine({ state, actor, name, send, last }: {
@@ -149,9 +149,9 @@ function DecisionControls({ state, d, hexName, send }: {
         case "cityTile":
             return <span className="prompt-buttons">{hint("在右边点一种城市板块")}</span>;
         case "initialWorkshop":
-            return <span className="prompt-buttons">{hint("在地图上点一个金框格子")}</span>;
+            return <span className="prompt-buttons">{hint("在地图上点一个亮框格子")}</span>;
         case "spades":
-            return <span className="prompt-buttons">{hint(`在地图上点一个金框格子${d.canBuild ? "，可以顺带建工坊" : ""}`)}{option("skip", { kind: "spades", skip: true }, "放弃")}</span>;
+            return <span className="prompt-buttons">{hint(`在地图上点一个亮框格子${d.canBuild ? "，可以顺带建工坊" : ""}`)}{option("skip", { kind: "spades", skip: true }, "放弃")}</span>;
         case "bridge": {
             // 能架的桥一般没几座，直接列成按钮；也可以在地图上点桥的一头
             const options = bridgeOptions(state, d.seat);
@@ -164,12 +164,12 @@ function DecisionControls({ state, d, hexName, send }: {
             );
         }
         case "neutralBuilding":
-            return <span className="prompt-buttons">{hint("在地图上点一个金框格子；不是家园地形的话要用工具买铲子")}{option("skip", { kind: "neutralBuilding", skip: true }, "不放")}</span>;
+            return <span className="prompt-buttons">{hint("在地图上点一个亮框格子；不是家园地形的话要用工具买铲子")}{option("skip", { kind: "neutralBuilding", skip: true }, "不放")}</span>;
         case "placeBuilding":
             // 开局放的塔（奥马尔）、大学（僧侣）不能不放
             return (
                 <span className="prompt-buttons">
-                    {hint("在地图上点一个金框格子（自己家园地形的空格，哪里都行）")}
+                    {hint("在地图上点一个亮框格子（自己家园地形的空格，哪里都行）")}
                     {state.phase !== "setup" && option("skip", { kind: "placeBuilding", skip: true }, "不放")}
                 </span>
             );

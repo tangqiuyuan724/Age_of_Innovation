@@ -134,7 +134,7 @@ export function Table({ state, name, me, actAs, send, log, notice, onCloseNotice
     const innovations = useMemo(() => innovationTiles(legal), [legal]);
 
     const reach = useMemo(() => reachableEmpty(geo, state, viewed), [geo, state, viewed]);
-    // 地图上描金框的格子：行动列表要选的格子，或者待决策能点的格子
+    // 地图上描亮框的格子：行动列表要选的格子，或者待决策能点的格子
     const targets = useMemo(() => {
         if (menuHexes.length > 0) return new Set(menuHexes);
         return actor !== null ? decisionTargets(state, geo, actor) : new Set<HexId>();
@@ -255,7 +255,7 @@ export function Table({ state, name, me, actAs, send, log, notice, onCloseNotice
                         targets={targets}
                         selected={selected ?? menu.hex}
                         onHexClick={(id) => {
-                            // 行动列表正在选格子：点金框格子就是选它；点别的格子照常打开格子卡片
+                            // 行动列表正在选格子：点亮框格子就是选它；点别的格子照常打开格子卡片
                             if (menuHexes.includes(id)) {
                                 setMenu({ ...NO_MENU, kind: menu.kind, hex: id });
                                 setSelected(null);

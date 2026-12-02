@@ -1,7 +1,7 @@
 // 特殊行动（橙色八边形）用过以后，在八边形上盖一个叉，和能量行动格一样。
 // 引擎在 PlayerState.specialsUsed 里记着这一轮用过的特殊行动（"bonus:板块编号"、"competency:…"、"palace:…"、"innovation:…"、"faction"），
 // 每轮开始清空。下面是每张图上八边形的中心和大小（占图的宽度、高度的比例），在图上量的：
-// 用过了在这里盖叉；轮到自己、现在能做时，八边形上亮一圈金边，直接点就做（SpecialHot）。
+// 用过了在这里盖叉；轮到自己、现在能做时，八边形上亮一圈亮边，直接点就做（SpecialHot）。
 import { createContext, useContext } from "react";
 import type { Move, PlayerState, Seat } from "@aoi/engine/aoi";
 import { assetUrl, type AssetKind } from "./assets.ts";
@@ -62,7 +62,7 @@ export interface PlayCtx {
     seat: Seat | null;
     legal: readonly Move[];
     send?: (move: Move) => void;
-    /** 要选一座建筑的特殊行动（宫殿板块 3、4）：打开行动列表的"特殊行动"，地图上描金框 */
+    /** 要选一座建筑的特殊行动（宫殿板块 3、4）：打开行动列表的"特殊行动"，地图上描亮框 */
     pickSpecialHex: () => void;
 }
 export const PlayContext = createContext<PlayCtx>({ seat: null, legal: [], pickSpecialHex: () => {} });
@@ -91,7 +91,7 @@ function spotBox(kind: AssetKind, id: string | number, scale = 0.78) {
     const s = SPOTS[kind]?.[String(id)];
     if (!s) return null;
     const aspect = ASPECT[kind] ?? 1;
-    const size = s.d * scale; // 叉（marker/x 那张"已用"的八边形片）比八边形略小一点；能点的金框和八边形一样大
+    const size = s.d * scale; // 叉（marker/x 那张"已用"的八边形片）比八边形略小一点；能点的亮框和八边形一样大
     return { left: s.x - size / 2, top: s.y - (size * aspect) / 2, w: size, h: size * aspect };
 }
 
@@ -124,7 +124,7 @@ export function UsedXSvg({ kind, id, box }: { kind: AssetKind; id: string | numb
     );
 }
 
-/** 盖在一张 HTML 图片上、能直接点的特殊行动八边形（金框一闪一闪）。现在不能做就什么都不画。父元素要是 position: relative */
+/** 盖在一张 HTML 图片上、能直接点的特殊行动八边形（亮框一闪一闪）。现在不能做就什么都不画。父元素要是 position: relative */
 export function SpecialHot({ p, kind, id }: { p: PlayerState | undefined; kind: AssetKind; id: string | number }) {
     const act = useSpecialAction(p, kind, id);
     const b = spotBox(kind, id, 1);

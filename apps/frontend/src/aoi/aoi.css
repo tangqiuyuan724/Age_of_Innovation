@@ -1,6 +1,6 @@
 /* 大创造时代：深色应用风的桌面
    一屏放下、不滚动。深海军蓝底，面板半透明、细边框、圆角；地图、学科板、板块这些"实物"是扫描图。
-   颜色：玩家色 = 家园地形色；金色光晕只用来表示"现在可以点"；界面自己的强调色（页签、链接）是青色；紫色只用于能量。
+   颜色：玩家色 = 家园地形色；象牙白光晕只用来表示"现在可以点"；界面自己的强调色（页签、链接）是青色；紫色只用于能量。
    字体只用系统自带的中文字体，不从网上加载。 */
 
 body:has(.aoi-root) {
@@ -21,8 +21,8 @@ body:has(.aoi-root.table) { overflow: hidden; }
     --text-2: #9AA8BB;
     --text-3: #6B7A90;
     --accent: #5CC8F0;
-    --pick: #F5C451;
-    --pick-glow: rgba(245, 196, 81, .65);
+    --pick: #FFF1D0;
+    --pick-glow: rgba(255, 241, 208, .65);
     --power: #8B5CF6;
     --danger: #E0604E;
     /* 旧组件里还在用的名字，指到新的颜色上 */
@@ -78,9 +78,9 @@ body:has(.aoi-root.table) { overflow: hidden; }
 .aoi-root .btn:hover:not(:disabled) { background: rgba(92, 200, 240, .14); border-color: rgba(92, 200, 240, .55); }
 .aoi-root .btn:active:not(:disabled) { transform: translateY(1px); }
 .aoi-root .btn:disabled { opacity: .4; cursor: not-allowed; }
-.aoi-root .btn-primary { color: #1A1405; background: linear-gradient(#FFD978, #E8A936); border-color: var(--pick); box-shadow: 0 0 14px rgba(245, 196, 81, .35); }
+.aoi-root .btn-primary { color: #1A1405; background: linear-gradient(#FFF9EC, #E8D5AA); border-color: var(--pick); box-shadow: 0 0 14px rgba(255, 241, 208, .35); }
 .aoi-root .btn-primary small { color: rgba(26, 20, 5, .7); }
-.aoi-root .btn-primary:hover:not(:disabled) { background: linear-gradient(#FFE394, #F0B444); border-color: #FFE394; }
+.aoi-root .btn-primary:hover:not(:disabled) { background: linear-gradient(#FFFFFF, #F2E3BE); border-color: #FFFFFF; }
 .aoi-root .btn-small { height: 24px; padding: 0 8px; font-size: 11.5px; }
 .aoi-root .btn-quiet { background: transparent; color: var(--text-2); border-color: transparent; }
 .aoi-root .btn-quiet:hover:not(:disabled) { color: var(--text); }
@@ -159,13 +159,13 @@ body:has(.aoi-root.table) { overflow: hidden; }
     z-index: 30 !important;
     transition: box-shadow .3s;
 }
-.topbar:has(.status-mine) { box-shadow: inset 0 -2px 0 var(--pick), 0 6px 24px rgba(245, 196, 81, .08); }
+.topbar:has(.status-mine) { box-shadow: inset 0 -2px 0 var(--pick), 0 6px 24px rgba(255, 241, 208, .08); }
 .brand { display: flex; align-items: center; gap: 10px; padding: 0 16px; border-right: 1px solid var(--line); }
 .brand-mark {
     display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px;
     font: 800 10px/1 var(--sans); color: #0B1018;
     background: linear-gradient(135deg, #F7D57A, #D99A2B);
-    box-shadow: 0 0 14px rgba(245, 196, 81, .35);
+    box-shadow: 0 0 14px rgba(255, 241, 208, .35);
 }
 .brand-name { font: 700 14px/1 var(--serif); letter-spacing: .12em; }
 .round-chip { display: flex; align-items: center; gap: 8px; padding: 0 16px; border-right: 1px solid var(--line); white-space: nowrap; }
@@ -183,7 +183,7 @@ body:has(.aoi-root.table) { overflow: hidden; }
     color: #1A1405; background: var(--pick);
     animation: breathe 2.4s ease-in-out infinite;
 }
-@keyframes breathe { 0%, 100% { box-shadow: 0 0 0 0 rgba(245, 196, 81, .55); } 50% { box-shadow: 0 0 0 6px rgba(245, 196, 81, 0); } }
+@keyframes breathe { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 241, 208, .55); } 50% { box-shadow: 0 0 0 6px rgba(255, 241, 208, 0); } }
 .topbar-tools { display: flex; align-items: center; gap: 6px; padding: 0 12px; }
 
 /* 「⋯」菜单 */
@@ -224,7 +224,7 @@ body:has(.aoi-root.table) { overflow: hidden; }
 }
 .pcard:hover { transform: translateX(2px); border-color: var(--line-strong); }
 .pcard-viewed { outline: 1px solid rgba(92, 200, 240, .7); outline-offset: 1px; }
-.pcard-active { box-shadow: 0 0 0 1px var(--pick), 0 0 18px rgba(245, 196, 81, .25); }
+.pcard-active { box-shadow: 0 0 0 1px var(--pick), 0 0 18px rgba(255, 241, 208, .25); }
 .pcard-passed { opacity: .6; }
 .pcard-head { display: flex; align-items: center; gap: 6px; }
 .pcard-order { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; color: #FFFFFF; background: var(--seat); border: 1px solid rgba(0,0,0,.4); }
@@ -281,7 +281,7 @@ body:has(.aoi-root.table) { overflow: hidden; }
     font: 700 9px var(--sans); fill: #FFFFFF; text-anchor: middle; dominant-baseline: central;
     stroke: rgba(10,8,4,.8); stroke-width: 2.6px; paint-order: stroke;
 }
-.targets polygon { fill: rgba(245,196,81,.2); stroke: var(--pick); stroke-width: 3.2; filter: drop-shadow(0 0 4px rgba(245, 196, 81, .9)); }
+.targets polygon { fill: rgba(255,241,208,.2); stroke: var(--pick); stroke-width: 3.2; filter: drop-shadow(0 0 4px rgba(255, 241, 208, .9)); }
 .targets .selected { fill: none; stroke: #FFFFFF; stroke-width: 3.6; }
 
 /* 回合轨：叠在地图贴图左边那一条上（位置见 RoundTrack.tsx） */
@@ -312,29 +312,29 @@ body:has(.aoi-root.table) { overflow: hidden; }
 .slot-picked > button { box-shadow: 0 0 0 3px #FFFFFF, 0 0 12px rgba(255,255,255,.45); }
 .special-host { position: relative; display: block; }
 .special-x { position: absolute; pointer-events: auto; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .55)); }
-/* 现在能做的特殊行动：八边形上一圈金边，一闪一闪；点一下就做（specials.tsx 的 SpecialHot） */
+/* 现在能做的特殊行动：八边形上一圈亮边，一闪一闪；点一下就做（specials.tsx 的 SpecialHot） */
 .special-hot {
     position: absolute; padding: 0; border: 0; border-radius: 30%; background: transparent; cursor: pointer;
-    box-shadow: 0 0 0 2px var(--pick), 0 0 10px 2px rgba(245, 196, 81, .65);
+    box-shadow: 0 0 0 2px var(--pick), 0 0 10px 2px rgba(255, 241, 208, .65);
     animation: hot-pulse 1.6s ease-in-out infinite;
 }
-.special-hot:hover, .special-hot:focus-visible { background: rgba(245, 196, 81, .2); outline: none; animation: none; box-shadow: 0 0 0 3px var(--pick), 0 0 16px 4px rgba(245, 196, 81, .8); }
-@keyframes hot-pulse { 50% { box-shadow: 0 0 0 2px rgba(245, 196, 81, .55), 0 0 4px 0 rgba(245, 196, 81, .3); } }
+.special-hot:hover, .special-hot:focus-visible { background: rgba(255, 241, 208, .2); outline: none; animation: none; box-shadow: 0 0 0 3px var(--pick), 0 0 16px 4px rgba(255, 241, 208, .8); }
+@keyframes hot-pulse { 50% { box-shadow: 0 0 0 2px rgba(255, 241, 208, .55), 0 0 4px 0 rgba(255, 241, 208, .3); } }
 .special-hot-svg {
-    fill: rgba(245, 196, 81, .001); stroke: var(--pick); stroke-width: 8; cursor: pointer;
-    filter: drop-shadow(0 0 8px rgba(245, 196, 81, .8)); animation: hot-pulse-svg 1.6s ease-in-out infinite;
+    fill: rgba(255, 241, 208, .001); stroke: var(--pick); stroke-width: 8; cursor: pointer;
+    filter: drop-shadow(0 0 8px rgba(255, 241, 208, .8)); animation: hot-pulse-svg 1.6s ease-in-out infinite;
 }
-.special-hot-svg:hover, .special-hot-svg:focus-visible { fill: rgba(245, 196, 81, .22); stroke-width: 11; animation: none; outline: none; }
+.special-hot-svg:hover, .special-hot-svg:focus-visible { fill: rgba(255, 241, 208, .22); stroke-width: 11; animation: none; outline: none; }
 @keyframes hot-pulse-svg { 50% { stroke-opacity: .45; } }
-/* 规划板上轨道的下一格：金圈 + 半透明的标记，点一下推进 */
+/* 规划板上轨道的下一格：亮圈 + 半透明的标记，点一下推进 */
 .track-step { cursor: pointer; }
-.track-step circle { fill: rgba(245, 196, 81, .001); stroke: var(--pick); stroke-width: 6; stroke-dasharray: 11 7; filter: drop-shadow(0 0 6px rgba(245, 196, 81, .8)); }
+.track-step circle { fill: rgba(255, 241, 208, .001); stroke: var(--pick); stroke-width: 6; stroke-dasharray: 11 7; filter: drop-shadow(0 0 6px rgba(255, 241, 208, .8)); }
 .track-step-ghost { opacity: .35; transition: opacity .15s; }
 .track-step:hover .track-step-ghost, .track-step:focus-visible .track-step-ghost { opacity: .95; }
 .track-step:hover circle { stroke-dasharray: none; stroke-width: 8; }
 .track-step:focus-visible { outline: none; }
 .slot-x { position: absolute; width: 40%; right: 7%; top: 50%; transform: translateY(-50%); }
-@keyframes pick-pulse { 50% { box-shadow: 0 0 0 2px var(--pick), 0 0 6px rgba(245, 196, 81, .3); } }
+@keyframes pick-pulse { 50% { box-shadow: 0 0 0 2px var(--pick), 0 0 6px rgba(255, 241, 208, .3); } }
 
 /* ---------- 弹出的小卡片（格子详情、付书、转换、菜单） ---------- */
 .popover, .hexpanel {
@@ -408,17 +408,17 @@ body:has(.aoi-root.table) { overflow: hidden; }
 .pcard-area b { color: #FFFFFF; }
 .science { position: relative; filter: drop-shadow(0 10px 20px rgba(0,0,0,.5)); }
 .science-overlay { position: absolute; inset: 0; width: 100%; height: 100%; }
-.science-space { fill: rgba(245,196,81,.28); stroke: var(--pick); stroke-width: 12; cursor: pointer; }
-.science-space:hover { fill: rgba(245,196,81,.5); }
+.science-space { fill: rgba(255,241,208,.28); stroke: var(--pick); stroke-width: 12; cursor: pointer; }
+.science-space:hover { fill: rgba(255,241,208,.5); }
 .science-space-no { fill: none; stroke: rgba(255,255,255,.4); stroke-dasharray: 22 14; stroke-width: 8; cursor: not-allowed; }
-.science-pick { fill: rgba(245,196,81,.1); stroke: var(--pick); stroke-width: 16; cursor: pointer; }
-.science-pick:hover { fill: rgba(245,196,81,.25); }
+.science-pick { fill: rgba(255,241,208,.1); stroke: var(--pick); stroke-width: 16; cursor: pointer; }
+.science-pick:hover { fill: rgba(255,241,208,.25); }
 .science-pick-no { fill: rgba(0,0,0,.35); stroke: none; cursor: not-allowed; }
-/* 塔下面的台阶 = 学者退回供应区：平时一层淡金色和小"+1"，鼠标停上去变亮 */
+/* 塔下面的台阶 = 学者退回供应区：平时一层淡象牙色和小"+1"，鼠标停上去变亮 */
 .science-return { cursor: pointer; }
-.science-return polygon { fill: rgba(245, 196, 81, .10); stroke: rgba(245, 196, 81, .6); stroke-width: 2; stroke-linejoin: round; transition: fill .15s, stroke .15s; }
-.science-return text { font: 800 16px var(--sans); fill: #FFE7A6; text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: rgba(20, 14, 4, .75); stroke-width: 3.5px; pointer-events: none; }
-.science-return:hover polygon, .science-return:focus-visible polygon { fill: rgba(245, 196, 81, .32); stroke: var(--pick); }
+.science-return polygon { fill: rgba(255, 241, 208, .10); stroke: rgba(255, 241, 208, .6); stroke-width: 2; stroke-linejoin: round; transition: fill .15s, stroke .15s; }
+.science-return text { font: 800 16px var(--sans); fill: #FFF1D0; text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: rgba(20, 14, 4, .75); stroke-width: 3.5px; pointer-events: none; }
+.science-return:hover polygon, .science-return:focus-visible polygon { fill: rgba(255, 241, 208, .32); stroke: var(--pick); }
 .science-return:focus { outline: none; }
 
 .display { filter: drop-shadow(0 10px 20px rgba(0,0,0,.5)); }
@@ -556,7 +556,7 @@ body.dragging-y, body.dragging-y * { cursor: ns-resize !important; user-select: 
 .owned-annex { align-items: center; gap: 0; }
 .pboard-pile { display: inline-flex; flex-wrap: wrap; align-items: flex-end; gap: 4px; }
 
-/* 行动面板（ActionPanel.tsx）：轮到你时金边；主行动按组一行一组，pass 在最下面 */
+/* 行动面板（ActionPanel.tsx）：轮到你时亮边；主行动按组一行一组，pass 在最下面 */
 .actions {
     min-width: 0; min-height: 0; max-width: 640px; position: relative;
     display: flex; flex-direction: column; gap: 6px;
@@ -564,7 +564,7 @@ body.dragging-y, body.dragging-y * { cursor: ns-resize !important; user-select: 
     background: var(--panel-2); border: 1px solid var(--line);
     transition: border-color .3s, box-shadow .3s;
 }
-.actions-mine { border-color: rgba(245, 196, 81, .45); box-shadow: inset 0 0 0 1px rgba(245, 196, 81, .12), 0 0 24px rgba(245, 196, 81, .08); }
+.actions-mine { border-color: rgba(255, 241, 208, .45); box-shadow: inset 0 0 0 1px rgba(255, 241, 208, .12), 0 0 24px rgba(255, 241, 208, .08); }
 .actions-title { font: 700 11px/1 var(--sans); letter-spacing: .14em; color: var(--text-2); }
 .actions-mine .actions-title { color: var(--pick); }
 .actions-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; overflow: auto; }
@@ -588,7 +588,7 @@ body.dragging-y, body.dragging-y * { cursor: ns-resize !important; user-select: 
 .action-group-free .btn small { display: none; }
 .action-group-pass { grid-template-columns: 1fr; margin-top: auto; border-top: 0; padding-bottom: 0; }
 .action-group-pass .action-group-label { display: none; }
-.aoi-root .action-group-pass .btn { width: 100%; justify-content: center; height: 28px; border-color: rgba(245, 196, 81, .5); color: var(--pick); background: rgba(245, 196, 81, .07); }
+.aoi-root .action-group-pass .btn { width: 100%; justify-content: center; height: 28px; border-color: rgba(255, 241, 208, .5); color: var(--pick); background: rgba(255, 241, 208, .07); }
 .aoi-root .action-end { margin-top: auto; height: 28px; justify-content: center; }
 .menu-group { display: inline-flex; gap: 4px; }
 .menu-pop { position: relative; align-self: stretch; }
@@ -699,7 +699,7 @@ body.dragging-y, body.dragging-y * { cursor: ns-resize !important; user-select: 
 .finalsheet-table tbody tr > :first-child { border-left: 4px solid var(--seat); }
 .finalsheet-table .finalsheet-rank { width: 4.5em; text-align: center; }
 .finalsheet-table .finalsheet-who { text-align: left; }
-.finalsheet-top { background: linear-gradient(90deg, rgba(245,196,81,.18), rgba(245,196,81,0) 75%); }
+.finalsheet-top { background: linear-gradient(90deg, rgba(255,241,208,.18), rgba(255,241,208,0) 75%); }
 td.finalsheet-rank { font: 700 22px var(--sans); }
 .finalsheet-player { display: flex; align-items: center; gap: 10px; }
 .finalsheet-player b { display: block; font-size: 15px; line-height: 1.2; }
@@ -727,8 +727,8 @@ td.finalsheet-total { font: 800 28px/1 var(--sans); color: #FFFFFF; }
 /* 改造：新地形淡入 */
 .terrain-in { animation: terrain-in .5s ease-out both; }
 @keyframes terrain-in { from { opacity: 0; } }
-/* 刚变了的格子：金光闪两下 */
-.hex-flash { fill: rgba(245, 196, 81, .25); stroke: var(--pick); stroke-width: 3; pointer-events: none; animation: hex-flash 1.4s ease-out forwards; }
+/* 刚变了的格子：白光闪两下 */
+.hex-flash { fill: rgba(255, 241, 208, .25); stroke: var(--pick); stroke-width: 3; pointer-events: none; animation: hex-flash 1.4s ease-out forwards; }
 @keyframes hex-flash {
     0%, 40% { opacity: 1; }
     20%, 60% { opacity: .25; }
@@ -757,7 +757,7 @@ td.finalsheet-total { font: 800 28px/1 var(--sans); color: #FFFFFF; }
 .status-mine { animation: turn-in .5s ease-out; }
 @keyframes turn-in { from { opacity: .2; transform: translateY(-8px); } }
 .actions-mine { animation: actions-glow 1.2s ease-out; }
-@keyframes actions-glow { 0% { box-shadow: 0 0 0 2px var(--pick), 0 0 40px rgba(245, 196, 81, .45); } }
+@keyframes actions-glow { 0% { box-shadow: 0 0 0 2px var(--pick), 0 0 40px rgba(255, 241, 208, .45); } }
 
 /* 回合奖励板块被拿走：弹一下，小方块落上去 */
 .bonus-taken { animation: bonus-pop .45s cubic-bezier(.3, 1.4, .5, 1); }

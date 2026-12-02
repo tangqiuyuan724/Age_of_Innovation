@@ -1,5 +1,5 @@
 // 行动列表：轮到自己时，先列出"能做哪几种行动"（改造并建造、升级、派学者……），不带坐标；
-// 点了一种以后，再列出这种行动的具体选项（哪一格、哪一个），地图上同时描金框。
+// 点了一种以后，再列出这种行动的具体选项（哪一格、哪一个），地图上同时描亮框。
 // "能做"由引擎的 getLegalMoves 说了算：这里只是把它给的指令按种类分组。
 import type { BookActionId, GameState, HexId, InnovationId, Move, Seat } from "@aoi/engine/aoi";
 import { terrainDistance } from "@aoi/engine/aoi";

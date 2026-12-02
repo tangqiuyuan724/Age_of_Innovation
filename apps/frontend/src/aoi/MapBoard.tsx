@@ -19,7 +19,7 @@ interface Props {
     name: (seat: Seat) => string;
     /** 正在查看谁：TA 能到达的空格画虚线框，写上要几铲（要飞过去的写"飞"） */
     reach: ReachableHex[];
-    /** 现在可以点的格子（放初始工坊、用免费铲子、建桥），画金色实线框；隔河组城时是能用的河流格 */
+    /** 现在可以点的格子（放初始工坊、用免费铲子、建桥），画象牙白实线框；隔河组城时是能用的河流格 */
     targets: Set<HexId>;
     selected: HexId | null;
     /** 点了一个陆地格 */
@@ -163,7 +163,7 @@ export function MapBoard({ geo, state, name, reach, targets, selected, onHexClic
                 })}
             </g>
 
-            {/* 第 6.5 层：刚变了的格子闪两下金光（key 带版本号，每一步都重新播） */}
+            {/* 第 6.5 层：刚变了的格子闪两下白光（key 带版本号，每一步都重新播） */}
             <g aria-hidden className="hex-flashes">
                 {[...justChanged].map((id) => {
                     const h = geo.byId[id];
@@ -173,7 +173,7 @@ export function MapBoard({ geo, state, name, reach, targets, selected, onHexClic
                 })}
             </g>
 
-            {/* 第 7 层：现在可以点的格子（金色实线框）、选中的格子（白色粗框） */}
+            {/* 第 7 层：现在可以点的格子（象牙白实线框）、选中的格子（白色粗框） */}
             <g aria-hidden className="targets">
                 {geo.hexes.filter((h) => targets.has(h.id)).map((h) => {
                     const c = hexCenter(h.row, h.col);

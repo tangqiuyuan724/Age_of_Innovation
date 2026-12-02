@@ -109,7 +109,7 @@ export function PlayerBoard({ p, name, isMe, options }: Props) {
                     <SpecialHotSvg p={p} kind={options.diyBalance === true ? "factionDiy" : "faction"} id={p.faction} box={FACTION_AREA} />
                 </g>
 
-                {/* 两条轨道上的标记：放在每级左边那一格（升到这一级拿的奖励）上。能推进时，下一格亮金圈，点一下就推进 */}
+                {/* 两条轨道上的标记：放在每级左边那一格（升到这一级拿的奖励）上。能推进时，下一格亮亮圈，点一下就推进 */}
                 <g>
                     <title>{`航行轨 ${p.sailing} 级`}</title>
                     <Disc color={color} x={SAILING_X} y={SAILING_Y[Math.min(p.sailing, SAILING_Y.length - 1)]} r={19} />
@@ -227,7 +227,7 @@ function Owned({ p, color }: { p: PlayerState; color: string }) {
 }
 
 /**
- * 轨道的下一格：轮到这位玩家、引擎允许推进时，下一级的奖励格上亮一个金圈、放一个半透明的标记，点一下就推进
+ * 轨道的下一格：轮到这位玩家、引擎允许推进时，下一级的奖励格上亮一个亮圈、放一个半透明的标记，点一下就推进
  */
 function TrackStep({ p, color, track }: { p: PlayerState; color: string; track: "sailing" | "terraforming" }) {
     const ctx = useContext(PlayContext);
