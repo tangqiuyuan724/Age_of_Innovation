@@ -162,10 +162,10 @@ export function PlayerBoard({ p, name, isMe, options }: Props) {
             <div className="pboard-zone pboard-supply" aria-label="供应区">
                 <h4 className="pboard-zone-title">供应区</h4>
                 <span className="pboard-pile" title={`供应区里的学者：${p.scholarsInSupply} 个（还没拿到）`} aria-label={`供应区里的学者 ${p.scholarsInSupply} 个`}>
-                    {Array.from({ length: p.scholarsInSupply }, (_, i) => <ScholarIcon key={i} color={color} size={30} />)}
+                    {Array.from({ length: p.scholarsInSupply }, (_, i) => <ScholarIcon key={i} color={color} size={22} />)}
                 </span>
                 <span className="pboard-pile" title={`还没建的桥：${p.bridges} 座`} aria-label={`还没建的桥 ${p.bridges} 座`}>
-                    {Array.from({ length: p.bridges }, (_, i) => <BridgeIcon key={i} color={color} size={46} />)}
+                    {Array.from({ length: p.bridges }, (_, i) => <BridgeIcon key={i} color={color} size={34} />)}
                 </span>
                 {p.scholarsInSupply === 0 && p.bridges === 0 && <span className="pboard-empty">空了</span>}
             </div>
