@@ -3,12 +3,15 @@ import { TERRAIN_COLOR } from "./colors.ts";
 import { assetUrl, reportMissing } from "./assets.ts";
 import { STRUCTURE_NAME, TERRAIN_NAME } from "./labels.ts";
 import "./boards.css";
-import { BOARD, HEX_R, HEX_W, LABEL_DY, boardLabels, hexCenter, hexPoints, outlinePath, type ReachableHex } from "./mapView.ts";
+import { BOARD, HEX_R, HEX_W, LABEL_DY, boardLabels, facingCorner, hexCenter, hexPoints, outlinePath, type ReachableHex } from "./mapView.ts";
 import { useChangedHexes } from "./anim.tsx";
 import { Annex, Piece } from "./pieces.tsx";
 
 /** 地形图是 214 × 248 像素，宽对齐格子宽度，高按比例 */
 const TILE_H = HEX_W * (248 / 214);
+
+/** 桥两头伸进格子里多长（SVG 单位；一格的半径是 40） */
+const BRIDGE_OVERHANG = 5;
 
 interface Props {
     geo: MapGeometry;
@@ -119,14 +122,16 @@ export function MapBoard({ geo, state, name, reach, targets, selected, onHexClic
                 })}
             </g>
 
-            {/* 第 5 层：桥。一块木板，从一格中心附近搭到另一格中心附近 */}
+            {/* 第 5 层：桥。一块木板，从一格朝着另一格的那个角，搭到另一格朝回来的那个角（两个角正好隔一条河） */}
             <g>
                 {state.bridges.map((b, i) => {
                     const ha = geo.byId[b.a], hb = geo.byId[b.b];
-                    const a = hexCenter(ha.row, ha.col), z = hexCenter(hb.row, hb.col);
+                    const ca = hexCenter(ha.row, ha.col), cb = hexCenter(hb.row, hb.col);
+                    const a = facingCorner(ca, cb), z = facingCorner(cb, ca);
                     const mx = (a.x + z.x) / 2, my = (a.y + z.y) / 2;
                     const angle = (Math.atan2(z.y - a.y, z.x - a.x) * 180) / Math.PI;
-                    const len = Math.hypot(z.x - a.x, z.y - a.y) * 0.62;
+                    // 两头各往格子里多伸一点，看起来是搭在两岸上
+                    const len = Math.hypot(z.x - a.x, z.y - a.y) + 2 * BRIDGE_OVERHANG;
                     const c = color(b.owner);
                     return (
                         <g key={i} transform={`translate(${mx.toFixed(1)} ${my.toFixed(1)}) rotate(${angle.toFixed(1)})`} className="bridge">

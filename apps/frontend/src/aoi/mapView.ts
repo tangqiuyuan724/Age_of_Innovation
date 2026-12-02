@@ -70,6 +70,19 @@ function corner(cx: number, cy: number, r: number, k: number): { x: number; y: n
     return { x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) };
 }
 
+/**
+ * 格子 from 朝着格子 to 的那个角（六个角里离 to 最近的）。
+ * 能架桥的两格隔着两格河、正好角对着角，两个角之间是一个半径（HEX_R）长
+ */
+export function facingCorner(from: { x: number; y: number }, to: { x: number; y: number }): { x: number; y: number } {
+    let best = corner(from.x, from.y, HEX_R, 0);
+    for (let k = 1; k < 6; k++) {
+        const p = corner(from.x, from.y, HEX_R, k);
+        if (Math.hypot(p.x - to.x, p.y - to.y) < Math.hypot(best.x - to.x, best.y - to.y)) best = p;
+    }
+    return best;
+}
+
 /** 尖顶六边形的 6 个顶点，拼成 SVG polygon 的 points 字符串 */
 export function hexPoints(cx: number, cy: number, r: number): string {
     const pts: string[] = [];
