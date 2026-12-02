@@ -25,6 +25,7 @@ function LocalStart() {
     const notice = useLocalGame((s) => s.notice);
     const [playerCount, setPlayerCount] = useState(3);
     const [mode, setMode] = useState<StartMode>("sets");
+    const [reverse, setReverse] = useState(false);
     const [rules, setRules] = useState<FactionRules>(OFFICIAL_RULES);
     // 种子决定这一局的随机结果（派系、板块怎么摆）。同一个种子开出来的局一模一样，方便重现问题
     const [seed, setSeed] = useState(() => `试玩-${Math.floor(Math.random() * 100000)}`);
@@ -34,7 +35,10 @@ function LocalStart() {
 
     const start = () => {
         const finalNames = names.slice(0, playerCount).map((n, i) => n.trim() || `玩家${i + 1}`);
-        startLocalGame({ kind: "new", options: { playerCount, mapId, setupMode: SETUP_MODES[mode], ...rules }, seed }, finalNames);
+        // 逆序选择：轮抽的顺序换成逆序蛇形（后手先拿）
+        const base = SETUP_MODES[mode];
+        const setupMode: SetupMode = base.kind === "draft" && reverse ? { ...base, order: "reverseSnake" } : base;
+        startLocalGame({ kind: "new", options: { playerCount, mapId, setupMode, ...rules }, seed }, finalNames);
     };
 
     return (
@@ -52,7 +56,7 @@ function LocalStart() {
                 <section className="ui-panel ui-pad">
                     <h2 className="panel-heading">开局设置</h2>
                     <GameSetupForm
-                        mode={mode} onMode={setMode} rules={rules} onRules={setRules}
+                        mode={mode} onMode={setMode} reverse={reverse} onReverse={setReverse} rules={rules} onRules={setRules}
                         playerCount={playerCount} onPlayerCount={setPlayerCount}
                     />
                 </section>

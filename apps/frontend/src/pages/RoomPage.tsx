@@ -86,6 +86,7 @@ function WaitingRoom() {
     const error = useOnline((s) => s.error);
     const reconnecting = useOnline((s) => s.reconnecting);
     const [mode, setMode] = useState<StartMode>("sets");
+    const [reverse, setReverse] = useState(false);
     const [rules, setRules] = useState<FactionRules>(OFFICIAL_RULES);
     const [copied, setCopied] = useState<string | null>(null);
 
@@ -150,10 +151,10 @@ function WaitingRoom() {
                 {isHost ? (
                     <>
                         <h2 className="panel-heading">开局设置</h2>
-                        <GameSetupForm mode={mode} onMode={setMode} rules={rules} onRules={setRules} />
+                        <GameSetupForm mode={mode} onMode={setMode} reverse={reverse} onReverse={setReverse} rules={rules} onRules={setRules} />
                         <button
                             type="button" className="ui-btn ui-btn-primary ui-btn-lg start-btn" disabled={seats.length < 2}
-                            onClick={() => void startGame(mode, rules)}
+                            onClick={() => void startGame(mode, rules, reverse)}
                         >
                             {seats.length < 2 ? "至少 2 个人才能开始" : `开始游戏（${seats.length} 人）`}
                         </button>

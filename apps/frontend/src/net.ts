@@ -329,14 +329,14 @@ function onUndone({ state }: Undone) {
 /** 开局方式：固定组合 / 轮抽 / 全摆轮抽（和服务器 GameRoom.ts 的 StartMessage 一样） */
 export type StartMode = "sets" | "draft" | "draftAll";
 
-/** 房主开局：开局方式，和两个派系规则开关（派系强化包、DIY 平衡） */
-export async function startGame(setupMode: StartMode, rules: { enhanced: boolean; diyBalance: boolean }) {
+/** 房主开局：开局方式，两个派系规则开关（派系强化包、DIY 平衡），逆序选择（轮抽时后手先拿） */
+export async function startGame(setupMode: StartMode, rules: { enhanced: boolean; diyBalance: boolean }, reverse = false) {
     const { room, reconnecting } = get();
     if (!room) return;
     if (reconnecting) return set({ error: RECONNECTING_TEXT });
     set({ error: null });
     try {
-        await room.request("start", { setupMode, ...rules });
+        await room.request("start", { setupMode, reverse, ...rules });
     } catch (e) {
         set({ error: requestErrorText(e) });
     }

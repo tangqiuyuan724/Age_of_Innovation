@@ -262,6 +262,8 @@ body:has(.site) { margin: 0; max-width: none; padding: 0; background: #0B1018; }
 .setup-form .ui-kicker { margin-bottom: 8px; }
 .setup-note { margin-top: 8px; font-size: 12.5px; }
 .mode-picks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+/* 轮抽的逆序选择开关：在开局方式下面 */
+.setup-form .reverse-switch { margin-top: 8px; }
 .mode-pick {
     display: grid; gap: 4px; align-content: start; padding: 12px 14px; border-radius: 12px; cursor: pointer; text-align: left;
     color: var(--text); background: rgba(255, 255, 255, .03); border: 1px solid var(--line);
