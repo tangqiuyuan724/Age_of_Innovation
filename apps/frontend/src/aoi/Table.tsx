@@ -62,7 +62,7 @@ interface Props {
  * 整张桌面，一屏放下、不滚动（深色应用风）：
  *   顶栏：品牌 │ 第几轮 │ 现在轮到谁、做什么 │ 撤销等工具、「⋯」菜单
  *   左：玩家卡片、事件日志　中：地图（回合轨、书本行动、能量行动画在地图贴图上）　右：公共版图，分页签看
- *   下：抽屉（可以收起），规划板 │ 供应区 │ 行动面板 三块并排
+ *   下：抽屉（可以收起），规划板 │ 当前拥有 │ 供应区 │ 行动面板并排；标题和"收起"竖着放在最右边一窄条
  *   游戏结束时：终局计分表盖在最上面
  * 预览页、本地试玩、联机共用这一个组件：预览页没有 send；本地试玩的 send 交给浏览器里的引擎；联机的 send 发给服务器
  */
@@ -342,7 +342,7 @@ export function Table({ state, name, me, actAs, send, log, notice, onCloseNotice
                 <button type="button" className="drawer-handle" aria-expanded={drawerOpen} onClick={() => setDrawerOpen(!drawerOpen)}>
                     <span>{choosingSetup || viewedPlayer === undefined ? "开局" : `${name(viewed)}的规划板`}</span>
                     {!drawerOpen && isMyMove && <span className="drawer-mine">轮到你</span>}
-                    <i aria-hidden>{drawerOpen ? "收起 ▾" : "展开 ▴"}</i>
+                    <i aria-hidden>{drawerOpen ? "收起" : "展开 ▴"}</i>
                 </button>
                 {drawerOpen && (
                     <div className="drawer-body">
