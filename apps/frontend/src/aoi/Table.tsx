@@ -85,8 +85,9 @@ export function Table({ state, name, me, actAs, send, log, notice, onCloseNotice
     // 右边公共版图看哪一页；底部抽屉开着还是收起
     const [tab, setTab] = useState<PublicTab>("science");
     const [drawerOpen, setDrawerOpen] = useState(true);
-    // 抽屉高度：拖抽屉上边缘调；不拖就用 CSS 里的默认值（--drawer-h）
-    const [drawerH, onGripDown, resetDrawerH] = useDrawerHeight();
+    // 抽屉高度：拖抽屉上边缘调；左边栏宽度：拖它的右边缘调。不拖就用 CSS 里的默认值（--drawer-h、--side-w）
+    const [drawerH, onGripDown, resetDrawerH] = useDragSize(DRAWER_SIZE);
+    const [sideW, onSideGripDown, resetSideW] = useDragSize(SIDE_SIZE);
     // 左边栏看玩家还是日志；上次看日志时有几步（撤销、重新开局后日志变短了，也跟着变小）
     const [sideTab, setSideTab] = useState<"players" | "log">("players");
     const logCount = log?.length ?? 0;
@@ -176,7 +177,13 @@ export function Table({ state, name, me, actAs, send, log, notice, onCloseNotice
 
     return (
         <PlayContext.Provider value={play}>
-        <div className="aoi-root table" style={drawerH === null ? undefined : { ["--drawer-h" as string]: `${drawerH}px` }}>
+        <div
+            className="aoi-root table"
+            style={{
+                ...(drawerH === null ? {} : { ["--drawer-h" as string]: `${drawerH}px` }),
+                ...(sideW === null ? {} : { ["--side-w" as string]: `${sideW}px` }),
+            }}
+        >
             <PieceFilters />
             <header className="topbar">
                 <div className="brand"><span className="brand-mark">AoI</span><span className="brand-name">大创造时代</span></div>
@@ -213,6 +220,10 @@ export function Table({ state, name, me, actAs, send, log, notice, onCloseNotice
             )}
 
             <aside className="panel side" aria-label="玩家和日志">
+                <div
+                    className="side-grip" role="separator" aria-orientation="vertical" aria-label="拖动调整左边栏宽度"
+                    title="左右拖动调整宽度（双击恢复默认）" onPointerDown={onSideGripDown} onDoubleClick={resetSideW}
+                />
                 <div className="panel-head">
                     <div className="seg" role="tablist">
                         <button type="button" role="tab" aria-selected={sideTab === "players"} className={sideTab === "players" ? "seg-on" : undefined} onClick={() => setSideTab("players")}>
@@ -367,48 +378,59 @@ function lastTurnText(log: LogEntry[], state: GameState, namer: Namer): string |
     return `上一回合 · ${namer.name(seat)}：${moves.join("；")}`;
 }
 
-const DRAWER_H_KEY = "aoi-drawer-h";
-/** 抽屉最矮多少；最高不超过窗口的 60%，地图总要留一块 */
-const DRAWER_MIN = 130;
+/**
+ * 拖边缘调大小的面板：底部抽屉的高度（拖上边缘）、左边玩家 / 日志栏的宽度（拖右边缘）。
+ * 拖完记在浏览器里，下次打开还是这个大小；双击边缘恢复默认（CSS 里的 --drawer-h、--side-w）
+ */
+interface DragSize {
+    /** 记在 localStorage 里用的名字 */
+    key: string;
+    /** "y"：往上拖变大（抽屉）；"x"：往右拖变大（左边栏） */
+    axis: "x" | "y";
+    min: number;
+    /** 最大多少：按窗口大小算 */
+    max: () => number;
+    /** 按住的那条边属于哪个元素：从它量出开始拖时的大小 */
+    measure: (grip: HTMLElement) => HTMLElement | null | undefined;
+}
 
-function savedDrawerHeight(): number | null {
+function savedSize(key: string): number | null {
     try {
-        const v = Number(localStorage.getItem(DRAWER_H_KEY));
+        const v = Number(localStorage.getItem(key));
         return Number.isFinite(v) && v > 0 ? v : null;
     } catch {
         return null;
     }
 }
 
-/**
- * 抽屉高度：按住抽屉上边缘上下拖。抽屉变高，地图那一行就变矮，地图、学科板按剩下的地方自己缩放；
- * 抽屉里的规划板也是按抽屉高度缩放的。记在浏览器里，下次打开还是这个高度；双击恢复默认
- */
-function useDrawerHeight(): [number | null, (e: ReactPointerEvent<HTMLDivElement>) => void, () => void] {
-    const [height, setHeight] = useState<number | null>(savedDrawerHeight);
-    const clamp = (h: number) => Math.round(Math.min(Math.max(h, DRAWER_MIN), window.innerHeight * 0.6));
+function useDragSize({ key, axis, min, max, measure }: DragSize): [number | null, (e: ReactPointerEvent<HTMLDivElement>) => void, () => void] {
+    const [size, setSize] = useState<number | null>(() => savedSize(key));
+    const clamp = (v: number) => Math.round(Math.min(Math.max(v, min), Math.max(min, max())));
 
     const onDown = (e: ReactPointerEvent<HTMLDivElement>) => {
         e.preventDefault();
         const grip = e.currentTarget;
-        const body = grip.parentElement?.querySelector<HTMLElement>(".drawer-body");
-        if (!body) return;
-        const startY = e.clientY;
-        const startH = body.getBoundingClientRect().height;
-        let last = startH;
+        const el = measure(grip);
+        if (!el) return;
+        const rect = el.getBoundingClientRect();
+        const start = axis === "y" ? e.clientY : e.clientX;
+        const startSize = axis === "y" ? rect.height : rect.width;
+        let last = startSize;
         grip.setPointerCapture(e.pointerId);
+        document.body.classList.add(axis === "y" ? "dragging-y" : "dragging-x");
         const move = (ev: PointerEvent) => {
-            last = clamp(startH - (ev.clientY - startY));
-            setHeight(last);
+            last = axis === "y" ? clamp(startSize - (ev.clientY - start)) : clamp(startSize + (ev.clientX - start));
+            setSize(last);
         };
         const up = () => {
             grip.removeEventListener("pointermove", move);
             grip.removeEventListener("pointerup", up);
             grip.removeEventListener("pointercancel", up);
+            document.body.classList.remove("dragging-x", "dragging-y");
             try {
-                localStorage.setItem(DRAWER_H_KEY, String(last));
+                localStorage.setItem(key, String(last));
             } catch {
-                // 存不了就算了：只是下次打开回到默认高度
+                // 存不了就算了：只是下次打开回到默认大小
             }
         };
         grip.addEventListener("pointermove", move);
@@ -417,21 +439,33 @@ function useDrawerHeight(): [number | null, (e: ReactPointerEvent<HTMLDivElement
     };
 
     const reset = () => {
-        setHeight(null);
+        setSize(null);
         try {
-            localStorage.removeItem(DRAWER_H_KEY);
+            localStorage.removeItem(key);
         } catch {
             // 同上
         }
     };
 
-    // 窗口变矮了，存下来的高度可能超过 60%：跟着缩
+    // 窗口变小了，存下来的大小可能超过上限：跟着缩
     useEffect(() => {
-        const fit = () => setHeight((h) => (h === null ? h : clamp(h)));
+        const fit = () => setSize((v) => (v === null ? v : clamp(v)));
         fit();
         window.addEventListener("resize", fit);
         return () => window.removeEventListener("resize", fit);
     }, []);
 
-    return [height, onDown, reset];
+    return [size, onDown, reset];
 }
+
+/** 抽屉：最矮 130；最高不超过窗口的 60%，地图总要留一块。抽屉变高，地图那一行变矮，地图、学科板自己缩放 */
+const DRAWER_SIZE: DragSize = {
+    key: "aoi-drawer-h", axis: "y", min: 130, max: () => window.innerHeight * 0.6,
+    measure: (grip) => grip.parentElement?.querySelector<HTMLElement>(".drawer-body"),
+};
+
+/** 左边玩家 / 日志栏：最窄 200；最宽 520，也不超过窗口的 32% */
+const SIDE_SIZE: DragSize = {
+    key: "aoi-side-w", axis: "x", min: 200, max: () => Math.min(520, window.innerWidth * 0.32),
+    measure: (grip) => grip.parentElement,
+};

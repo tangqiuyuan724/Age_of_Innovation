@@ -487,6 +487,19 @@ body:has(.aoi-root.table) { overflow: hidden; }
     border-radius: 2px; background: var(--line-strong); transition: background .15s;
 }
 .drawer-grip:hover::after, .drawer-grip:active::after { background: var(--accent); }
+/* 左边栏右边缘：左右拖调宽度。把手是竖着的一小条，在左边栏和地图之间的空隙里 */
+.side-grip {
+    position: absolute; z-index: 5; top: 0; bottom: 0; right: -11px; width: 12px;
+    cursor: ew-resize; touch-action: none;
+}
+.side-grip::after {
+    content: ""; position: absolute; top: 50%; left: 4px; width: 4px; height: 44px; margin-top: -22px;
+    border-radius: 2px; background: var(--line-strong); transition: background .15s;
+}
+.side-grip:hover::after, .side-grip:active::after { background: var(--accent); }
+/* 拖的时候整页都显示拖动的光标，也不会选中文字 */
+body.dragging-x, body.dragging-x * { cursor: ew-resize !important; user-select: none; }
+body.dragging-y, body.dragging-y * { cursor: ns-resize !important; user-select: none; }
 .drawer-handle {
     flex: none; display: flex; align-items: center; gap: 8px; padding: 7px 12px;
     border: 0; border-bottom: 1px solid var(--line); background: transparent; cursor: pointer;
