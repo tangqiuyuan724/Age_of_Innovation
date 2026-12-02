@@ -2,7 +2,7 @@
 // 棋子（建筑、学者、方块）是 3D 模型渲染的图（tools/assets/render_pieces.py）；桥还是用 SVG 画的木条。
 import { useId } from "react";
 import type { StructureType } from "@aoi/engine/aoi";
-import { NEUTRAL_WOOD, TERRAIN_COLOR, shade } from "./colors.ts";
+import { TERRAIN_COLOR, shade } from "./colors.ts";
 import { assetUrl, reportMissing, type AssetKind } from "./assets.ts";
 
 interface ArtProps {
@@ -51,7 +51,7 @@ function colorKey(color?: string): string {
     return "neutral";
 }
 
-type SpriteKind = StructureType | "scholar" | "cube" | "marker";
+type SpriteKind = StructureType | "scholar" | "cube" | "marker" | "annex";
 
 export function pieceSprite(kind: SpriteKind, color?: string): string {
     return `/game-assets/piece/${kind}-${colorKey(color)}.png`;
@@ -185,9 +185,19 @@ export function CubeIcon({ color, size = 20 }: { color: string; size?: number })
     return <SpriteIcon kind="cube" color={color} size={size} fit={0.363} cy={0.537} />;
 }
 
-/** 中立附楼：一个浅色木头小方块（手上还没放出去的） */
+/** 附楼：紫色楔形块（手上还没放出去的）。附楼是中立的，谁的都一个颜色 */
 export function AnnexIcon({ size = 22 }: { size?: number }) {
-    return <CubeIcon color={NEUTRAL_WOOD} size={size} />;
+    return <SpriteIcon kind="annex" size={size} fit={0.32} cy={0.564} />;
+}
+
+/** 地图上建筑旁边的附楼（用在 SVG 里）：底面中心落在 (x, y)，scale 和 Piece 的一样 */
+export function Annex({ x, y, scale = 1 }: { x: number; y: number; scale?: number }) {
+    const w = SPRITE_SPAN * UNIT * scale;
+    return (
+        <g className="piece annex" filter="url(#piece-map)">
+            <image href={pieceSprite("annex")} x={x - w * SPRITE_ANCHOR.x} y={y - w * SPRITE_ANCHOR.y} width={w} height={w} />
+        </g>
+    );
 }
 
 /** 桥：一根木条 */

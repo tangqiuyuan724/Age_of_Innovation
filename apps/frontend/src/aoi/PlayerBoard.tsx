@@ -1,14 +1,15 @@
 import {
-    BUILDINGS_TOTAL, PLANNING_DISPLAYS, TOOLS_PER_SPADE,
+    BUILDINGS_TOTAL, DISCIPLINES, PLANNING_DISPLAYS, TOOLS_PER_SPADE,
     type BuildingType, type PlayerState, type SetupOptions,
 } from "@aoi/engine/aoi";
 import { useEffect, useRef, useState } from "react";
-import { usePrevious } from "./anim.tsx";
+import { AnimatedNumber, usePrevious } from "./anim.tsx";
 import { UsedX, UsedXSvg, specialUsed } from "./specials.tsx";
 import { TERRAIN_COLOR } from "./colors.ts";
 import { assetUrl, reportMissing } from "./assets.ts";
 import { describeBundle, factionTitle, innovationTitle, palaceTitle } from "./describe.ts";
-import { COMPETENCY_LABEL, STRUCTURE_NAME, TERRAIN_NAME, factionName } from "./labels.ts";
+import { BookIcon, CoinIcon, KeyIcon, ToolIcon } from "./icons.tsx";
+import { BONUS_TILE_LABEL, BOOK_NAME, CITY_TILE_LABEL, COMPETENCY_LABEL, STRUCTURE_NAME, TERRAIN_NAME, factionName } from "./labels.ts";
 import { AnnexIcon, Art, BridgeIcon, Disc, FactionToken, Piece, ScholarIcon } from "./pieces.tsx";
 
 // 规划板的图是 1400 × 734 像素，7 块规划板的排法一样。下面的坐标都是在图上量的，
@@ -56,8 +57,8 @@ interface Props {
 /**
  * 下面的玩家板：这位玩家的规划板，派系板压在能量区上方。
  * 还没建的建筑、能量碗里的能量、航行轨和改造轨的标记、宫殿板块、研发了的创新板块摆在板子上；
- * 板子下面一条放能力板块、供应区里的学者、还没用的桥。
- * 资源和分数都在右边的玩家卡片上，回合奖励板块在右边的回合奖励区
+ * 板子右边两栏：当前拥有（资源、板块、附楼）和供应区（还没拿到的学者、还没建的桥）。
+ * 分数和收入在左边的玩家卡片上
  */
 export function PlayerBoard({ p, name, isMe, options }: Props) {
     const color = TERRAIN_COLOR[p.homeTerrain];
@@ -144,26 +145,72 @@ export function PlayerBoard({ p, name, isMe, options }: Props) {
                 })}
             </svg>
 
-            {/* 板子下面一条：能力板块、供应区里的学者、还没用的桥、手上的附楼 */}
-            <div className="pboard-supply">
-                <ul className="pboard-comps" aria-label="能力板块">
-                    {p.competencies.map((c) => (
-                        <li key={c} className="special-host"><Art kind="competency" id={c} alt={COMPETENCY_LABEL[c].text} />{specialUsed(p, "competency", c) && <UsedX kind="competency" id={c} />}</li>
-                    ))}
-                </ul>
-                <span className="pboard-pile" title={`供应区里的学者：${p.scholarsInSupply} 个`} aria-label={`供应区里的学者 ${p.scholarsInSupply} 个`}>
+            {/* 当前拥有：手上的资源、拿到的板块、还没放出去的附楼 */}
+            <Owned p={p} color={color} />
+
+            {/* 供应区：还没拿到的学者、还没建的桥 */}
+            <div className="pboard-zone pboard-supply" aria-label="供应区">
+                <h4 className="pboard-zone-title">供应区</h4>
+                <span className="pboard-pile" title={`供应区里的学者：${p.scholarsInSupply} 个（还没拿到）`} aria-label={`供应区里的学者 ${p.scholarsInSupply} 个`}>
                     {Array.from({ length: p.scholarsInSupply }, (_, i) => <ScholarIcon key={i} color={color} size={30} />)}
                 </span>
-                <span className="pboard-pile" title={`还没用的桥：${p.bridges} 座`} aria-label={`还没用的桥 ${p.bridges} 座`}>
+                <span className="pboard-pile" title={`还没建的桥：${p.bridges} 座`} aria-label={`还没建的桥 ${p.bridges} 座`}>
                     {Array.from({ length: p.bridges }, (_, i) => <BridgeIcon key={i} color={color} size={46} />)}
                 </span>
-                {p.annexes > 0 && (
-                    <span className="pboard-pile" title={`手上的附楼：${p.annexes} 个。点地图上自己的建筑放附楼（用一次主行动）`} aria-label={`手上的附楼 ${p.annexes} 个`}>
-                        {Array.from({ length: p.annexes }, (_, i) => <AnnexIcon key={i} size={26} />)}
-                    </span>
-                )}
+                {p.scholarsInSupply === 0 && p.bridges === 0 && <span className="pboard-empty">空了</span>}
             </div>
         </section>
+    );
+}
+
+/**
+ * 当前拥有：金币、工具、手上的学者、钥匙、四色书；回合奖励板块、能力板块、城市板块；手上的附楼。
+ * 和右边的供应区（还没拿到手的）分开放
+ */
+function Owned({ p, color }: { p: PlayerState; color: string }) {
+    return (
+        <div className="pboard-zone pboard-owned" aria-label="当前拥有">
+            <h4 className="pboard-zone-title">当前拥有</h4>
+            <div className="owned-top">
+                {p.bonusTile !== null && (
+                    <span className="special-host owned-bonus" title={`回合奖励板块：${BONUS_TILE_LABEL[p.bonusTile].text}`}>
+                        <Art kind="bonus" id={p.bonusTile} alt={`回合奖励板块：${BONUS_TILE_LABEL[p.bonusTile].text}`} />
+                        {specialUsed(p, "bonus", p.bonusTile) && <UsedX kind="bonus" id={p.bonusTile} />}
+                    </span>
+                )}
+                <div className="owned-res">
+                    <span title="金币"><CoinIcon size={20} /><b className="num"><AnimatedNumber value={p.coins} /></b></span>
+                    <span title="工具"><ToolIcon size={20} /><b className="num"><AnimatedNumber value={p.tools} /></b></span>
+                    <span title="手上的学者"><ScholarIcon color={color} size={20} /><b className="num"><AnimatedNumber value={p.scholars} /></b></span>
+                    <span title="城市钥匙"><KeyIcon size={20} /><b className="num"><AnimatedNumber value={p.keys} /></b></span>
+                    {DISCIPLINES.map((d) => (
+                        <span key={d} className={p.books[d] === 0 ? "owned-none" : undefined} title={`${BOOK_NAME[d]}书`}>
+                            <BookIcon color={d} /><b className="num"><AnimatedNumber value={p.books[d]} /></b>
+                        </span>
+                    ))}
+                </div>
+            </div>
+            {(p.competencies.length > 0 || p.cityTiles.length > 0 || p.annexes > 0) && (
+                <ul className="owned-tiles" aria-label="能力板块、城市板块和附楼">
+                    {p.competencies.map((c) => (
+                        <li key={c} className="special-host owned-comp">
+                            <Art kind="competency" id={c} alt={`能力板块：${COMPETENCY_LABEL[c].text}`} />
+                            {specialUsed(p, "competency", c) && <UsedX kind="competency" id={c} />}
+                        </li>
+                    ))}
+                    {p.cityTiles.map((c, k) => (
+                        <li key={`city-${k}`} className="owned-city">
+                            <Art kind="cityTile" id={c} alt={`城市板块：${CITY_TILE_LABEL[c] ?? c}`} />
+                        </li>
+                    ))}
+                    {p.annexes > 0 && (
+                        <li className="pboard-pile owned-annex" title={`手上的附楼：${p.annexes} 个。点地图上自己的建筑放附楼（用一次主行动）`} aria-label={`手上的附楼 ${p.annexes} 个`}>
+                            {Array.from({ length: p.annexes }, (_, i) => <AnnexIcon key={i} size={34} />)}
+                        </li>
+                    )}
+                </ul>
+            )}
+        </div>
     );
 }
 

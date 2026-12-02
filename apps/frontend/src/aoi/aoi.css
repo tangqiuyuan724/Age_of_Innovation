@@ -476,13 +476,13 @@ body:has(.aoi-root.table) { overflow: hidden; }
 .drawer-mine { padding: 2px 8px; border-radius: 999px; font-size: 11px; letter-spacing: .1em; color: #1A1405; background: var(--pick); }
 .drawer-body {
     height: var(--drawer-h); padding: 8px 10px;
-    display: grid; grid-template-columns: auto minmax(340px, 1fr); gap: 12px;
+    display: grid; grid-template-columns: minmax(0, auto) minmax(300px, 1fr); gap: 12px;
 }
 
-/* 规划板这一块自己再分两列：板子 │ 供应区 */
-.pboard { height: 100%; min-height: 0; display: grid; grid-template-columns: auto 118px; grid-template-rows: minmax(0, 1fr); gap: 12px; }
+/* 规划板这一块自己再分三列：板子 │ 当前拥有 │ 供应区 */
+.pboard { height: 100%; min-height: 0; display: grid; grid-template-columns: minmax(0, auto) 228px 104px; grid-template-rows: minmax(0, 1fr); gap: 10px; }
 .pboard-caption { display: none; }
-.pboard-svg { display: block; height: 100%; width: auto; border-radius: 8px; filter: drop-shadow(0 10px 20px rgba(0,0,0,.5)); }
+.pboard-svg { display: block; height: 100%; width: auto; max-width: 100%; border-radius: 8px; filter: drop-shadow(0 10px 20px rgba(0,0,0,.5)); }
 .pboard-svg .piece { pointer-events: none; }
 /* 规划板上的建筑：鼠标停上去往上浮，露出格子上印的收入（PlayerBoard.tsx 的 pboard-piece） */
 .pboard-svg .pboard-piece { pointer-events: bounding-box; cursor: help; }
@@ -496,14 +496,30 @@ body:has(.aoi-root.table) { overflow: hidden; }
 }
 .pboard-faction { filter: drop-shadow(0 4px 6px rgba(0,0,0,.45)); }
 .pboard-innov { filter: drop-shadow(0 3px 5px rgba(0,0,0,.4)); }
-.pboard-supply {
-    display: flex; flex-direction: column; align-items: flex-start; gap: 12px;
+/* 当前拥有、供应区：两个一样的小格子，标题在左上角 */
+.pboard-zone {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 10px;
     min-height: 0; padding: 10px; border-radius: 10px; overflow: auto;
     background: var(--panel-2); border: 1px solid var(--line);
 }
-.pboard-supply::before { content: "供应区"; font: 700 11px/1 var(--sans); letter-spacing: .14em; color: var(--text-2); }
-.pboard-comps { display: flex; flex-wrap: wrap; gap: 6px; }
-.pboard-comps li { width: 64px; filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); }
+.pboard-zone-title { margin: 0; font: 700 11px/1 var(--sans); letter-spacing: .14em; color: var(--text-2); }
+.pboard-empty { font-size: 12px; color: var(--text-3); }
+/* 供应区里是还没拿到手的东西：颜色压暗一点，和"当前拥有"分开 */
+.pboard-supply { background: rgba(255, 255, 255, .015); border-style: dashed; }
+.pboard-supply .pboard-pile { opacity: .82; }
+
+.pboard-owned { gap: 8px; }
+.owned-top { display: flex; align-items: flex-start; gap: 10px; width: 100%; }
+.owned-bonus { flex: none; width: 32px; filter: drop-shadow(0 2px 3px rgba(0,0,0,.45)); }
+.owned-res { flex: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 8px; }
+.owned-res span { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.owned-res b { font: 700 15px/1 var(--sans); color: var(--text); }
+.owned-res .icon-book { width: auto; height: 20px; }
+.owned-res .owned-none { opacity: .38; }
+.owned-tiles { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.owned-comp { width: 50px; filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); }
+.owned-city { width: 34px; filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); }
+.owned-annex { align-items: center; gap: 0; }
 .pboard-pile { display: inline-flex; flex-wrap: wrap; align-items: flex-end; gap: 4px; }
 
 /* 行动面板（ActionPanel.tsx）：轮到你时金边；主行动按组一行一组，pass 在最下面 */

@@ -3,6 +3,7 @@
 放进 apps/frontend/public/game-assets/piece/，地图、规划板、学科板上的木头棋子都用这些图。
 
 每种棋子 × 8 种颜色（7 种家园地形 + 中立），一张 256 × 256 的透明 PNG，文件名是"种类-颜色.png"。
+附楼（紫色楔形块）没有模型，在这里用几个三角形拼出来，只有一张 annex-neutral.png。
 所有图用同一个相机、同一个比例：模型的底面中心都落在图上同一个点（ANCHOR），前端按这个点摆。
 
 这里自己写了一个很小的渲染器（只用 numpy 和 Pillow），不用装 3D 软件：
@@ -41,6 +42,9 @@ PIECES: dict[str, tuple[str, float]] = {
     "marker": ("390895.obj", 0.95),  # 状态标记
     "cube": ("E9B96C.obj", 0.62),  # 轨道标记
 }
+
+# 没有模型、在这里直接拼出来的棋子：种类 -> 颜色（只出一种颜色，文件名照样是"种类-neutral.png"）
+ANNEX_COLOR = "#8048D0"  # 附楼：紫色楔形块（中立的，谁拿到都一样）
 
 # 棋子的颜色：比地形色（colors.ts 的 TERRAIN_COLOR）更鲜艳，和地图、规划板上印的画面分得开
 COLORS: dict[str, str] = {
@@ -178,18 +182,35 @@ def render(tris: np.ndarray, color: str) -> Image.Image:
     return Image.fromarray(img, "RGBA").resize((SIZE, SIZE), Image.Resampling.LANCZOS)
 
 
+def wedge(length: float = 0.7, depth: float = 0.5, height: float = 0.42, yaw: float = -100) -> np.ndarray:
+    """楔形块（附楼）：底面是长方形，后边高、前边贴地，两头是直角三角形。
+    再绕竖直方向转 yaw 度，让一头的三角形和斜面都朝着相机，一眼看得出是楔形"""
+    x, z = length / 2, depth / 2
+    a, b, c, d = (-x, 0, -z), (x, 0, -z), (x, 0, z), (-x, 0, z)  # 底面四个角（后左、后右、前右、前左）
+    e, f = (-x, height, -z), (x, height, -z)  # 后面那条高的棱
+    quads = [(a, b, c, d), (a, b, f, e), (e, f, c, d)]  # 底面、后面、斜面
+    tris = [(q[0], q[1], q[2]) for q in quads] + [(q[0], q[2], q[3]) for q in quads]
+    tris += [(a, d, e), (b, c, f)]  # 左右两个三角形
+    t = math.radians(yaw)
+    turn = np.array([[math.cos(t), 0, math.sin(t)], [0, 1, 0], [-math.sin(t), 0, math.cos(t)]])
+    return np.array(tris, dtype=float) @ turn.T
+
+
 def find_model(suffix: str) -> Path | None:
     matches = [p for p in MODELS.glob("*.obj") if p.name.endswith(suffix)]
     return matches[0] if len(matches) == 1 else None
 
 
 def main() -> int:
+    OUT.mkdir(parents=True, exist_ok=True)
+    # 附楼不用模型，先画出来
+    render(wedge(), ANNEX_COLOR).save(OUT / "annex-neutral.png", optimize=True)
+    made = 1
+    print("  annex：楔形块")
     if not MODELS.is_dir():
         print(f"找不到模型文件夹 {MODELS.relative_to(ROOT)}", file=sys.stderr)
         return 1
-    OUT.mkdir(parents=True, exist_ok=True)
     missing = []
-    made = 0
     for kind, (suffix, longest) in PIECES.items():
         path = find_model(suffix)
         if path is None:

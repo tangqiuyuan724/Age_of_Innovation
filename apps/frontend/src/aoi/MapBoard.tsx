@@ -1,11 +1,11 @@
 import type { GameState, HexId, MapGeometry, Seat } from "@aoi/engine/aoi";
-import { NEUTRAL_WOOD, TERRAIN_COLOR } from "./colors.ts";
+import { TERRAIN_COLOR } from "./colors.ts";
 import { assetUrl, reportMissing } from "./assets.ts";
 import { STRUCTURE_NAME, TERRAIN_NAME } from "./labels.ts";
 import "./boards.css";
 import { BOARD, HEX_R, HEX_W, LABEL_DY, boardLabels, hexCenter, hexPoints, outlinePath, type ReachableHex } from "./mapView.ts";
 import { useChangedHexes } from "./anim.tsx";
-import { Piece } from "./pieces.tsx";
+import { Annex, Piece } from "./pieces.tsx";
 
 /** 地形图是 214 × 248 像素，宽对齐格子宽度，高按比例 */
 const TILE_H = HEX_W * (248 / 214);
@@ -151,12 +151,8 @@ export function MapBoard({ geo, state, name, reach, targets, selected, onHexClic
                             {/* 中立建筑是浅色木头，下面垫一圈主人的颜色 */}
                             {s.neutral && <ellipse cx={c.x} cy={c.y + 12} rx={17} ry={5.5} fill={color(s.owner)} stroke="rgba(0,0,0,.5)" />}
                             <Piece type={s.type} color={s.neutral ? undefined : color(s.owner)} x={c.x} y={c.y + 2} scale={1.45} />
-                            {/* 附楼：中立的浅色木头小方块，贴在建筑右下角 */}
-                            {s.annex && (
-                                <g transform={`translate(${c.x + 15} ${c.y + 9})`}>
-                                    <rect x={-4.5} y={-9} width={9} height={9} fill={NEUTRAL_WOOD} stroke="rgba(0,0,0,.6)" strokeWidth={0.9} />
-                                </g>
-                            )}
+                            {/* 附楼：紫色楔形块，贴在建筑右下角 */}
+                            {s.annex && <Annex x={c.x + 17} y={c.y + 17} scale={1.3} />}
                         </g>
                     );
                 })}
