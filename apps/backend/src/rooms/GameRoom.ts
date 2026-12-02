@@ -54,6 +54,8 @@ const JoinOptions = z.object({
 /** 房主开局时选：开局方式（固定组合 / 轮抽 / 全摆轮抽）；用不用派系强化包、DIY 平衡版（不写就是不用） */
 const StartMessage = z.object({
     setupMode: z.enum(["sets", "draft", "draftAll"]),
+    /** 逆序选择：轮抽时后手玩家先拿（固定组合本来就是后手先选，不看这一项） */
+    reverse: z.boolean().optional(),
     enhanced: z.boolean().optional(),
     diyBalance: z.boolean().optional(),
 });
@@ -139,7 +141,8 @@ export class GameRoom extends Room<{ state: RoomMeta }> {
                 .sort((a, b) => a.seat - b.seat)
                 .forEach((player, i) => (player.seat = i));
 
-            const setupMode = SETUP_MODES[msg.setupMode];
+            const base = SETUP_MODES[msg.setupMode];
+            const setupMode: SetupMode = base.kind === "draft" && msg.reverse === true ? { ...base, order: "reverseSnake" } : base;
             const options = { playerCount: this.state.players.size, mapId: MAP_ID, setupMode, enhanced: msg.enhanced === true, diyBalance: msg.diyBalance === true };
             const seed = randomUUID();   // 种子随机生成，存进存档，重放时用同一个
             const game = createGame(options, seed);

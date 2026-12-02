@@ -5,7 +5,7 @@
 // 所有类型都必须能直接 JSON 序列化：不用 class、Map、Set、Date。
 // ============================================================
 
-export const CONTRACT_VERSION = 17;
+export const CONTRACT_VERSION = 18;
 
 // ---------- 基础 ----------
 
@@ -419,16 +419,18 @@ export interface TurnInfo {
 }
 
 /**
- * 轮抽的顺序。现在只有蛇形（1-2-3-3-2-1-1-2-3…）；
+ * 轮抽的顺序：
+ *  - snake：蛇形，起始玩家先拿（1-2-3-3-2-1-1-2-3…）
+ *  - reverseSnake：逆序蛇形，后手玩家先拿（3-2-1-1-2-3-3-2-1…）
  * 以后要加别的顺序，在这里加一个名字，再在引擎的 draftOrder 里加一种排法。
  */
-export type DraftOrder = "snake";
+export type DraftOrder = "snake" | "reverseSnake";
 
 /**
  * 开局方式：
  *  - 固定组合：7 块规划板各配 1 个派系、1 个回合奖励板块，每人选一组
  *  - 轮抽：规划板、派系、回合奖励板块、宫殿板块分开摆，轮流拿。
- *    all 不写或 false：每类随机摆"人数 + 几"个；true（全摆轮抽）：所有能选的都摆出来
+ *        all 不写或 false：规划板随机摆 6 块（拿掉 1 种地形），别的每类随机摆"人数 + 几"个；true（全摆轮抽）：所有能选的都摆出来
  */
 export type SetupMode =
     | { kind: "sets" }

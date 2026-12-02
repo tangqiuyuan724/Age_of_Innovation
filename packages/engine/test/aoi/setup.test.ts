@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-    applyDraftPick, applyInitialWorkshop, applyPickSet, createGame, draftOptions, draftOrder,
+    PLANNING_IDS, applyDraftPick, applyInitialWorkshop, applyPickSet, createGame, draftOptions, draftOrder,
     initialWorkshopOrder, pickSetOrder, validateDraftPick, validateInitialWorkshop, validatePickSet,
     type DraftItem, type GameState, type HexId, type SetupOptions, type SetupSet, type Terrain,
 } from "../../src/aoi/index.ts";
@@ -271,11 +271,22 @@ describe("轮抽开局：createGame", () => {
     const game = createGame(DRAFT_OPTIONS, "seed-1");
     const pool = game.board.draft!;
 
-    it("4 类分开摆：规划板、派系、宫殿板块各 人数+1 个，回合奖励板块 人数+3 个，都不重复", () => {
-        expect(new Set(pool.planning).size).toBe(4);
+    it("4 类分开摆：规划板 6 块；派系、宫殿板块各 人数+1 个，回合奖励板块 人数+3 个，都不重复", () => {
+        expect(new Set(pool.planning).size).toBe(6);
         expect(new Set(pool.faction).size).toBe(4);
         expect(new Set(pool.bonusTile).size).toBe(6);
         expect(new Set(pool.palaceTile).size).toBe(4);
+    });
+    it("规划板随机拿掉 1 块（7 种地形摆 6 种）：同一个种子一样，换种子拿掉的会不一样", () => {
+        const banned = (seed: string) => PLANNING_IDS.filter((id) => !createGame(DRAFT_OPTIONS, seed).board.draft!.planning.includes(id));
+        expect(banned("seed-1")).toHaveLength(1);
+        expect(banned("seed-1")).toEqual(banned("seed-1"));
+        expect(new Set(["a", "b", "c", "d", "e", "f", "g", "h"].map((s) => banned(s)[0])).size).toBeGreaterThan(1);
+    });
+    it("2 人局、5 人局也是摆 6 块规划板", () => {
+        for (const playerCount of [2, 5]) {
+            expect(createGame({ ...DRAFT_OPTIONS, playerCount }, "seed-1").board.draft!.planning).toHaveLength(6);
+        }
     });
     it("轮抽不用 17 号宫殿板块", () => {
         expect(pool.palaceTile).not.toContain(17);
@@ -296,7 +307,7 @@ describe("轮抽开局：createGame", () => {
     it("第一个决策：起始玩家先拿，4 类的东西都能拿", () => {
         const d = game.pending[0];
         expect(d.seat).toBe(game.turnOrder[0]);
-        expect(d.kind === "draftPick" ? d.options.length : 0).toBe(4 + 4 + 6 + 4);
+        expect(d.kind === "draftPick" ? d.options.length : 0).toBe(6 + 4 + 6 + 4);
     });
 });
 

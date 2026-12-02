@@ -1,6 +1,6 @@
 // 开局：摆版图、选规划板和派系（固定组合或轮抽两种方式）、放初始工坊。
 import {
-    AREA_SCORE_TILES, BRIDGES_TOTAL, BUILDINGS_TOTAL, COMPETENCY_COPIES, DISCIPLINES, DRAFT_EXTRA, SCHOLARS_TOTAL, STARTING_POWER,
+    AREA_SCORE_TILES, BRIDGES_TOTAL, BUILDINGS_TOTAL, COMPETENCY_COPIES, DISCIPLINES, DRAFT_EXTRA, DRAFT_PLANNING, SCHOLARS_TOTAL, STARTING_POWER,
     STARTING_VP,
 } from "./constants.js";
 import { BONUS_TILE_IDS } from "./content/bonusTiles.js";
@@ -67,15 +67,15 @@ export function createGame(options: SetupOptions, seed: string): GameState {
         palaceTiles = [PALACE_TILE_ALWAYS, ...take(otherPalaces).slice(0, n + 1)];
     } else {
         // 轮抽：4 类东西分开摆；宫殿板块不用 17 号。
-        // 普通轮抽每类随机摆"人数 + 几"个；全摆轮抽所有能选的都摆出来，按编号排好，不用洗
+        // 普通轮抽：规划板洗好摆 6 块（随机拿掉 1 种地形），别的每类随机摆"人数 + 几"个；
+        // 全摆轮抽：所有能选的都摆出来，按编号排好，不用洗
         const all = options.setupMode.all === true;
-        const lay = <T>(ids: readonly T[], category: DraftCategory): T[] =>
-            all ? [...ids] : take(ids).slice(0, n + DRAFT_EXTRA[category]);
+        const lay = <T>(ids: readonly T[], count: number): T[] => (all ? [...ids] : take(ids).slice(0, count));
         draft = {
-            planning: lay(PLANNING_IDS, "planning"),
-            faction: lay(FACTION_IDS, "faction"),
-            bonusTile: lay(BONUS_TILE_IDS, "bonusTile"),
-            palaceTile: lay(otherPalaces, "palaceTile"),
+            planning: lay(PLANNING_IDS, DRAFT_PLANNING),
+            faction: lay(FACTION_IDS, n + DRAFT_EXTRA.faction),
+            bonusTile: lay(BONUS_TILE_IDS, n + DRAFT_EXTRA.bonusTile),
+            palaceTile: lay(otherPalaces, n + DRAFT_EXTRA.palaceTile),
             picks: Array.from({ length: n }, (): DraftPicks => ({
                 planning: null, faction: null, bonusTile: null, palaceTile: null,
             })),
@@ -191,11 +191,13 @@ export function draftOrder(state: GameState): Seat[] {
     if (mode.kind !== "draft") return [];
     const t = state.turnOrder;
     switch (mode.order) {
-        case "snake": {
-            // 1-2-3, 3-2-1, 1-2-3, 3-2-1
+        case "snake":
+        case "reverseSnake": {
+            // 蛇形 1-2-3, 3-2-1, 1-2-3, 3-2-1；逆序蛇形从后手开始：3-2-1, 1-2-3, 3-2-1, 1-2-3
+            const first = mode.order === "snake" ? t : [...t].reverse();
             const result: Seat[] = [];
             for (let lap = 0; lap < DRAFT_CATEGORIES.length; lap++) {
-                result.push(...(lap % 2 === 0 ? t : [...t].reverse()));
+                result.push(...(lap % 2 === 0 ? first : [...first].reverse()));
             }
             return result;
         }

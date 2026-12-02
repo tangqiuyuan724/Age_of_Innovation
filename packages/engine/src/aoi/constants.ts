@@ -89,13 +89,15 @@ export const SCIENCE_INCOME: Record<Discipline, ResourceBundle> = {
 };
 
 /**
- * 轮抽开局时每一类摆出"人数 + 几"个。
+ * 轮抽开局时派系、回合奖励板块、宫殿板块每一类摆出"人数 + 几"个。
  * 回合奖励板块多摆 3 个，选完剩下的 3 个放到场上，和固定组合开局一样。
- * 规则书的轮抽变体里规划板是翻开 6 块；我们按"人数 + 1"，要改只改这里。
  */
-export const DRAFT_EXTRA: Record<DraftCategory, number> = {
-    planning: 1, faction: 1, bonusTile: 3, palaceTile: 1,
+export const DRAFT_EXTRA: Record<Exclude<DraftCategory, "planning">, number> = {
+    faction: 1, bonusTile: 3, palaceTile: 1,
 };
+
+/** 轮抽开局时规划板摆几块：7 块洗好摆 6 块，也就是随机拿掉 1 种地形（规则书的轮抽变体）。全摆轮抽不看这个，7 块都摆 */
+export const DRAFT_PLANNING = 6;
 
 /** 改造轨每一级：每把铲子要付几个工具。来源：规划板改造轨 */
 export const TOOLS_PER_SPADE: readonly number[] = [3, 2, 1];

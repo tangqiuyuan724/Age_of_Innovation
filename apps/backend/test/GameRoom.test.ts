@@ -366,6 +366,17 @@ describe("GameRoom", () => {
         expect(state.board.draft!.palaceTile).toHaveLength(16);
     });
 
+    it("逆序选择：轮抽时后手玩家先拿；固定组合不看这一项", async () => {
+        const first = await roomWith("Alice", "Bob");
+        await first.clients[0].request("start", { setupMode: "draft", reverse: true });
+        const drafted = (await first.clients[0].request("sync")).state!;
+        expect(drafted.options.setupMode).toEqual({ kind: "draft", order: "reverseSnake" });
+        expect(drafted.pending[0].seat).toBe(drafted.turnOrder[1]);
+        const second = await roomWith("Carol", "Dave");
+        await second.clients[0].request("start", { setupMode: "sets", reverse: true });
+        expect((await second.clients[0].request("sync")).state!.options.setupMode).toEqual({ kind: "sets" });
+    });
+
     // ---------- 人机对战 ----------
 
     /** 建一个人机对战的房间，Alice 进来 */
@@ -422,7 +433,8 @@ describe("GameRoom", () => {
                 placedForBot++;
             }
             await alice.request("move", { move: pick(state, getLegalMoves(state, seat), random), version: state.version });
-            expect(store.load(room.roomId)!.moves.at(-1)!.seat).toBe(seat);   // 替电脑放的，记在电脑名下
+            // 替电脑放的，记在电脑名下。看刚走的这一步（第 version + 1 步），不看最后一步：电脑可能已经接着走了
+            expect(store.load(room.roomId)!.moves[state.version].seat).toBe(seat);
             state = await untilHuman(() => alice.request("sync"), botSeat);
         }
 

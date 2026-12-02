@@ -1,4 +1,4 @@
-// 全摆轮抽：所有能选的板块都摆出来，蛇形顺序轮流拿
+// 全摆轮抽：所有能选的板块都摆出来，蛇形顺序轮流拿；逆序轮抽：后手玩家先拿
 import { describe, it, expect } from "vitest";
 import {
     BONUS_TILE_IDS, FACTION_IDS, PLANNING_IDS, applyDraftPick, applyMove, createGame, draftOrder, getLegalMoves,
@@ -45,9 +45,9 @@ describe("全摆轮抽：createGame", () => {
                 .toEqual([7, FACTION_IDS.length, BONUS_TILE_IDS.length, 16]);
         }
     });
-    it("普通轮抽不受影响：每类还是\"人数 + 几\"个", () => {
+    it("普通轮抽：规划板摆 6 块，别的每类\"人数 + 几\"个", () => {
         const p = createGame({ ...ALL, setupMode: { kind: "draft", order: "snake" } }, "seed-1").board.draft!;
-        expect([p.planning.length, p.faction.length, p.bonusTile.length, p.palaceTile.length]).toEqual([4, 4, 6, 4]);
+        expect([p.planning.length, p.faction.length, p.bonusTile.length, p.palaceTile.length]).toEqual([6, 4, 6, 4]);
     });
 });
 
@@ -84,5 +84,33 @@ describe("全摆轮抽：拿完之后", () => {
             state = applyMove(state, seat, getLegalMoves(state, seat)[0]).state;
         }
         expect(state.round).toBe(1);
+    });
+});
+
+describe("逆序轮抽：后手玩家先拿", () => {
+    const REVERSE: SetupOptions = { playerCount: 3, mapId: "aoi-base", setupMode: { kind: "draft", order: "reverseSnake" } };
+    const game = createGame(REVERSE, "seed-1");
+    const [a, b, c] = game.turnOrder;
+
+    it("顺序：每人 4 次，3-2-1-1-2-3-3-2-1-1-2-3（行动顺序最后的人先拿）", () => {
+        expect(draftOrder(game)).toEqual([c, b, a, a, b, c, c, b, a, a, b, c]);
+    });
+    it("第一个决策：行动顺序最后的人先拿", () => {
+        expect(game.pending[0]).toMatchObject({ kind: "draftPick", seat: c });
+    });
+    it("池子和普通轮抽一样（同一个种子摆出来的东西一样），只是拿的顺序不同", () => {
+        const normal = createGame({ ...REVERSE, setupMode: { kind: "draft", order: "snake" } }, "seed-1");
+        expect(game.board.draft).toEqual(normal.board.draft);
+        expect(game.turnOrder).toEqual(normal.turnOrder);
+    });
+    it("拿完以后照常建立玩家；放初始工坊还是起始玩家先放", () => {
+        const done = draftAll(game);
+        expect(done.players).toHaveLength(3);
+        expect(done.pending[0]).toMatchObject({ kind: "initialWorkshop", seat: a });
+    });
+    it("全摆轮抽也能逆序：7 块规划板都摆出来，后手先拿", () => {
+        const all = createGame({ ...REVERSE, setupMode: { kind: "draft", order: "reverseSnake", all: true } }, "seed-1");
+        expect(all.board.draft!.planning).toHaveLength(7);
+        expect(all.pending[0].seat).toBe(all.turnOrder[2]);
     });
 });
