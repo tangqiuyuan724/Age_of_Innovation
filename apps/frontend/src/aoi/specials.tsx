@@ -1,7 +1,9 @@
 // 特殊行动（橙色八边形）用过以后，在八边形上盖一个叉，和能量行动格一样。
 // 引擎在 PlayerState.specialsUsed 里记着这一轮用过的特殊行动（"bonus:板块编号"、"competency:…"、"palace:…"、"innovation:…"、"faction"），
-// 每轮开始清空。这里只管"叉画在图上的哪里"：下面是每张图上八边形的中心和大小（占图的宽度、高度的比例），在图上量的。
-import type { PlayerState } from "@aoi/engine/aoi";
+// 每轮开始清空。下面是每张图上八边形的中心和大小（占图的宽度、高度的比例），在图上量的：
+// 用过了在这里盖叉；轮到自己、现在能做时，八边形上亮一圈金边，直接点就做（SpecialHot）。
+import { createContext, useContext } from "react";
+import type { Move, PlayerState, Seat } from "@aoi/engine/aoi";
 import { assetUrl, type AssetKind } from "./assets.ts";
 
 interface Spot {
@@ -47,19 +49,49 @@ const SOURCE_PREFIX: Partial<Record<AssetKind, string>> = {
     bonus: "bonus", competency: "competency", palace: "palace", innovation: "innovation",
 };
 
+/** 引擎里这个特殊行动的来源（specialAction 指令的 source） */
+function sourceOf(kind: AssetKind, id: string | number): string {
+    return kind === "faction" || kind === "factionDiy" ? "faction" : `${SOURCE_PREFIX[kind]}:${id}`;
+}
+
+/**
+ * 桌面上能直接点着做的东西（特殊行动的八边形、规划板上的航行轨和改造轨）要知道：现在谁在操作、引擎允许哪些指令、怎么发。
+ * Table 在最外面放一个 PlayContext.Provider；预览页、不轮到自己、正在选 pass 板块时 seat 是 null，什么都不亮
+ */
+export interface PlayCtx {
+    seat: Seat | null;
+    legal: readonly Move[];
+    send?: (move: Move) => void;
+    /** 要选一座建筑的特殊行动（宫殿板块 3、4）：打开行动列表的"特殊行动"，地图上描金框 */
+    pickSpecialHex: () => void;
+}
+export const PlayContext = createContext<PlayCtx>({ seat: null, legal: [], pickSpecialHex: () => {} });
+
+/** 这张图上的特殊行动现在能不能点：能的话返回点了以后做什么、鼠标停上去的说明 */
+function useSpecialAction(p: PlayerState | undefined, kind: AssetKind, id: string | number): { run: () => void; title: string } | null {
+    const ctx = useContext(PlayContext);
+    const send = ctx.send;
+    if (p === undefined || send === undefined || ctx.seat !== p.seat || SPOTS[kind]?.[String(id)] === undefined) return null;
+    const source = sourceOf(kind, id);
+    const moves = ctx.legal.filter((m) => m.t === "specialAction" && m.source === source);
+    if (moves.length === 0) return null;
+    const direct = moves.find((m) => m.t === "specialAction" && m.hex === undefined);
+    if (direct) return { run: () => send(direct), title: "特殊行动：点一下就做" };
+    return { run: ctx.pickSpecialHex, title: "特殊行动：点一下，再在地图上选一座自己的建筑" };
+}
+
 /** 这位玩家这一轮用过 kind/id 这张图上的特殊行动了吗 */
 export function specialUsed(p: PlayerState | undefined, kind: AssetKind, id: string | number): boolean {
     if (p === undefined) return false;
-    const source = kind === "faction" || kind === "factionDiy" ? "faction" : `${SOURCE_PREFIX[kind]}:${id}`;
-    return p.specialsUsed.includes(source) && SPOTS[kind]?.[String(id)] !== undefined;
+    return p.specialsUsed.includes(sourceOf(kind, id)) && SPOTS[kind]?.[String(id)] !== undefined;
 }
 
 /** 叉在图里的位置（占图宽、图高的比例）；这张图上没有特殊行动返回 null */
-function spotBox(kind: AssetKind, id: string | number) {
+function spotBox(kind: AssetKind, id: string | number, scale = 0.78) {
     const s = SPOTS[kind]?.[String(id)];
     if (!s) return null;
     const aspect = ASPECT[kind] ?? 1;
-    const size = s.d * 0.78; // 叉（marker/x 那张"已用"的八边形片）比八边形略小一点
+    const size = s.d * scale; // 叉（marker/x 那张"已用"的八边形片）比八边形略小一点；能点的金框和八边形一样大
     return { left: s.x - size / 2, top: s.y - (size * aspect) / 2, w: size, h: size * aspect };
 }
 
@@ -89,5 +121,45 @@ export function UsedXSvg({ kind, id, box }: { kind: AssetKind; id: string | numb
         <image className="special-x" href={assetUrl("marker", "x")} x={x0 + b.left * w} y={y0 + b.top * h} width={b.w * w} height={b.h * h}>
             <title>这个特殊行动本轮已经用过了</title>
         </image>
+    );
+}
+
+/** 盖在一张 HTML 图片上、能直接点的特殊行动八边形（金框一闪一闪）。现在不能做就什么都不画。父元素要是 position: relative */
+export function SpecialHot({ p, kind, id }: { p: PlayerState | undefined; kind: AssetKind; id: string | number }) {
+    const act = useSpecialAction(p, kind, id);
+    const b = spotBox(kind, id, 1);
+    if (act === null || b === null) return null;
+    return (
+        <button
+            type="button" className="special-hot" title={act.title} aria-label={act.title}
+            style={{ left: `${b.left * 100}%`, top: `${b.top * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%` }}
+            onClick={(e) => { e.stopPropagation(); act.run(); }}
+        />
+    );
+}
+
+/** 同上，盖在 SVG 里一张图上（box 的意思和 UsedXSvg 的一样） */
+export function SpecialHotSvg({ p, kind, id, box }: {
+    p: PlayerState | undefined; kind: AssetKind; id: string | number; box: { x: number; y: number; w: number; h: number };
+}) {
+    const act = useSpecialAction(p, kind, id);
+    const b = spotBox(kind, id, 1);
+    if (act === null || b === null) return null;
+    const aspect = ASPECT[kind] ?? 1;
+    const w = Math.min(box.w, box.h * aspect), h = w / aspect;
+    const x0 = box.x + (box.w - w) / 2, y0 = box.y + (box.h - h) / 2;
+    const cx = x0 + (b.left + b.w / 2) * w, cy = y0 + (b.top + b.h / 2) * h, r = (b.w * w) / 2;
+    // 八边形：8 个顶点，第一个转 22.5°，平边朝上
+    const pts = Array.from({ length: 8 }, (_, k) => {
+        const a = (Math.PI / 4) * k + Math.PI / 8;
+        return `${(cx + r * Math.cos(a)).toFixed(1)},${(cy + r * Math.sin(a)).toFixed(1)}`;
+    }).join(" ");
+    return (
+        <polygon
+            className="special-hot-svg" points={pts} role="button" tabIndex={0} aria-label={act.title}
+            onClick={act.run} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); act.run(); } }}
+        >
+            <title>{act.title}</title>
+        </polygon>
     );
 }

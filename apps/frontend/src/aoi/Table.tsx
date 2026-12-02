@@ -17,6 +17,7 @@ import { NeutralPanel } from "./NeutralPanel.tsx";
 import { boardLabels, mapGeometry, reachableEmpty } from "./mapView.ts";
 import { decisionTargets, passChoices } from "./options.ts";
 import { PlayerBoard } from "./PlayerBoard.tsx";
+import { PlayContext, type PlayCtx } from "./specials.tsx";
 import { PieceFilters } from "./pieces.tsx";
 import { PlayerList } from "./PlayerList.tsx";
 import { RoundTrack } from "./RoundTrack.tsx";
@@ -156,6 +157,13 @@ export function Table({ state, name, me, actAs, send, log, notice, onCloseNotice
         if (wantedTab) setTab(wantedTab);
     }, [wantedTab]);
 
+    // 桌面上直接点着做的东西（特殊行动的八边形、规划板上的航行轨和改造轨）：轮到操作的人、不在选 pass 板块时才亮
+    const play = useMemo<PlayCtx>(() => ({
+        seat: myTurn && !passing ? actor : null,
+        legal, send,
+        pickSpecialHex: () => { setMenu({ ...NO_MENU, kind: "special" }); setSelected(null); },
+    }), [myTurn, passing, actor, legal, send]);
+
     const roundText = state.round === 0 ? "开局" : `第 ${state.round} 轮`;
     const actionPanel = (
         <ActionPanel
@@ -167,6 +175,7 @@ export function Table({ state, name, me, actAs, send, log, notice, onCloseNotice
     );
 
     return (
+        <PlayContext.Provider value={play}>
         <div className="aoi-root table" style={drawerH === null ? undefined : { ["--drawer-h" as string]: `${drawerH}px` }}>
             <PieceFilters />
             <header className="topbar">
@@ -335,6 +344,7 @@ export function Table({ state, name, me, actAs, send, log, notice, onCloseNotice
                 )}
             </section>
         </div>
+        </PlayContext.Provider>
     );
 }
 

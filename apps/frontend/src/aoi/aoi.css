@@ -312,6 +312,27 @@ body:has(.aoi-root.table) { overflow: hidden; }
 .slot-picked > button { box-shadow: 0 0 0 3px #FFFFFF, 0 0 12px rgba(255,255,255,.45); }
 .special-host { position: relative; display: block; }
 .special-x { position: absolute; pointer-events: auto; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .55)); }
+/* 现在能做的特殊行动：八边形上一圈金边，一闪一闪；点一下就做（specials.tsx 的 SpecialHot） */
+.special-hot {
+    position: absolute; padding: 0; border: 0; border-radius: 30%; background: transparent; cursor: pointer;
+    box-shadow: 0 0 0 2px var(--pick), 0 0 10px 2px rgba(245, 196, 81, .65);
+    animation: hot-pulse 1.6s ease-in-out infinite;
+}
+.special-hot:hover, .special-hot:focus-visible { background: rgba(245, 196, 81, .2); outline: none; animation: none; box-shadow: 0 0 0 3px var(--pick), 0 0 16px 4px rgba(245, 196, 81, .8); }
+@keyframes hot-pulse { 50% { box-shadow: 0 0 0 2px rgba(245, 196, 81, .55), 0 0 4px 0 rgba(245, 196, 81, .3); } }
+.special-hot-svg {
+    fill: rgba(245, 196, 81, .001); stroke: var(--pick); stroke-width: 8; cursor: pointer;
+    filter: drop-shadow(0 0 8px rgba(245, 196, 81, .8)); animation: hot-pulse-svg 1.6s ease-in-out infinite;
+}
+.special-hot-svg:hover, .special-hot-svg:focus-visible { fill: rgba(245, 196, 81, .22); stroke-width: 11; animation: none; outline: none; }
+@keyframes hot-pulse-svg { 50% { stroke-opacity: .45; } }
+/* 规划板上轨道的下一格：金圈 + 半透明的标记，点一下推进 */
+.track-step { cursor: pointer; }
+.track-step circle { fill: rgba(245, 196, 81, .001); stroke: var(--pick); stroke-width: 6; stroke-dasharray: 11 7; filter: drop-shadow(0 0 6px rgba(245, 196, 81, .8)); }
+.track-step-ghost { opacity: .35; transition: opacity .15s; }
+.track-step:hover .track-step-ghost, .track-step:focus-visible .track-step-ghost { opacity: .95; }
+.track-step:hover circle { stroke-dasharray: none; stroke-width: 8; }
+.track-step:focus-visible { outline: none; }
 .slot-x { position: absolute; width: 40%; right: 7%; top: 50%; transform: translateY(-50%); }
 @keyframes pick-pulse { 50% { box-shadow: 0 0 0 2px var(--pick), 0 0 6px rgba(245, 196, 81, .3); } }
 

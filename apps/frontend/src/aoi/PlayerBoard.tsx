@@ -2,9 +2,9 @@ import {
     BUILDINGS_TOTAL, DISCIPLINES, PLANNING_DISPLAYS, TOOLS_PER_SPADE,
     type BuildingType, type PlayerState, type SetupOptions,
 } from "@aoi/engine/aoi";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { AnimatedNumber, usePrevious } from "./anim.tsx";
-import { UsedX, UsedXSvg, specialUsed } from "./specials.tsx";
+import { PlayContext, SpecialHot, SpecialHotSvg, UsedX, UsedXSvg, specialUsed } from "./specials.tsx";
 import { TERRAIN_COLOR } from "./colors.ts";
 import { assetUrl, reportMissing } from "./assets.ts";
 import { describeBundle, factionTitle, innovationTitle, palaceTitle } from "./describe.ts";
@@ -34,8 +34,13 @@ const PIECE_SCALE: Record<BuildingType, number> = { workshop: 1.9, guild: 2, sch
 const PALACE_TILE = { x: 97, y: 372, w: 265, h: 125 };
 /** 规划板最右边放创新板块的 3 格，从下往上（研发的第 1、2、3 块）。格子上印着放这一格要另付几本书，板块放上去就盖住了 */
 const INNOVATION_SLOTS = [526, 294, 62].map((y) => ({ x: 1137, y, w: 238, h: 145 }));
-/** 航行轨：第 0~3 级的小船（左上那一列）；改造轨：第 0~2 级（每铲 3、2、1 个工具） */
+/**
+ * 航行轨：第 0~3 级（左上那一列），标记放在每级左边印奖励的小方格上（第 0 级那格是空的）；
+ * 改造轨：第 0~2 级（每铲 3、2、1 个工具），同样放在每级左边的奖励格上
+ */
+const SAILING_X = 61;
 const SAILING_Y = [238, 183, 128, 74];
+const TERRAFORMING_X = 521;
 const TERRAFORMING_Y = [226, 166, 106];
 /** 能量碗 I、II、III 的中心 */
 const BOWLS = [{ x: 858, y: 626 }, { x: 855, y: 440 }, { x: 1036, y: 530 }];
@@ -83,6 +88,7 @@ export function PlayerBoard({ p, name, isMe, options }: Props) {
                         <title>{palaceTitle(p.palaceTile)}</title>
                         <image href={assetUrl("palace", p.palaceTile)} {...xywh(PALACE_TILE)} preserveAspectRatio="xMidYMid meet" />
                         {specialUsed(p, "palace", p.palaceTile) && <UsedXSvg kind="palace" id={p.palaceTile} box={PALACE_TILE} />}
+                        <SpecialHotSvg p={p} kind="palace" id={p.palaceTile} box={PALACE_TILE} />
                     </g>
                 )}
 
@@ -91,6 +97,7 @@ export function PlayerBoard({ p, name, isMe, options }: Props) {
                         <title>{innovationTitle(tile)}</title>
                         <image href={assetUrl("innovation", tile)} {...xywh(INNOVATION_SLOTS[i])} preserveAspectRatio="xMidYMid meet" className="pboard-innov" />
                         {specialUsed(p, "innovation", tile) && <UsedXSvg kind="innovation" id={tile} box={INNOVATION_SLOTS[i]} />}
+                        <SpecialHotSvg p={p} kind="innovation" id={tile} box={INNOVATION_SLOTS[i]} />
                     </g>
                 ))}
 
@@ -99,17 +106,20 @@ export function PlayerBoard({ p, name, isMe, options }: Props) {
                     <image href={assetUrl(options.diyBalance === true ? "factionDiy" : "faction", p.faction)} {...xywh(FACTION_AREA)} preserveAspectRatio="xMidYMid meet" className="pboard-faction" />
                     {specialUsed(p, options.diyBalance === true ? "factionDiy" : "faction", p.faction)
                         && <UsedXSvg kind={options.diyBalance === true ? "factionDiy" : "faction"} id={p.faction} box={FACTION_AREA} />}
+                    <SpecialHotSvg p={p} kind={options.diyBalance === true ? "factionDiy" : "faction"} id={p.faction} box={FACTION_AREA} />
                 </g>
 
-                {/* 两条轨道上的标记 */}
+                {/* 两条轨道上的标记：放在每级左边那一格（升到这一级拿的奖励）上。能推进时，下一格亮金圈，点一下就推进 */}
                 <g>
                     <title>{`航行轨 ${p.sailing} 级`}</title>
-                    <Disc color={color} x={135} y={SAILING_Y[Math.min(p.sailing, SAILING_Y.length - 1)]} r={19} />
+                    <Disc color={color} x={SAILING_X} y={SAILING_Y[Math.min(p.sailing, SAILING_Y.length - 1)]} r={19} />
                 </g>
                 <g>
                     <title>{`改造轨 ${p.terraforming} 级：每铲 ${TOOLS_PER_SPADE[p.terraforming]} 个工具`}</title>
-                    <Disc color={color} x={580} y={TERRAFORMING_Y[Math.min(p.terraforming, TERRAFORMING_Y.length - 1)]} r={19} />
+                    <Disc color={color} x={TERRAFORMING_X} y={TERRAFORMING_Y[Math.min(p.terraforming, TERRAFORMING_Y.length - 1)]} r={19} />
                 </g>
+                <TrackStep p={p} color={color} track="sailing" />
+                <TrackStep p={p} color={color} track="terraforming" />
 
                 {/* 能量碗：碗里的每个紫色圆片是一个能量，旁边写数量 */}
                 {p.power.map((n, k) => (
@@ -176,6 +186,7 @@ function Owned({ p, color }: { p: PlayerState; color: string }) {
                     <span className="special-host owned-bonus" title={`回合奖励板块：${BONUS_TILE_LABEL[p.bonusTile].text}`}>
                         <Art kind="bonus" id={p.bonusTile} alt={`回合奖励板块：${BONUS_TILE_LABEL[p.bonusTile].text}`} />
                         {specialUsed(p, "bonus", p.bonusTile) && <UsedX kind="bonus" id={p.bonusTile} />}
+                        <SpecialHot p={p} kind="bonus" id={p.bonusTile} />
                     </span>
                 )}
                 <div className="owned-res">
@@ -196,6 +207,7 @@ function Owned({ p, color }: { p: PlayerState; color: string }) {
                         <li key={c} className="special-host owned-comp">
                             <Art kind="competency" id={c} alt={`能力板块：${COMPETENCY_LABEL[c].text}`} />
                             {specialUsed(p, "competency", c) && <UsedX kind="competency" id={c} />}
+                            <SpecialHot p={p} kind="competency" id={c} />
                         </li>
                     ))}
                     {p.cityTiles.map((c, k) => (
@@ -211,6 +223,35 @@ function Owned({ p, color }: { p: PlayerState; color: string }) {
                 </ul>
             )}
         </div>
+    );
+}
+
+/**
+ * 轨道的下一格：轮到这位玩家、引擎允许推进时，下一级的奖励格上亮一个金圈、放一个半透明的标记，点一下就推进
+ */
+function TrackStep({ p, color, track }: { p: PlayerState; color: string; track: "sailing" | "terraforming" }) {
+    const ctx = useContext(PlayContext);
+    const send = ctx.send;
+    const ys = track === "sailing" ? SAILING_Y : TERRAFORMING_Y;
+    const level = track === "sailing" ? p.sailing : p.terraforming;
+    const move = ctx.legal.find((m) => m.t === "advanceTrack" && m.track === track);
+    if (send === undefined || ctx.seat !== p.seat || move === undefined || level + 1 >= ys.length) return null;
+    const display = PLANNING_DISPLAYS[p.planning];
+    const cost = describeBundle(track === "sailing" ? display.sailingCost : display.terraformingCost);
+    const x = track === "sailing" ? SAILING_X : TERRAFORMING_X, y = ys[level + 1];
+    const title = track === "sailing"
+        ? `推进航行轨到 ${level + 1} 级：付 ${cost}`
+        : `推进改造轨到 ${level + 1} 级（每铲 ${TOOLS_PER_SPADE[level + 1]} 个工具）：付 ${cost}`;
+    const run = () => send(move);
+    return (
+        <g
+            className="track-step" role="button" tabIndex={0} aria-label={title} onClick={run}
+            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); run(); } }}
+        >
+            <title>{title}</title>
+            <g className="track-step-ghost"><Disc color={color} x={x} y={y} r={19} /></g>
+            <circle cx={x} cy={y} r={27} />
+        </g>
     );
 }
 
