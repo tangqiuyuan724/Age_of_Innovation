@@ -1,6 +1,6 @@
 import {
-    BUILDINGS_TOTAL, DISCIPLINES, PLANNING_DISPLAYS, TOOLS_PER_SPADE,
-    type BuildingType, type PlayerState, type SetupOptions,
+    BUILDINGS_TOTAL, DISCIPLINES, PLANNING_DISPLAYS, TOOLS_PER_SPADE, addBundles, incomeOf,
+    type BuildingType, type PlayerState, type ResourceBundle, type SetupOptions,
 } from "@aoi/engine/aoi";
 import { useContext, useEffect, useRef, useState } from "react";
 import { AnimatedNumber, usePrevious } from "./anim.tsx";
@@ -8,7 +8,7 @@ import { PlayContext, SpecialHot, SpecialHotSvg, UsedX, UsedXSvg, specialUsed } 
 import { TERRAIN_COLOR } from "./colors.ts";
 import { assetUrl, reportMissing } from "./assets.ts";
 import { describeBundle, factionTitle, innovationTitle, palaceTitle } from "./describe.ts";
-import { BookIcon, CoinIcon, KeyIcon, ToolIcon } from "./icons.tsx";
+import { BookIcon, CoinIcon, KeyIcon, PowerIcon, ToolIcon } from "./icons.tsx";
 import { BONUS_TILE_LABEL, BOOK_NAME, CITY_TILE_LABEL, COMPETENCY_LABEL, STRUCTURE_NAME, TERRAIN_NAME, factionName } from "./labels.ts";
 import { AnnexIcon, Art, BridgeIcon, Disc, FactionToken, Piece, ScholarIcon } from "./pieces.tsx";
 
@@ -57,6 +57,8 @@ interface Props {
     isMe: boolean;
     /** 这局的开局设置：开了"DIY 平衡"时派系板换成 DIY 版；派系能力的说明也照这个写 */
     options: SetupOptions;
+    /** 这一轮轮末的科学奖励（PlayerList 的 roundBonus）；第 6 轮、开局时是 null */
+    bonus: ResourceBundle | null;
 }
 
 /**
@@ -65,7 +67,7 @@ interface Props {
  * 板子右边两栏：当前拥有（资源、板块、附楼）和供应区（还没拿到的学者、还没建的桥）。
  * 分数和收入在左边的玩家卡片上
  */
-export function PlayerBoard({ p, name, isMe, options }: Props) {
+export function PlayerBoard({ p, name, isMe, options, bonus }: Props) {
     const color = TERRAIN_COLOR[p.homeTerrain];
     const bg = assetUrl("planning", p.planning);
     const pieces = (Object.keys(SLOTS) as BuildingType[]).flatMap((b) => {
@@ -156,7 +158,10 @@ export function PlayerBoard({ p, name, isMe, options }: Props) {
             </svg>
 
             {/* 当前拥有：手上的资源、拿到的板块、还没放出去的附楼 */}
-            <Owned p={p} color={color} />
+            <div className="pboard-stack">
+                <Income p={p} color={color} bonus={bonus} />
+                <Owned p={p} color={color} />
+            </div>
 
             {/* 供应区：还没拿到的学者、还没建的桥 */}
             <div className="pboard-zone pboard-supply" aria-label="供应区">
@@ -174,7 +179,36 @@ export function PlayerBoard({ p, name, isMe, options }: Props) {
 }
 
 /**
- * 当前拥有：金币、工具、手上的学者、钥匙、四色书；回合奖励板块、能力板块、城市板块；手上的附楼。
+ * 收入：每轮收入阶段拿的（建筑、宫殿、能力板块等）加上这一轮轮末的科学奖励，和左边玩家卡片上的"收入"一样算。
+ * 鼠标停上去看分开的两部分
+ */
+function Income({ p, color, bonus }: { p: PlayerState; color: string; bonus: ResourceBundle | null }) {
+    const base = incomeOf(p);
+    const income = bonus ? addBundles(base, bonus) : base;
+    const title = bonus
+        ? `收入 = 每轮收入（收入阶段拿）${describeBundle(base)} + 本轮轮末科学奖励 ${describeBundle(bonus)}`
+        : `每轮收入（收入阶段拿）：${describeBundle(base)}`;
+    const books = DISCIPLINES.filter((d) => (income.books?.[d] ?? 0) > 0);
+    return (
+        <div className="pboard-zone pboard-income" aria-label="收入" title={title}>
+            <h4 className="pboard-zone-title">收入</h4>
+            <div className="income-row">
+                <span title="工具"><ToolIcon size={16} /><b className="num">+{income.tools ?? 0}</b></span>
+                <span title="金币"><CoinIcon size={16} /><b className="num">+{income.coins ?? 0}</b></span>
+                <span title="学者"><ScholarIcon color={color} size={16} /><b className="num">+{income.scholars ?? 0}</b></span>
+                <span title="能量"><PowerIcon size={16} /><b className="num">+{income.power ?? 0}</b></span>
+                {books.map((d) => (
+                    <span key={d} title={`${BOOK_NAME[d]}书`}><BookIcon color={d} /><b className="num">+{income.books![d]}</b></span>
+                ))}
+                {(income.vp ?? 0) > 0 && <span title="分数"><em>分</em><b className="num">+{income.vp}</b></span>}
+                {(income.spades ?? 0) > 0 && <span title="免费铲子（轮末科学奖励）"><em>铲</em><b className="num">+{income.spades}</b></span>}
+            </div>
+        </div>
+    );
+}
+
+/**
+ * 当前拥有：能量碗、金币、工具、手上的学者、钥匙、四色书；回合奖励板块、能力板块、城市板块；手上的附楼。
  * 和右边的供应区（还没拿到手的）分开放
  */
 function Owned({ p, color }: { p: PlayerState; color: string }) {
@@ -190,6 +224,13 @@ function Owned({ p, color }: { p: PlayerState; color: string }) {
                     </span>
                 )}
                 <div className="owned-res">
+                    <span className="owned-power" title={`能量碗 I / II / III：${p.power.join(" / ")}（碗 III 里的能量可以用）`}>
+                        <PowerIcon size={20} />
+                        <b className="num"><AnimatedNumber value={p.power[0]} /></b>
+                        <b className="num"><AnimatedNumber value={p.power[1]} /></b>
+                        <b className="num owned-power-ready"><AnimatedNumber value={p.power[2]} /></b>
+                        <i>可用 {p.power[2]}</i>
+                    </span>
                     <span title="金币"><CoinIcon size={20} /><b className="num"><AnimatedNumber value={p.coins} /></b></span>
                     <span title="工具"><ToolIcon size={20} /><b className="num"><AnimatedNumber value={p.tools} /></b></span>
                     <span title="手上的学者"><ScholarIcon color={color} size={20} /><b className="num"><AnimatedNumber value={p.scholars} /></b></span>

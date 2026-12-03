@@ -38,7 +38,7 @@ body:has(.aoi-root.table) { overflow: hidden; }
     /* 三列的宽度跟着屏幕走：左边玩家、右边公共版图；地图占剩下的 */
     --side-w: clamp(218px, 15vw, 270px);
     --pub-w: clamp(330px, 25vw, 460px);
-    --drawer-h: clamp(190px, 26vh, 290px);
+    --drawer-h: clamp(210px, 28vh, 310px);
 
     min-height: 100vh;
     color: var(--text);
@@ -525,7 +525,7 @@ body.dragging-y, body.dragging-y * { cursor: ns-resize !important; user-select: 
 }
 
 /* 规划板这一块自己再分三列：板子 │ 当前拥有 │ 供应区 */
-.pboard { height: 100%; min-height: 0; display: grid; grid-template-columns: minmax(0, auto) 228px 92px; grid-template-rows: minmax(0, 1fr); gap: 10px; }
+.pboard { height: 100%; min-height: 0; display: grid; grid-template-columns: minmax(0, auto) 250px 92px; grid-template-rows: minmax(0, 1fr); gap: 10px; }
 .pboard-caption { display: none; }
 .pboard-svg { display: block; height: 100%; width: auto; max-width: 100%; border-radius: 8px; filter: drop-shadow(0 10px 20px rgba(0,0,0,.5)); }
 .pboard-svg .piece { pointer-events: none; }
@@ -553,16 +553,32 @@ body.dragging-y, body.dragging-y * { cursor: ns-resize !important; user-select: 
 .pboard-supply { background: rgba(255, 255, 255, .015); border-style: dashed; }
 .pboard-supply .pboard-pile { opacity: .82; }
 
-.pboard-owned { gap: 8px; }
+/* 收入、当前拥有上下叠成一栏 */
+.pboard-stack { min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.pboard-stack > .pboard-zone { padding: 8px 10px; }
+/* 收入只有一行：标题和数字排在同一行 */
+.pboard-income { flex: none; flex-direction: row; align-items: center; gap: 10px; overflow: visible; }
+.pboard-income .pboard-zone-title { flex: none; white-space: nowrap; }
+.income-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.income-row span { display: inline-flex; align-items: center; gap: 3px; }
+.income-row b { font: 700 13px/1 var(--sans); color: var(--text); }
+.income-row em { font: 700 12px/1 var(--sans); font-style: normal; color: var(--text-2); }
+.income-row .icon-book { height: 16px; }
+.pboard-owned { flex: 1; gap: 8px; }
+/* 能量：碗 I / II / III 三个数，碗 III（能用的）亮紫色；占一整行 */
+.owned-res .owned-power { grid-column: 1 / -1; gap: 3px; }
+.owned-power b { min-width: 20px; padding: 2px 4px; border-radius: 4px; text-align: center; font-size: 13px !important; background: rgba(139, 92, 246, .3); }
+.owned-power .owned-power-ready { background: var(--power); }
+.owned-power i { margin-left: 4px; font: 500 11px/1 var(--sans); font-style: normal; color: var(--text-3); white-space: nowrap; }
 .owned-top { display: flex; align-items: flex-start; gap: 10px; width: 100%; }
 .owned-bonus { flex: none; width: 32px; filter: drop-shadow(0 2px 3px rgba(0,0,0,.45)); }
-.owned-res { flex: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 8px; }
-.owned-res span { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.owned-res { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px 4px; }
+.owned-res span { display: flex; align-items: center; gap: 3px; min-width: 0; }
 .owned-res b { font: 700 15px/1 var(--sans); color: var(--text); }
 .owned-res .icon-book { width: auto; height: 20px; }
 .owned-res .owned-none { opacity: .38; }
 .owned-tiles { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.owned-comp { width: 50px; filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); }
+.owned-comp { width: 44px; filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); }
 .owned-city { width: 34px; filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); }
 .owned-annex { align-items: center; gap: 0; }
 .pboard-pile { display: inline-flex; flex-wrap: wrap; align-items: flex-end; gap: 4px; }

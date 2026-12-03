@@ -66,7 +66,7 @@ export function PlayerList({ state, name, me, meLabel, offline = [], viewed, onV
  * 这一轮轮末的科学奖励（回合计分板块右半边，按现在的学科等级算）：第 1~5 轮才有，第 6 轮、开局时是 null。
  * 铲子放进 spades 一起返回
  */
-function roundBonus(state: GameState, seat: Seat): ResourceBundle | null {
+export function roundBonus(state: GameState, seat: Seat): ResourceBundle | null {
     if (state.round < 1 || state.round >= LAST_ROUND) return null;
     const { gain, spades } = scienceBonusOf(state, seat);
     return spades > 0 ? { ...gain, spades } : gain;
