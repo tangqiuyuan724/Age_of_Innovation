@@ -314,10 +314,10 @@ body:has(.aoi-root.table) { overflow: hidden; }
 .slot-ready > button { box-shadow: 0 0 0 2px var(--pick), 0 0 18px var(--pick-glow); animation: pick-pulse 1.8s ease-in-out infinite; }
 .slot-ready > button:hover { transform: translateY(-2px); }
 .slot-picked > button { box-shadow: 0 0 0 3px #FFFFFF, 0 0 12px rgba(255,255,255,.45); }
-/* 要先牺牲能量才能做的能量行动：右上角一个紫色小标签"牺牲 n" */
+/* 要先牺牲能量才能做的能量行动：右上角一个紫色小圆标"−n"（牺牲 n 次） */
 .slot-badge {
-    position: absolute; top: -8px; right: -6px; padding: 1px 6px; border-radius: 999px; white-space: nowrap;
-    font: 700 10px/16px var(--sans); color: #FFFFFF; background: var(--power); box-shadow: 0 2px 6px rgba(0,0,0,.5);
+    position: absolute; top: -5px; right: -4px; min-width: 16px; padding: 0 3px; border-radius: 999px; white-space: nowrap;
+    font: 700 9px/14px var(--sans); text-align: center; color: #FFFFFF; background: var(--power); box-shadow: 0 1px 4px rgba(0,0,0,.5);
     pointer-events: none;
 }
 .special-host { position: relative; display: block; }

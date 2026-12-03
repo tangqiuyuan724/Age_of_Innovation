@@ -29,7 +29,7 @@ interface Props {
  *  - 书本行动每局翻开的不一样，摆上这一局的 3 个（盖住图上原来的）
  *  - 能量行动 6 个是固定的，用图上画好的，只在上面放按钮
  * 本轮用过的盖一个 X 标记。轮到你时，能做的格子会亮起来：能量行动点了直接做，书本行动点了先选付哪几本书。
- * 能量行动碗 III 里不够、但牺牲几次能量就够了的，也亮起来（角上标"牺牲 n"），点了先自动牺牲再做
+ * 能量行动碗 III 里不够、但牺牲几次能量就够了的，也亮起来（角上标"−n"：牺牲 n 次），点了先自动牺牲再做
  */
 export function ActionRow({ state, actor, hexName, send, sendSeq }: Props) {
     const { board } = state;
@@ -83,7 +83,7 @@ export function ActionRow({ state, actor, hexName, send, sendSeq }: Props) {
                             hint={times > 0
                                 ? `${hint}。碗 III 不够：点了先自动牺牲 ${times} 次能量（碗 II 里 ${times * 2} 个：${times} 个移出游戏、${times} 个进碗 III），再做这个行动`
                                 : hint}
-                            badge={times > 0 ? `牺牲 ${times}` : undefined}
+                            badge={times > 0 ? `−${times}` : undefined}
                             onClick={() => (times > 0 && plan !== null ? sendSeq!(plan) : send!(c!.move))}
                         />
                     );
@@ -113,7 +113,7 @@ interface SlotProps {
     choice: Choice | undefined;
     picked?: boolean;
     hint: string;
-    /** 角上的小标签（"牺牲 2"：要先牺牲能量才能做） */
+    /** 角上的小标签（"−2"：要先牺牲 2 次能量才能做） */
     badge?: string;
     onClick: () => void;
 }
