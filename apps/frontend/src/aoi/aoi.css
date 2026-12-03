@@ -399,13 +399,11 @@ body:has(.aoi-root.table) { overflow: hidden; }
 .public .seg button { flex: 1; writing-mode: vertical-rl; padding: 8px 3px; letter-spacing: .2em; }
 .public .panel-body { min-width: 0; }
 .public .panel-body { padding: 6px; gap: 6px; }
-/* 右栏三块上下排着滚动（Table.tsx 的 pub-scroll）。滚动框本身是尺寸容器，学科那块正好一屏高 */
-.pub-scroll { position: relative; container-type: size; gap: 14px; scroll-behavior: auto; }
+/* 右栏三块上下排着滚动（Table.tsx 的 pub-scroll），三块一样宽 */
+.pub-scroll { position: relative; gap: 14px; }
 .pub-sec { min-width: 0; display: grid; gap: 6px; align-content: start; }
-/* 学科板整块放进第一屏：按高度缩放（图是 616 × 968） */
-.pub-sec-science { height: calc(100cqh - 12px); container-type: size; overflow: hidden; justify-items: center; }
-.pub-sec-science > .science { width: min(100cqw, (100cqh - 4px) * .6364); }
-.pub-sec-science:has(.neutral) > .science { width: min(100cqw, (100cqh - 92px) * .6364); }
+/* 学科板和下面的创新板块一样宽（撑满右栏），比一屏高的话往下滚着看 */
+.pub-sec-science > .science { width: 100%; }
 /* 中立派系（第 6 轮起才出现）：标题和区域板块排成一行 */
 .pub-sec-science > .neutral { width: 100%; grid-template-columns: 1fr auto; align-items: center; padding: 8px 12px; }
 .pcard-area b { color: #FFFFFF; }
