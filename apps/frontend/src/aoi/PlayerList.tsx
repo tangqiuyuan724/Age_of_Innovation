@@ -6,8 +6,8 @@ import { AnimatedNumber } from "./anim.tsx";
 import { describeBundle } from "./describe.ts";
 import { TERRAIN_COLOR } from "./colors.ts";
 import { BookIcon, CoinIcon, KeyIcon, PowerIcon, ToolIcon } from "./icons.tsx";
-import { BOOK_NAME, CITY_TILE_LABEL, DISCIPLINE_NAME, TERRAIN_NAME, factionName } from "./labels.ts";
-import { Art, BridgeIcon, FactionToken, ScholarIcon } from "./pieces.tsx";
+import { BOOK_NAME, DISCIPLINE_NAME, TERRAIN_NAME, factionName } from "./labels.ts";
+import { BridgeIcon, FactionToken, ScholarIcon } from "./pieces.tsx";
 
 interface Props {
     state: GameState;
@@ -23,7 +23,8 @@ interface Props {
 
 /**
  * 右边一列的玩家卡片，按本轮行动顺序排。这位玩家手上的所有资源都在卡片上：
- * 能量碗、钥匙、工具、金币、学者、桥、四色书，每轮收入，航行、改造、学科等级，城市板块。
+ * 能量碗、钥匙、工具、金币、学者、桥、四色书，每轮收入，航行、改造、学科等级。
+ * 拿过的城市板块不在卡片上（在下面抽屉的"当前拥有"里）。
  * 点卡片在下面看 TA 的规划板
  */
 export function PlayerList({ state, name, me, meLabel, offline = [], viewed, onView }: Props) {
@@ -131,11 +132,6 @@ function Holdings({ p, color, status, on, area, bonus }: {
                 <span title={DISCIPLINES.map((d) => `${DISCIPLINE_NAME[d]} ${p.science[d]} 级`).join("，")}>
                     学科 {DISCIPLINES.map((d) => p.science[d]).join(" / ")}
                 </span>
-                {p.cityTiles.length > 0 && (
-                    <span className="pcard-cities" aria-label="城市板块">
-                        {p.cityTiles.map((c, k) => <Art key={k} kind="cityTile" id={c} alt={`城市板块：${CITY_TILE_LABEL[c] ?? c}`} />)}
-                    </span>
-                )}
             </span>
         </>
     );

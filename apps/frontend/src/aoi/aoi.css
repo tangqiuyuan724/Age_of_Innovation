@@ -246,8 +246,6 @@ body:has(.aoi-root.table) { overflow: hidden; }
 .pcard-book-none { opacity: .35; }
 .pcard-levels { font-size: 11px; color: var(--text-2); }
 .pcard-extra { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; font-size: 11px; color: var(--text-2); }
-.pcard-cities { display: inline-flex; gap: 2px; }
-.pcard-cities .art { width: 26px; }
 
 .log { display: grid; align-content: start; gap: 6px; }
 .log > li {
