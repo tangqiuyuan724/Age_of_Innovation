@@ -169,7 +169,7 @@ const KIND_HINT: Record<MenuKind, string> = {
     power: "选一个能量行动",
     book: "选一个书本行动，再选付哪几本书",
     innovation: "选一块创新板块（右边展示区亮起来的也能点），再选付哪几本书",
-    special: "选一个特殊行动",
+    special: "选一个特殊行动；要选建筑的（宫殿板块），直接点地图上亮框的建筑",
     toolBridge: "选桥的一头（地图上描了亮框），再选另一头；桥可以跨过陆地格",
     pass: "",
     riverCity: "选隔着哪一格河：点地图上亮框的河流格，或者点下面的按钮",

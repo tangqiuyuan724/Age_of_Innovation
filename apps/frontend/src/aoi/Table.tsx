@@ -307,6 +307,14 @@ export function Table({ state, name, me, actAs, send, log, notice, onCloseNotice
                                     return;
                                 }
                             }
+                            // 宫殿板块 3、4 的特殊行动（学校变回行会、工坊升行会）：点亮框的建筑就直接做
+                            if (menu.kind === "special" && menuHexes.includes(id) && send) {
+                                const moves = legal.filter((m) => m.t === "specialAction" && m.hex === id);
+                                if (moves.length === 1) {
+                                    send(moves[0]);
+                                    return;
+                                }
+                            }
                             // 行动列表正在选格子：点亮框格子就是选它；点别的格子照常打开格子卡片
                             if (menuHexes.includes(id)) {
                                 setMenu({ ...NO_MENU, kind: menu.kind, hex: id });
