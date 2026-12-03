@@ -69,6 +69,27 @@ describe("pickRandomMove：从能走的指令里挑一条", () => {
         const skip: Move = { t: "decide", id: "d-1", choice: { kind: "bridge", skip: true } };
         expect(pickRandomMove(game, [skip])).toEqual(skip);
     });
+    it("还有有意义的行动时：不主动 pass", () => {
+        const game: GameState = { ...readyGame(), pending: [] };
+        const moves: Move[] = [{ t: "pass", bonusTile: null }, { t: "advanceTrack", track: "sailing" }, { t: "sendScholar", discipline: "law", space: 0 }];
+        const random = randomFrom(6);
+        for (let i = 0; i < 100; i++) expect(pickRandomMove(game, moves, random).t).not.toBe("pass");
+    });
+    it("只剩小动作时：有时 pass，有时做", () => {
+        const game: GameState = { ...readyGame(), pending: [] };
+        const moves: Move[] = [{ t: "pass", bonusTile: null }, { t: "sendScholar", discipline: "law", space: 0 }];
+        const random = randomFrom(7);
+        const picks = Array.from({ length: 200 }, () => pickRandomMove(game, moves, random).t);
+        const passes = picks.filter((t) => t === "pass").length / picks.length;
+        expect(passes).toBeGreaterThan(0.15);
+        expect(passes).toBeLessThan(0.45);
+    });
+    it("第 6 轮：还有主行动能做就不 pass", () => {
+        const game: GameState = { ...readyGame(), round: 6, pending: [] };
+        const moves: Move[] = [{ t: "pass", bonusTile: null }, { t: "sendScholar", discipline: "law", space: 0 }];
+        const random = randomFrom(8);
+        for (let i = 0; i < 100; i++) expect(pickRandomMove(game, moves, random).t).toBe("sendScholar");
+    });
     it("不做自由行动（转换、牺牲能量）", () => {
         const game = readyGame();
         const moves = getLegalMoves(game, game.turn!.seat);

@@ -1,10 +1,14 @@
 // 电脑玩家：联机的人机对战、本地试玩的"随机走"都用它挑下一步。
 // 能走哪些由 getLegalMoves 说了算，这里只负责"挑哪一条"。挑法和 random.test.ts 里的机器人一样。
+import { LAST_ROUND } from "./constants.js";
 import type { GameState, Move } from "./types.js";
 
 /** 还没做主行动时：能升级的话多大机会去升级；建造和升级加起来多大机会 */
 const UPGRADE_CHANCE = 0.6;
 const BUILD_OR_UPGRADE_CHANCE = 0.8;
+
+/** 只剩"小动作"（派学者、只改造不建造……）时，多大机会 pass */
+const PASS_WHEN_ONLY_MINOR = 0.3;
 
 /** 自由行动：电脑不做，免得来回转换 */
 const FREE: Move["t"][] = ["convert", "sacrificePower"];
@@ -17,7 +21,12 @@ const FREE: Move["t"][] = ["convert", "sacrificePower"];
  *  - 还没做主行动：能建造、升级时多半去建造、升级（地图上东西多，城市、吸能都会出现）。
  *    能升级时 60% 去升级（原来升级和建造混在一起随便挑，只有一半左右），剩下的到 80% 为止去建造
  *    （不能升级时建造占 80%，不能建造时升级占 80%）；
- *    否则偶尔 pass，别的时候从主行动里随便挑
+ *    否则看要不要 pass：
+ *      - 第 6 轮：pass 拿不到回合奖励板块，提早 pass 没好处，只要还有主行动能做就不 pass
+ *      - 别的轮：还有"有意义的行动"（建造、升级、推轨道、能量行动、书本行动、研发、特殊行动）时不主动 pass；
+ *        只剩派学者、只改造不建造这类小动作时 30% pass
+ *      - 一个主行动都做不了：只能 pass
+ *    不 pass 就从主行动里随便挑
  * random 是 [0, 1) 的随机数，不传就用 Math.random；测试里传一个带种子的，每次挑的都一样
  */
 export function pickRandomMove(state: GameState, moves: Move[], random: () => number = Math.random): Move {
@@ -41,8 +50,25 @@ export function pickRandomMove(state: GameState, moves: Move[], random: () => nu
     if (upgrades.length > 0 && r < UPGRADE_CHANCE) return any(upgrades);
     if (builds.length > 0 && r < BUILD_OR_UPGRADE_CHANCE) return any(builds);
     if (upgrades.length > 0 && r < BUILD_OR_UPGRADE_CHANCE) return any(upgrades);
-    if (main.length === 0 || (passes.length > 0 && random() < 0.15)) return any(passes.length > 0 ? passes : moves);
+    if (main.length === 0) return any(passes.length > 0 ? passes : moves);
+    if (passes.length > 0 && state.round !== LAST_ROUND && !main.some(isMeaningful) && random() < PASS_WHEN_ONLY_MINOR) return any(passes);
     return any(main);
+}
+
+/** 有意义的主行动：有这些可做时电脑不主动 pass。派学者、只改造不建造算"小动作"，不在这里 */
+function isMeaningful(m: Move): boolean {
+    switch (m.t) {
+        case "terraformAndBuild": return m.build;
+        case "upgrade":
+        case "advanceTrack":
+        case "powerAction":
+        case "bookAction":
+        case "developInnovation":
+        case "specialAction":
+            return true;
+        default:
+            return false;
+    }
 }
 
 /**
