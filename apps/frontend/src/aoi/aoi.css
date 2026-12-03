@@ -565,6 +565,9 @@ body.dragging-y, body.dragging-y * { cursor: ns-resize !important; user-select: 
 .income-row b { font: 700 13px/1 var(--sans); color: var(--text); }
 .income-row em { font: 700 12px/1 var(--sans); font-style: normal; color: var(--text-2); }
 .income-row .icon-book { height: 16px; }
+.income-row .income-none { opacity: .4; }
+/* 任选颜色的书：把一本书的颜色去掉、提亮，成灰白色 */
+.icon-book-any { filter: grayscale(1) brightness(1.45) contrast(.9) drop-shadow(1px 1px 0 rgba(0,0,0,.35)); }
 .pboard-owned { flex: 1; gap: 8px; }
 /* 能量：碗 I / II / III 三个数，碗 III（能用的）亮紫色；占一整行 */
 .owned-res .owned-power { grid-column: 1 / -1; gap: 3px; }

@@ -1,5 +1,5 @@
 import {
-    BUILDINGS_TOTAL, DISCIPLINES, PLANNING_DISPLAYS, TOOLS_PER_SPADE, addBundles, incomeOf,
+    BUILDINGS_TOTAL, COMPETENCIES, DISCIPLINES, PLANNING_DISPLAYS, TOOLS_PER_SPADE, addBundles, incomeOf,
     type BuildingType, type PlayerState, type ResourceBundle, type SetupOptions,
 } from "@aoi/engine/aoi";
 import { useContext, useEffect, useRef, useState } from "react";
@@ -8,7 +8,7 @@ import { PlayContext, SpecialHot, SpecialHotSvg, UsedX, UsedXSvg, specialUsed } 
 import { TERRAIN_COLOR } from "./colors.ts";
 import { assetUrl, reportMissing } from "./assets.ts";
 import { describeBundle, factionTitle, innovationTitle, palaceTitle } from "./describe.ts";
-import { BookIcon, CoinIcon, KeyIcon, PowerIcon, ToolIcon } from "./icons.tsx";
+import { AnyBookIcon, BookIcon, CoinIcon, KeyIcon, PowerIcon, ToolIcon } from "./icons.tsx";
 import { BONUS_TILE_LABEL, BOOK_NAME, CITY_TILE_LABEL, COMPETENCY_LABEL, STRUCTURE_NAME, TERRAIN_NAME, factionName } from "./labels.ts";
 import { AnnexIcon, Art, BridgeIcon, Disc, FactionToken, Piece, ScholarIcon } from "./pieces.tsx";
 
@@ -188,7 +188,11 @@ function Income({ p, color, bonus }: { p: PlayerState; color: string; bonus: Res
     const title = bonus
         ? `收入 = 每轮收入（收入阶段拿）${describeBundle(base)} + 本轮轮末科学奖励 ${describeBundle(bonus)}`
         : `每轮收入（收入阶段拿）：${describeBundle(base)}`;
+    // 书：四种颜色的分开写；任选颜色的（能力板块、宫殿板块、轮末科学奖励常给这种）用灰白的书。一本都没有时写"书 +0"
     const books = DISCIPLINES.filter((d) => (income.books?.[d] ?? 0) > 0);
+    const anyBooks = income.books?.gray ?? 0;
+    // 能力板块"收入时任选学科前进 1 级"：不在资源里，单独数
+    const levels = p.competencies.reduce((sum, c) => sum + (COMPETENCIES[c].incomeLevels ?? 0), 0);
     return (
         <div className="pboard-zone pboard-income" aria-label="收入" title={title}>
             <h4 className="pboard-zone-title">收入</h4>
@@ -200,7 +204,13 @@ function Income({ p, color, bonus }: { p: PlayerState; color: string; bonus: Res
                 {books.map((d) => (
                     <span key={d} title={`${BOOK_NAME[d]}书`}><BookIcon color={d} /><b className="num">+{income.books![d]}</b></span>
                 ))}
+                {(anyBooks > 0 || books.length === 0) && (
+                    <span className={anyBooks === 0 ? "income-none" : undefined} title="任选颜色的书（拿到时选颜色）">
+                        <AnyBookIcon /><b className="num">+{anyBooks}</b>
+                    </span>
+                )}
                 {(income.vp ?? 0) > 0 && <span title="分数"><em>分</em><b className="num">+{income.vp}</b></span>}
+                {levels > 0 && <span title="能力板块：收入时任选一门学科前进 1 级"><em>学科</em><b className="num">+{levels}</b></span>}
                 {(income.spades ?? 0) > 0 && <span title="免费铲子（轮末科学奖励）"><em>铲</em><b className="num">+{income.spades}</b></span>}
             </div>
         </div>

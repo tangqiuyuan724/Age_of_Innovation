@@ -54,3 +54,8 @@ export function PowerIcon({ size = 18 }: { size?: number }) {
 export function BookIcon({ color }: { color: Discipline }) {
     return <Art kind="book" id={color} alt={`${BOOK_NAME[color]}书`} className="icon icon-book" />;
 }
+
+/** 任选颜色的书：一本去掉颜色的灰白书（拿到时再选颜色） */
+export function AnyBookIcon() {
+    return <Art kind="book" id="banking" alt="任选颜色的书" className="icon icon-book icon-book-any" />;
+}
