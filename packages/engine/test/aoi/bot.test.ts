@@ -46,6 +46,29 @@ describe("pickRandomMove：从能走的指令里挑一条", () => {
         expect(upgrades / 400).toBeGreaterThan(0.5);
         expect(upgrades / 400).toBeLessThan(0.7);
     });
+    it("做决定时不放弃好处：吸能一定吸，学科前进不选放弃", () => {
+        const game: GameState = { ...readyGame(), pending: [{ id: "d-1", seat: 0, kind: "leech", from: 1, power: 2, vpCost: 1 }] };
+        const random = randomFrom(5);
+        const leech: Move[] = [
+            { t: "decide", id: "d-1", choice: { kind: "leech", accept: false } },
+            { t: "decide", id: "d-1", choice: { kind: "leech", accept: true } },
+        ];
+        for (let i = 0; i < 30; i++) expect(pickRandomMove(game, leech, random)).toEqual(leech[1]);
+        const levels: Move[] = [
+            { t: "decide", id: "d-1", choice: { kind: "scienceLevels", skip: true } },
+            { t: "decide", id: "d-1", choice: { kind: "scienceLevels", discipline: "law" } },
+            { t: "decide", id: "d-1", choice: { kind: "scienceLevels", discipline: "banking" } },
+        ];
+        for (let i = 0; i < 30; i++) {
+            const m = pickRandomMove(game, levels, random);
+            expect(m.t === "decide" && "skip" in m.choice).toBe(false);
+        }
+    });
+    it("只有放弃可选时：就放弃", () => {
+        const game: GameState = { ...readyGame(), pending: [{ id: "d-1", seat: 0, kind: "leech", from: 1, power: 2, vpCost: 1 }] };
+        const skip: Move = { t: "decide", id: "d-1", choice: { kind: "bridge", skip: true } };
+        expect(pickRandomMove(game, [skip])).toEqual(skip);
+    });
     it("不做自由行动（转换、牺牲能量）", () => {
         const game = readyGame();
         const moves = getLegalMoves(game, game.turn!.seat);
