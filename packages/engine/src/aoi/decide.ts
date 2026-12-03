@@ -15,7 +15,7 @@ import { isInReach } from "./reach.js";
 import { addBundles, negateBundle, payResources } from "./resources.js";
 import { applyScienceLevels, validateScienceLevels } from "./science.js";
 import {
-    applyDraftPick, applyInitialWorkshop, applyPickSet, continueSetup,
+    applyDraftPick, applyInitialWorkshop, applySetupTower, applyPickSet, continueSetup,
     validateDraftPick, validateInitialWorkshop, validatePickSet,
 } from "./setup.js";
 import { terrainDistance, terraformToward } from "./terrain.js";
@@ -34,7 +34,7 @@ export function validateDecide(state: GameState, seat: Seat, id: string, choice:
     switch (choice.kind) {
         case "pickSet": return validatePickSet(state, seat, choice.set);
         case "draftPick": return validateDraftPick(state, seat, choice.item);
-        case "initialWorkshop": return validateInitialWorkshop(state, seat, choice.hex);
+        case "initialWorkshop": return validateInitialWorkshop(state, seat, choice.hex, choice.tower === true);
         case "bookColor": return validateBookColor(state, seat, choice.books);
         case "leech": return validateLeech(state, seat);
         case "palaceTile": return validatePalaceTile(state, seat, choice.tile);
@@ -75,6 +75,9 @@ export function applyDecide(state: GameState, seat: Seat, choice: DecisionChoice
         case "pickSet": return { state: applyPickSet(state, seat, choice.set), events: [] };
         case "draftPick": return { state: applyDraftPick(state, seat, choice.item), events: [] };
         case "initialWorkshop":
+            if (choice.tower === true) {
+                return { state: applySetupTower(state, seat, choice.hex), events: [{ type: "built", seat, hex: choice.hex, structure: "tower" }] };
+            }
             return {
                 state: applyInitialWorkshop(state, seat, choice.hex),
                 events: [{ type: "built", seat, hex: choice.hex, structure: "workshop" }],

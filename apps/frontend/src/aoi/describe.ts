@@ -200,7 +200,7 @@ export function describeMove(m: Move, n: Namer): string {
             switch (c.kind) {
                 case "pickSet": return `选了第 ${c.set + 1} 组`;
                 case "draftPick": return `轮抽拿了${DRAFT_CATEGORY_NAME[c.item.category]}：${draftItemName(c.item)}`;
-                case "initialWorkshop": return `在 ${n.hex(c.hex)} 放初始工坊`;
+                case "initialWorkshop": return c.tower === true ? `在 ${n.hex(c.hex)} 放中立塔` : `在 ${n.hex(c.hex)} 放初始工坊`;
                 case "leech": return c.accept ? "接受吸能" : "不要这次吸能";
                 case "spades": return "skip" in c ? "不用免费铲子" : `${c.flight ? "飞过去，" : c.tunnel ? "挖隧道过去，" : ""}用免费铲子改造 ${n.hex(c.hex)}${c.build ? "并建工坊" : ""}`;
                 case "bridge": return "skip" in c ? "放弃建桥" : `在 ${n.hex(c.a)} 和 ${n.hex(c.b)} 之间建桥`;

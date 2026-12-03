@@ -1,15 +1,15 @@
 import {
     BUILDINGS_TOTAL, COMPETENCIES, DISCIPLINES, PLANNING_DISPLAYS, TOOLS_PER_SPADE, addBundles,
-    type BuildingType, type PlayerState, type ResourceBundle, type SetupOptions,
+    type BuildingType, type Move, type PlayerState, type ResourceBundle, type SetupOptions,
 } from "@aoi/engine/aoi";
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatedNumber, usePrevious } from "./anim.tsx";
 import { PlayContext, SpecialHot, SpecialHotSvg, UsedX, UsedXSvg, specialUsed } from "./specials.tsx";
 import { TERRAIN_COLOR } from "./colors.ts";
 import { assetUrl, reportMissing } from "./assets.ts";
 import { describeBundle, factionTitle, innovationTitle, palaceTitle } from "./describe.ts";
 import { AnyBookIcon, BookIcon, CoinIcon, KeyIcon, PowerIcon, ToolIcon } from "./icons.tsx";
-import { BONUS_TILE_LABEL, BOOK_NAME, CITY_TILE_LABEL, COMPETENCY_LABEL, STRUCTURE_NAME, TERRAIN_NAME, factionName } from "./labels.ts";
+import { BONUS_TILE_LABEL, BOOK_NAME, CITY_TILE_LABEL, COMPETENCY_LABEL, STRUCTURE_NAME, TERRAIN_NAME, factionName, reasonText } from "./labels.ts";
 import { AnnexIcon, Art, BridgeIcon, Disc, FactionToken, Piece, ScholarIcon } from "./pieces.tsx";
 
 // 规划板的图是 1400 × 734 像素，7 块规划板的排法一样。下面的坐标都是在图上量的，
@@ -237,6 +237,9 @@ function Income({ p, color, base, note, bonus }: { p: PlayerState; color: string
  * 和右边的供应区（还没拿到手的）分开放
  */
 function Owned({ p, color }: { p: PlayerState; color: string }) {
+    const ctx = useContext(PlayContext);
+    // 轮到这位玩家（看的是自己的板子）时，资源旁边出现转换的小按钮
+    const conv = ctx.check !== undefined && ctx.seat === p.seat;
     return (
         <div className="pboard-zone pboard-owned" aria-label="当前拥有">
             <h4 className="pboard-zone-title">当前拥有</h4>
@@ -256,13 +259,19 @@ function Owned({ p, color }: { p: PlayerState; color: string }) {
                         <b className="num owned-power-ready"><AnimatedNumber value={p.power[2]} /></b>
                         <i>可用 {p.power[2]}</i>
                     </span>
+                    {conv && <PowerConversions p={p} />}
                     <span title="金币"><CoinIcon size={20} /><b className="num"><AnimatedNumber value={p.coins} /></b></span>
-                    <span title="工具"><ToolIcon size={20} /><b className="num"><AnimatedNumber value={p.tools} /></b></span>
-                    <span title="手上的学者"><ScholarIcon color={color} size={20} /><b className="num"><AnimatedNumber value={p.scholars} /></b></span>
+                    <span title="工具" className="conv-host"><ToolIcon size={20} /><b className="num"><AnimatedNumber value={p.tools} /></b>
+                        {conv && <ConvChip move={{ t: "convert", conversion: "toolToCoin", times: 1 }} label="1 工具 → 1 金币" to={<CoinIcon size={12} />} hover />}
+                    </span>
+                    <span title="手上的学者" className="conv-host"><ScholarIcon color={color} size={20} /><b className="num"><AnimatedNumber value={p.scholars} /></b>
+                        {conv && <ConvChip move={{ t: "convert", conversion: "scholarToTool", times: 1 }} label="1 学者 → 1 工具" to={<ToolIcon size={12} />} hover />}
+                    </span>
                     <span title="城市钥匙"><KeyIcon size={20} /><b className="num"><AnimatedNumber value={p.keys} /></b></span>
                     {DISCIPLINES.map((d) => (
-                        <span key={d} className={p.books[d] === 0 ? "owned-none" : undefined} title={`${BOOK_NAME[d]}书`}>
+                        <span key={d} className={(p.books[d] === 0 ? "owned-none " : "") + "conv-host"} title={`${BOOK_NAME[d]}书`}>
                             <BookIcon color={d} /><b className="num"><AnimatedNumber value={p.books[d]} /></b>
+                            {conv && p.books[d] > 0 && <ConvChip move={{ t: "convert", conversion: "bookToCoin", times: 1, color: d }} label={`1 本${BOOK_NAME[d]}书 → 1 金币`} to={<CoinIcon size={12} />} hover />}
                         </span>
                     ))}
                 </div>
@@ -318,6 +327,73 @@ function TrackStep({ p, color, track }: { p: PlayerState; color: string; track: 
             <g className="track-step-ghost"><Disc color={color} x={x} y={y} r={19} /></g>
             <circle cx={x} cy={y} r={27} />
         </g>
+    );
+}
+
+/**
+ * 一个转换小按钮：点一下换一次；按住 Shift 点，换到不能再换为止。
+ * hover：平时藏着，鼠标停在那个资源上才出现（工具、学者、书）
+ */
+function ConvChip({ move, label, from, to, hover = false, plain = false }: {
+    move: Move; label: string; from?: ReactNode; to: ReactNode; hover?: boolean;
+    /** 不画"→"（牺牲能量就写"牺牲"两个字） */
+    plain?: boolean;
+}) {
+    const { check, send } = useContext(PlayContext);
+    if (check === undefined || send === undefined) return null;
+    const error = check(move);
+    const most = () => {
+        if (move.t !== "convert" && move.t !== "sacrificePower") return move;
+        for (let n = 20; n > 1; n--) if (check({ ...move, times: n }) === null) return { ...move, times: n };
+        return move;
+    };
+    const tip = error === null ? `${label}（按住 Shift 点：换到不能再换）` : `${label}：${reasonText(error)}`;
+    return (
+        <button
+            type="button" className={hover ? "conv conv-hover" : "conv"} disabled={error !== null} title={tip} aria-label={label}
+            onClick={(e) => { e.stopPropagation(); send(e.shiftKey ? most() : move); }}
+        >
+            {from}{!plain && <i>→</i>}{to}
+        </button>
+    );
+}
+
+/** 能量那一行下面：碗 III 的能量换金币、工具、学者、书，还有牺牲能量 */
+function PowerConversions({ p }: { p: PlayerState }) {
+    const [pickBook, setPickBook] = useState(false);
+    const { check, send } = useContext(PlayContext);
+    // 选书颜色的小弹层：点到别处、局面变了（能量变了）就收起
+    const bookRef = useRef<HTMLSpanElement>(null);
+    useEffect(() => {
+        if (!pickBook) return;
+        const close = (e: PointerEvent) => { if (!bookRef.current?.contains(e.target as Node)) setPickBook(false); };
+        document.addEventListener("pointerdown", close);
+        return () => document.removeEventListener("pointerdown", close);
+    }, [pickBook]);
+    useEffect(() => setPickBook(false), [p.power]);
+    return (
+        <span className="conv-row">
+            <ConvChip move={{ t: "sacrificePower", times: 1 }} label="牺牲 1 次：碗 II 里 2 个能量，1 个移出游戏、1 个进碗 III" to={<em>牺牲</em>} plain />
+            <ConvChip move={{ t: "convert", conversion: "power1ToCoin", times: 1 }} label="1 能量 → 1 金币" from={<em>1</em>} to={<CoinIcon size={12} />} />
+            <ConvChip move={{ t: "convert", conversion: "power3ToTool", times: 1 }} label="3 能量 → 1 工具" from={<em>3</em>} to={<ToolIcon size={12} />} />
+            <ConvChip move={{ t: "convert", conversion: "power5ToScholar", times: 1 }} label="5 能量 → 1 学者" from={<em>5</em>} to={<ScholarIcon color={TERRAIN_COLOR[p.homeTerrain]} size={12} />} />
+            <span className="conv-book" ref={bookRef}>
+                <button
+                    type="button" className="conv" title="5 能量 → 1 本书（再选颜色）" aria-label="5 能量换 1 本书"
+                    disabled={check?.({ t: "convert", conversion: "power5ToBook", times: 1, color: "banking" }) !== null}
+                    onClick={() => setPickBook(!pickBook)}
+                ><em>5</em><i>→</i><AnyBookIcon /></button>
+                {pickBook && send && (
+                    <span className="conv-pop" role="dialog" aria-label="换哪种颜色的书">
+                        {DISCIPLINES.map((d) => (
+                            <button key={d} type="button" title={`换 1 本${BOOK_NAME[d]}书`} onClick={() => { setPickBook(false); send({ t: "convert", conversion: "power5ToBook", times: 1, color: d }); }}>
+                                <BookIcon color={d} />
+                            </button>
+                        ))}
+                    </span>
+                )}
+            </span>
+        </span>
     );
 }
 

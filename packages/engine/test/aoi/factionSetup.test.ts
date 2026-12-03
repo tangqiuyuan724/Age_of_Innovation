@@ -76,6 +76,35 @@ describe("开局摆放", () => {
         expect(s.players[monks].buildingsLeft.workshop).toBe(9);
         expect(s.phase).toBe("income");
     });
+    it("奥马尔轮到放工坊时可以先放中立塔：塔放下以后还是轮到他放工坊，工坊放完就不再问塔", () => {
+        let s = start;
+        while (s.pending[0].seat !== omar) {
+            const d = s.pending[0];
+            s = applyMove(s, d.seat, { t: "decide", id: d.id, choice: { kind: "initialWorkshop", hex: firstFreeHome(s, d.seat) } }).state;
+        }
+        const d = s.pending[0];
+        const legal = getLegalMoves(s, omar);
+        expect(legal.some((m) => m.t === "decide" && m.choice.kind === "initialWorkshop" && m.choice.tower === true)).toBe(true);
+        // 别的派系不能这样放
+        const other = s.turnOrder.find((x) => x !== omar && x !== monks)!;
+        expect(validateMove({ ...s, pending: [{ ...d, seat: other }] }, other,
+            { t: "decide", id: d.id, choice: { kind: "initialWorkshop", hex: firstFreeHome(s, other), tower: true } })).toBe("invalid-choice");
+
+        const towerHex = firstFreeHome(s, omar);
+        s = applyMove(s, omar, { t: "decide", id: d.id, choice: { kind: "initialWorkshop", hex: towerHex, tower: true } }).state;
+        expect(s.hexes[towerHex].structure).toEqual({ owner: omar, type: "tower", neutral: true, annex: false, city: null });
+        expect(s.pending).toEqual([d]); // 还是轮到他放工坊
+        expect(s.players[omar].buildingsLeft.workshop).toBe(start.players[omar].buildingsLeft.workshop);
+        // 塔放过了：不能再放第二座
+        expect(getLegalMoves(s, omar).some((m) => m.t === "decide" && m.choice.kind === "initialWorkshop" && m.choice.tower === true)).toBe(false);
+
+        while (s.pending[0].kind === "initialWorkshop") {
+            const x = s.pending[0];
+            s = applyMove(s, x.seat, { t: "decide", id: x.id, choice: { kind: "initialWorkshop", hex: firstFreeHome(s, x.seat) } }).state;
+        }
+        // 工坊放完：直接轮到僧侣放大学，不再问奥马尔的塔
+        expect(s.pending).toEqual([{ id: `setup-university-${monks}`, seat: monks, kind: "placeBuilding", structure: "university" }]);
+    });
     it("开局设置结束：发明家、僧侣各选一块能力板块（按行动顺序排）", () => {
         const s = placeAll(start);
         const competency = s.pending.filter((d) => d.kind === "competency");

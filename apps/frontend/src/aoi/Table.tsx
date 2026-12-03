@@ -206,7 +206,8 @@ export function Table({ state, name, me, actAs, send, sendSeq, log, notice, onCl
         legal, send,
         pickSpecialHex: () => { setMenu({ ...NO_MENU, kind: "special" }); setSelected(null); },
         bookPick, setBookPick,
-    }), [myTurn, passing, actor, legal, send, bookPick]);
+        check: myTurn && !passing && actor !== null ? (move: Move) => validateMove(state, actor, move) : undefined,
+    }), [myTurn, passing, actor, legal, send, bookPick, state]);
 
     const roundText = state.round === 0 ? "开局" : `第 ${state.round} 轮`;
     const actionPanel = (

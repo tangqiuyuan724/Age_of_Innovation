@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
-    DISCIPLINES, bridgeOptions, swapTowerOptions, validateMove,
+    DISCIPLINES, bridgeOptions, canPlaceSetupTower, swapTowerOptions, validateMove,
     type Decision, type DecisionChoice, type Discipline, type GameState, type HexId, type Move, type Seat,
 } from "@aoi/engine/aoi";
 import { MyTurn } from "./ActionMenu.tsx";
@@ -149,7 +149,11 @@ function DecisionControls({ state, d, hexName, send }: {
         case "cityTile":
             return <span className="prompt-buttons">{hint("在右边点一种城市板块")}</span>;
         case "initialWorkshop":
-            return <span className="prompt-buttons">{hint("在地图上点一个亮框格子")}</span>;
+            return (
+                <span className="prompt-buttons">
+                    {hint(canPlaceSetupTower(state, d.seat) ? "在地图上点一个亮框格子放工坊；也可以先放中立塔（点格子后选）" : "在地图上点一个亮框格子")}
+                </span>
+            );
         case "spades":
             return <span className="prompt-buttons">{hint(`在地图上点一个亮框格子${d.canBuild ? "，可以顺带建工坊" : ""}`)}{option("skip", { kind: "spades", skip: true }, "放弃")}</span>;
         case "bridge": {
@@ -209,7 +213,7 @@ function BookColorPicker({ count, onDone }: { count: number; onDone: (books: Par
 }
 
 /**
- * 行动面板里弹出的小面板（付书、研发创新、转换）：position: fixed，钉在行动面板正上方、左边对齐。
+ * 行动面板里弹出的小面板（付书、研发创新）：position: fixed，钉在行动面板正上方、左边对齐。
  * 行动面板是可以滚动的（overflow: auto），用 absolute 的话小面板超出面板的部分会被切掉；
  * fixed 不受滚动框限制。小面板是子组件自己开关的，所以用 MutationObserver 看面板里的元素有没有变
  */
@@ -220,7 +224,7 @@ function usePinnedPopovers() {
         if (!root) return;
         const place = () => {
             const box = root.getBoundingClientRect();
-            for (const el of root.querySelectorAll<HTMLElement>(".bookform, .free-panel")) {
+            for (const el of root.querySelectorAll<HTMLElement>(".bookform")) {
                 // 抽屉有 backdrop-filter，fixed 是相对抽屉定位的，不是相对整个窗口。
                 // 放一个 left: 0; bottom: 0 的小探针，量出抽屉的左下角在窗口的哪里，再换算
                 const probe = document.createElement("i");

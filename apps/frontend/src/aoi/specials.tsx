@@ -3,7 +3,7 @@
 // 每轮开始清空。下面是每张图上八边形的中心和大小（占图的宽度、高度的比例），在图上量的：
 // 用过了在这里盖叉；轮到自己、现在能做时，八边形上亮一圈亮边，直接点就做（SpecialHot）。
 import { createContext, useContext } from "react";
-import type { Move, PlayerState, Seat } from "@aoi/engine/aoi";
+import type { Move, PlayerState, RuleError, Seat } from "@aoi/engine/aoi";
 import { assetUrl, type AssetKind } from "./assets.ts";
 
 interface Spot {
@@ -70,6 +70,8 @@ export interface PlayCtx {
      */
     bookPick: BookMove | null;
     setBookPick: (move: BookMove | null) => void;
+    /** 轮到操作的人时：引擎觉得这一步现在能不能走（资源转换的小按钮用） */
+    check?: (move: Move) => RuleError | null;
 }
 export type BookMove = Extract<Move, { t: "bookAction" }>;
 export const PlayContext = createContext<PlayCtx>({ seat: null, legal: [], pickSpecialHex: () => {}, bookPick: null, setBookPick: () => {} });

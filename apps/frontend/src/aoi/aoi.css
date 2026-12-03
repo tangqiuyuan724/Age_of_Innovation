@@ -531,11 +531,11 @@ body.dragging-y, body.dragging-y * { cursor: ns-resize !important; user-select: 
 .drawer-mine { padding: 2px 8px; border-radius: 999px; font-size: 11px; letter-spacing: .1em; color: #1A1405; background: var(--pick); }
 .drawer-body {
     height: var(--drawer-h); padding: 8px 10px;
-    display: grid; grid-template-columns: minmax(0, auto) minmax(300px, 1fr); gap: 12px;
+    display: grid; grid-template-columns: minmax(0, 1fr) clamp(260px, 21vw, 360px); gap: 12px;
 }
 
 /* 规划板这一块自己再分三列：板子 │ 当前拥有 │ 供应区 */
-.pboard { height: 100%; min-height: 0; display: grid; grid-template-columns: minmax(0, auto) 250px 92px; grid-template-rows: minmax(0, 1fr); gap: 10px; }
+.pboard { height: 100%; min-height: 0; display: grid; grid-template-columns: minmax(0, auto) 250px minmax(110px, 1fr); grid-template-rows: minmax(0, 1fr); gap: 10px; }
 .pboard-caption { display: none; }
 .pboard-svg { display: block; height: 100%; width: auto; max-width: 100%; border-radius: 8px; filter: drop-shadow(0 10px 20px rgba(0,0,0,.5)); }
 .pboard-svg .piece { pointer-events: none; }
@@ -560,7 +560,7 @@ body.dragging-y, body.dragging-y * { cursor: ns-resize !important; user-select: 
 .pboard-zone-title { margin: 0; font: 700 11px/1 var(--sans); letter-spacing: .14em; color: var(--text-2); }
 .pboard-empty { font-size: 12px; color: var(--text-3); }
 /* 供应区里是还没拿到手的东西：颜色压暗一点，和"当前拥有"分开 */
-.pboard-supply { background: rgba(255, 255, 255, .015); border-style: dashed; }
+.pboard-supply { max-width: 220px; background: rgba(255, 255, 255, .015); border-style: dashed; }
 .pboard-supply .pboard-pile { opacity: .82; }
 
 /* 收入、当前拥有上下叠成一栏 */
@@ -583,6 +583,34 @@ body.dragging-y, body.dragging-y * { cursor: ns-resize !important; user-select: 
 .owned-power b { min-width: 20px; padding: 2px 4px; border-radius: 4px; text-align: center; font-size: 13px !important; background: rgba(139, 92, 246, .3); }
 .owned-power .owned-power-ready { background: var(--power); }
 .owned-power i { margin-left: 4px; font: 500 11px/1 var(--sans); font-style: normal; color: var(--text-3); white-space: nowrap; }
+/* 资源转换的小按钮（PlayerBoard.tsx 的 ConvChip）：深色小胶囊，"→" 加换成的东西；做不起是灰的 */
+.owned-res .conv-row { grid-column: 1 / -1; display: flex; flex-wrap: nowrap; gap: 2px; margin: -1px 0 2px; }
+.conv {
+    display: inline-flex; align-items: center; gap: 1px; height: 20px; padding: 0 3px; border-radius: 999px; white-space: nowrap;
+    border: 1px solid rgba(255, 241, 208, .28); background: rgba(255, 241, 208, .06); color: var(--text);
+    font: 700 10px/1 var(--sans); cursor: pointer; transition: background .12s, border-color .12s;
+}
+.conv i { font-style: normal; font-size: 9px; color: var(--text-3); margin: 0 -1px; }
+.conv em { font-style: normal; color: #C9A9EC; }
+.conv .icon-book { height: 12px; }
+.conv:hover:not(:disabled) { background: rgba(255, 241, 208, .18); border-color: var(--pick); }
+.conv:disabled { opacity: .3; cursor: not-allowed; }
+/* 工具、学者、书上的转换按钮：平时藏着，鼠标停在那一格上才出现 */
+.conv-host { position: relative; }
+.conv-hover { position: absolute; left: 100%; top: 50%; margin-left: -6px; transform: translateY(-50%); z-index: 2; opacity: 0; pointer-events: none; transition: opacity .12s; box-shadow: 0 2px 8px rgba(0,0,0,.5); background: #1E2633; }
+.conv-host:hover .conv-hover, .conv-hover:focus-visible { opacity: 1; pointer-events: auto; }
+.conv-hover:hover:not(:disabled) { background: #2C3442; }
+/* 触屏没有"鼠标停上去"：这几个小按钮一直露着 */
+@media (hover: none) { .conv-hover { opacity: 1; pointer-events: auto; } }
+/* 5 能量换书：点了往上弹 4 种颜色 */
+.conv-book { position: relative; }
+.conv-pop {
+    position: absolute; bottom: calc(100% + 4px); right: 0; z-index: 5; display: flex; gap: 4px;
+    padding: 5px 6px; border-radius: 8px; background: #1E2633; border: 1px solid var(--line-strong); box-shadow: 0 6px 18px rgba(0,0,0,.5);
+}
+.conv-pop button { padding: 2px; border: 1px solid transparent; border-radius: 4px; background: none; cursor: pointer; }
+.conv-pop button:hover { border-color: var(--pick); }
+.conv-pop .icon-book { height: 20px; }
 .owned-top { display: flex; align-items: flex-start; gap: 10px; width: 100%; }
 .owned-bonus { flex: none; width: 32px; filter: drop-shadow(0 2px 3px rgba(0,0,0,.45)); }
 .owned-res { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px 4px; }
@@ -609,7 +637,9 @@ body.dragging-y, body.dragging-y * { cursor: ns-resize !important; user-select: 
 .actions-mine .actions-title { color: var(--pick); }
 .actions-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; overflow: auto; }
 /* 抽屉矮了：行动面板里的按钮小一号 */
-.actions .btn { height: 26px; padding: 0 10px; }
+.actions .btn { height: 26px; padding: 0 10px; max-width: 100%; min-width: 0; }
+/* 行动面板窄的时候，按钮后面的小字（付多少）放不下就截成"…"，鼠标停上去看全 */
+.actions .btn small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .actions-wait { flex: 1; display: grid; place-items: center; font-size: 12px; color: var(--text-3); }
 .actions-wait strong { color: var(--text); }
 .prompt-text { font-size: 13px; line-height: 1.5; }
@@ -621,11 +651,10 @@ body.dragging-y, body.dragging-y * { cursor: ns-resize !important; user-select: 
 .prompt-hint { font-size: 12px; color: var(--text-3); }
 
 .action-bar { flex: 1; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 0; }
-.action-group { display: grid; grid-template-columns: 54px 1fr; align-items: center; padding: 4px 0; border-top: 1px solid var(--line); }
+.action-group { display: grid; grid-template-columns: 54px minmax(0, 1fr); align-items: center; padding: 4px 0; border-top: 1px solid var(--line); }
 .action-group:first-child { border-top: 0; padding-top: 0; }
 .action-group-label { font: 700 10px/1 var(--sans); letter-spacing: .14em; color: var(--text-3); }
-.action-group-btns { display: flex; flex-wrap: wrap; gap: 6px; }
-.action-group-free .btn small { display: none; }
+.action-group-btns { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
 .action-group-pass { grid-template-columns: 1fr; margin-top: auto; border-top: 0; padding-bottom: 0; }
 .action-group-pass .action-group-label { display: none; }
 .aoi-root .action-group-pass .btn { width: 100%; justify-content: center; height: 28px; border-color: rgba(255, 241, 208, .5); color: var(--pick); background: rgba(255, 241, 208, .07); }
@@ -634,16 +663,12 @@ body.dragging-y, body.dragging-y * { cursor: ns-resize !important; user-select: 
 .menu-pop { position: relative; align-self: stretch; }
 /* 抽屉在页面最下面：从行动面板弹出的小面板（付书、转换、创新）往上弹。
    行动面板会滚动，absolute 的小面板会被它切掉，所以用 fixed，位置由 ActionPanel.tsx 的 usePinnedPopovers 算 */
-.actions .bookform, .actions .free-panel { position: fixed; top: auto; bottom: 0; left: 0; z-index: 35; width: max-content; }
+.actions .bookform { position: fixed; top: auto; bottom: 0; left: 0; z-index: 35; width: max-content; }
 .actions .innovform { width: min(440px, 86vw); }
 .innovform-text { font-size: 13px; color: var(--text-2); }
 .innovform-cost { font-size: 13px; font-weight: 600; }
 
 /* 自由行动的小面板 */
-.free { position: relative; }
-.free-panel { position: absolute; z-index: 35; top: calc(100% + 8px); left: 0; width: max-content; max-width: 440px; }
-.free-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.free-panel input { width: 4.2em; }
 
 /* 随机走 */
 .autoplay { position: relative; }
@@ -810,12 +835,12 @@ td.finalsheet-total { font: 800 28px/1 var(--sans); color: #FFFFFF; }
 @keyframes panel-in { from { opacity: 0; transform: translateY(6px); } }
 .drawer-body { animation: drawer-in .3s ease-out; }
 @keyframes drawer-in { from { opacity: 0; transform: translateY(14px); } }
-.more-panel, .hexpanel, .actions .bookform, .actions .free-panel { animation: pop-in .18s ease-out; }
+.more-panel, .hexpanel, .actions .bookform { animation: pop-in .18s ease-out; }
 @keyframes pop-in { from { opacity: 0; scale: .96; } }
 /* 免费升行会第 2 步：一行提示 + 按钮，尽量少挡地图 */
 .bookform-pick { display: flex; align-items: center; gap: 6px; padding: 8px 10px; white-space: nowrap; }
 .bookform-pick-text { margin-right: 4px; font-weight: 700; color: var(--pick); }
-.actions .bookform, .actions .free-panel { transform-origin: bottom left; }
+.actions .bookform { transform-origin: bottom left; }
 
 /* 终局计分表：从中间放大出来 */
 .finalsheet[open] { animation: sheet-in .4s cubic-bezier(.2, .9, .3, 1.1); }

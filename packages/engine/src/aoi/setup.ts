@@ -356,10 +356,25 @@ function startInitialWorkshops(state: GameState): GameState {
     return { ...state, pending: [nextInitialWorkshop(state)!] };
 }
 
-export function validateInitialWorkshop(state: GameState, seat: Seat, hex: HexId): RuleError | null {
+/** 奥马尔的中立塔放了没有 */
+function setupTowerPlaced(state: GameState, seat: Seat): boolean {
+    return Object.values(state.hexes).some((h) => h.structure?.owner === seat && h.structure.type === "tower");
+}
+
+/** 这位玩家现在能不能先放中立塔（奥马尔、塔还没放）：轮到他放初始工坊时可以改成先放塔 */
+export function canPlaceSetupTower(state: GameState, seat: Seat): boolean {
+    return factionOf(state, seat).setup === "tower" && !setupTowerPlaced(state, seat);
+}
+
+/**
+ * 放初始工坊（tower 为真时：奥马尔改成先在这一格放中立塔）。
+ * 塔和工坊一样放在空的家园地形格上
+ */
+export function validateInitialWorkshop(state: GameState, seat: Seat, hex: HexId, tower = false): RuleError | null {
     const d = state.pending[0];
     if (state.phase !== "setup" || d === undefined || d.kind !== "initialWorkshop") return "wrong-phase";
     if (d.seat !== seat) return "not-your-decision";
+    if (tower && !canPlaceSetupTower(state, seat)) return "invalid-choice";
     const h = state.hexes[hex];
     if (h === undefined) return "invalid-choice"; // 不存在的格子，或者是河流
     if (h.structure !== null) return "hex-occupied";
@@ -387,7 +402,21 @@ export function applyInitialWorkshop(state: GameState, seat: Seat, hex: HexId): 
 }
 
 /**
- * 初始工坊都放完以后，还要放的建筑（M3-5）：先是奥马尔的中立塔，再是僧侣的大学。
+ * 奥马尔在放初始工坊时先放中立塔：塔放下（中立的，不从规划板上拿），这次还是轮到他放工坊，决策不变。
+ * 调用前先用 validateInitialWorkshop(…, true) 检查
+ */
+export function applySetupTower(state: GameState, seat: Seat, hex: HexId): GameState {
+    return {
+        ...state,
+        hexes: {
+            ...state.hexes,
+            [hex]: { ...state.hexes[hex], structure: { owner: seat, type: "tower", neutral: true, annex: false, city: null } },
+        },
+    };
+}
+
+/**
+ * 初始工坊都放完以后，还要放的建筑（M3-5）：先是奥马尔的中立塔（放工坊时已经先放了就跳过），再是僧侣的大学。
  * 都放在任意一个空的家园地形格上（placeBuilding 决策），不能放弃。都放完了返回 null
  */
 function nextSetupBuilding(state: GameState): Decision | null {
@@ -395,8 +424,7 @@ function nextSetupBuilding(state: GameState): Decision | null {
         for (const seat of state.turnOrder) {
             if (factionOf(state, seat).setup !== kind) continue;
             if (kind === "tower") {
-                const placed = Object.values(state.hexes).some((h) => h.structure?.owner === seat && h.structure.type === "tower");
-                if (!placed) return { id: `setup-tower-${seat}`, seat, kind: "placeBuilding", structure: "tower", neutral: true };
+                if (!setupTowerPlaced(state, seat)) return { id: `setup-tower-${seat}`, seat, kind: "placeBuilding", structure: "tower", neutral: true };
             } else if (state.players[seat].buildingsLeft.university > 0) {
                 return { id: `setup-university-${seat}`, seat, kind: "placeBuilding", structure: "university" };
             }

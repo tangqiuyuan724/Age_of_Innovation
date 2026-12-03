@@ -36,7 +36,7 @@ const DraftItem = z.discriminatedUnion("category", [
  */
 const DecisionChoice = z.union([
     z.object({ kind: z.literal("pickSet"), set: z.number().int() }),
-    z.object({ kind: z.literal("initialWorkshop"), hex: HexId }),
+    z.object({ kind: z.literal("initialWorkshop"), hex: HexId, tower: z.boolean().optional() }),
     z.object({ kind: z.literal("leech"), accept: z.boolean() }),
     z.object({ kind: z.literal("spades"), hex: HexId, build: z.boolean(), flight: z.boolean().optional(), tunnel: z.boolean().optional() }),
     z.object({ kind: z.literal("spades"), skip: z.literal(true) }),

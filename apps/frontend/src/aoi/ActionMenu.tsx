@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import {
     BOOK_ACTION_COST, DISCIPLINES, LAST_ROUND, PLANNING_DISPLAYS, SCHOLAR_SPACE_LEVELS, innovationCost, innovationSpace,
     powerActionCost, terrainDistance, validateMove,
-    type BookActionId, type ConversionId, type Discipline, type GameState, type HexId, type InnovationId, type Move, type Seat,
+    type BookActionId, type Discipline, type GameState, type HexId, type InnovationId, type Move, type Seat,
 } from "@aoi/engine/aoi";
 import { BookActionForm, BookStepper } from "./ActionRow.tsx";
 import {
@@ -11,7 +11,7 @@ import {
 } from "./actionMenu.ts";
 import { describeBundle, innovationBooksText, innovationCostText, innovationTitle } from "./describe.ts";
 import {
-    BOOK_ACTION_LABEL, CONVERSION_LABEL, DISCIPLINE_NAME, INNOVATION_LABEL, POWER_ACTION_LABEL, STRUCTURE_NAME, TERRAIN_NAME,
+    BOOK_ACTION_LABEL, DISCIPLINE_NAME, INNOVATION_LABEL, POWER_ACTION_LABEL, STRUCTURE_NAME, TERRAIN_NAME,
     reasonText,
 } from "./labels.ts";
 import { hexChoices, passChoices, specialActionChoices, type Choice } from "./options.ts";
@@ -154,7 +154,7 @@ const ACTION_GROUPS: { id: string; label: string; kinds: MenuKind[] }[] = [
     { id: "map", label: "地图", kinds: ["build", "upgrade", "annex", "toolBridge"] },
     { id: "board", label: "版图", kinds: ["scholar", "innovation", "power", "book", "special"] },
     { id: "track", label: "轨道", kinds: ["sailing", "terraforming"] },
-    { id: "free", label: "自由行动", kinds: ["convert", "riverCity"] },
+    { id: "free", label: "自由行动", kinds: ["riverCity"] },
     { id: "pass", label: "", kinds: ["pass"] },
 ];
 
@@ -173,12 +173,10 @@ const KIND_HINT: Record<MenuKind, string> = {
     toolBridge: "选桥的一头（地图上描了亮框），再选另一头；桥可以跨过陆地格",
     pass: "",
     riverCity: "选隔着哪一格河：点地图上亮框的河流格，或者点下面的按钮",
-    convert: "",
 };
 
 /**
  * 第 1 步的一个按钮。不用再选什么的直接做：推进航行轨、推进改造轨、最后一轮的 pass。
- * 转换 / 牺牲能量还是原来那个小面板
  */
 function KindButton({ state, me, send, legal, kind, onMenu, onPassing }: {
     state: GameState; me: Seat; send: (move: Move) => void; legal: Move[]; kind: MenuKind;
@@ -190,7 +188,6 @@ function KindButton({ state, me, send, legal, kind, onMenu, onPassing }: {
         const cost = kind === "sailing" ? display.sailingCost : display.terraformingCost;
         return <MoveButton state={state} me={me} send={send} move={{ t: "advanceTrack", track: kind }} label={MENU_LABEL[kind]} hint={`付 ${describeBundle(cost)}`} />;
     }
-    if (kind === "convert") return <FreeActions state={state} me={me} send={send} />;
     if (kind === "pass") {
         if (state.round === LAST_ROUND) {
             const pass = movesOf(legal, "pass")[0];
@@ -411,55 +408,5 @@ function MoveButton({ state, me, send, move, label, hint, primary = false }: Mov
         <button type="button" className={primary ? "btn btn-primary" : "btn"} disabled={error !== null} title={error === null ? hint : reasonText(error)} onClick={() => send(move)}>
             {label}{hint && <small>{hint}</small>}
         </button>
-    );
-}
-
-const CONVERSIONS = Object.keys(CONVERSION_LABEL) as ConversionId[];
-
-/** 自由行动：资源转换、牺牲能量。点"转换"弹出一个小面板 */
-function FreeActions({ state, me, send }: { state: GameState; me: Seat; send: (move: Move) => void }) {
-    const [open, setOpen] = useState(false);
-    const [conversion, setConversion] = useState<ConversionId>("power1ToCoin");
-    const [times, setTimes] = useState(1);
-    const [color, setColor] = useState<Discipline>("banking");
-    const [sacrifice, setSacrifice] = useState(1);
-
-    const needsColor = conversion === "power5ToBook" || conversion === "bookToCoin";
-    const convertMove: Move = { t: "convert", conversion, times, ...(needsColor ? { color } : {}) };
-    const convertError = validateMove(state, me, convertMove);
-    const sacrificeMove: Move = { t: "sacrificePower", times: sacrifice };
-    const sacrificeError = validateMove(state, me, sacrificeMove);
-
-    const panel: ReactNode = open && (
-        <div className="popover free-panel" role="dialog" aria-label="自由行动">
-            <p className="free-row">
-                <select value={conversion} onChange={(e) => setConversion(e.target.value as ConversionId)} aria-label="转换哪一种">
-                    {CONVERSIONS.map((c) => <option key={c} value={c}>{CONVERSION_LABEL[c]}</option>)}
-                </select>
-                {needsColor && (
-                    <select value={color} onChange={(e) => setColor(e.target.value as Discipline)} aria-label="书的颜色">
-                        {DISCIPLINES.map((x) => <option key={x} value={x}>{DISCIPLINE_NAME[x]}书</option>)}
-                    </select>
-                )}
-                <input type="number" min={1} max={20} value={times} onChange={(e) => setTimes(Number(e.target.value))} aria-label="转换几次" title="转换几次" />
-                <button type="button" className="btn btn-primary" disabled={convertError !== null} title={convertError ? reasonText(convertError) : undefined} onClick={() => send(convertMove)}>转换</button>
-            </p>
-            <p className="free-row">
-                <span title="牺牲 1 次：碗 II 里拿 2 个能量，一个移出游戏，一个放进碗 III">牺牲能量</span>
-                <input type="number" min={1} max={12} value={sacrifice} onChange={(e) => setSacrifice(Number(e.target.value))} aria-label="牺牲几次" title="牺牲几次" />
-                <span>次</span>
-                <button type="button" className="btn btn-primary" disabled={sacrificeError !== null} title={sacrificeError ? reasonText(sacrificeError) : undefined} onClick={() => send(sacrificeMove)}>牺牲</button>
-            </p>
-            {(convertError || sacrificeError) && (
-                <p className="muted">{convertError ? `转换：${reasonText(convertError)}` : ""}{convertError && sacrificeError ? "；" : ""}{sacrificeError ? `牺牲：${reasonText(sacrificeError)}` : ""}</p>
-            )}
-        </div>
-    );
-
-    return (
-        <span className="free">
-            <button type="button" className="btn" aria-expanded={open} onClick={() => setOpen(!open)}>{MENU_LABEL.convert}<small>自由行动</small></button>
-            {panel}
-        </span>
     );
 }

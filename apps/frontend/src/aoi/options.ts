@@ -4,7 +4,7 @@
 import {
     BONUS_TILES, BOOK_ACTION_COST, BUILD_WORKSHOP_COST, COMPETENCIES, DISCIPLINES, INNOVATIONS, LAST_ROUND, PALACE_TILES,
     SCHOLAR_SPACE_LEVELS, UPGRADE_FROM,
-    activePalace, addBundles, applyMove, bridgeOptions, factionOf, flightVp, neutralBuildingCost, powerActionCost, spadeCost, spadesBuildCost,
+    activePalace, addBundles, applyMove, bridgeOptions, canPlaceSetupTower, factionOf, flightVp, neutralBuildingCost, powerActionCost, spadeCost, spadesBuildCost,
     terrainDistance, terraformToward, tunnelTools, upgradeCost, validateFlight, validateMove, validateTunnel,
     type BookActionId, type BookPayment, type Decision, type Discipline, type GameState, type HexId, type MapGeometry,
     type Move, type PlayerState, type PowerActionId, type ResourceBundle, type RuleError, type Seat, type Terrain,
@@ -53,7 +53,10 @@ export function hexChoices(state: GameState, seat: Seat, hex: HexId, hexName: (i
     if (d !== undefined) {
         if (d.seat !== seat) return [];
         if (d.kind === "initialWorkshop") {
-            return [choice(state, seat, "在这里放初始工坊", { t: "decide", id: d.id, choice: { kind: "initialWorkshop", hex } })];
+            const workshop = choice(state, seat, "在这里放初始工坊", { t: "decide", id: d.id, choice: { kind: "initialWorkshop", hex } });
+            // 奥马尔：塔还没放的话，也可以先在这里放中立塔（放完还是轮到他放工坊）
+            if (!canPlaceSetupTower(state, seat)) return [workshop];
+            return [workshop, choice(state, seat, "先在这里放中立塔", { t: "decide", id: d.id, choice: { kind: "initialWorkshop", hex, tower: true } })];
         }
         if (d.kind === "spades") return spadeChoices(state, seat, hex, d);
         if (d.kind === "neutralBuilding") {

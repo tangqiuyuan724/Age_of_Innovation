@@ -12,6 +12,7 @@ import { CONVERSIONS } from "./convert.js";
 import { bridgeOptions } from "./bridge.js";
 import { swapTowerOptions } from "./faction.js";
 import { riverCityOptions } from "./city.js";
+import { canPlaceSetupTower } from "./setup.js";
 import { innovationCost } from "./innovation.js";
 import { validateMove } from "./move.js";
 import { terrainDistance } from "./terrain.js";
@@ -69,7 +70,11 @@ function decisionMoves(state: GameState, d: Decision): Move[] {
         case "draftPick":
             return d.options.map((item) => decide({ kind: "draftPick", item }));
         case "initialWorkshop":
-            return landHexes(state).map((hex) => decide({ kind: "initialWorkshop", hex }));
+            return [
+                ...landHexes(state).map((hex) => decide({ kind: "initialWorkshop", hex })),
+                // 奥马尔：也可以先放中立塔
+                ...(canPlaceSetupTower(state, d.seat) ? landHexes(state).map((hex) => decide({ kind: "initialWorkshop", hex, tower: true })) : []),
+            ];
         case "leech":
             return [decide({ kind: "leech", accept: true }), decide({ kind: "leech", accept: false })];
         case "spades":
