@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
-    DISCIPLINES, bridgeOptions, canPlaceSetupTower, swapTowerOptions, validateMove,
+    DISCIPLINES, bridgeOptions, canPlaceSetupTower, canPlaceSetupWorkshop, swapTowerOptions, validateMove,
     type Decision, type DecisionChoice, type Discipline, type GameState, type HexId, type Move, type Seat,
 } from "@aoi/engine/aoi";
 import { MyTurn } from "./ActionMenu.tsx";
@@ -151,7 +151,9 @@ function DecisionControls({ state, d, hexName, send }: {
         case "initialWorkshop":
             return (
                 <span className="prompt-buttons">
-                    {hint(canPlaceSetupTower(state, d.seat) ? "在地图上点一个亮框格子放工坊；也可以先放中立塔（点格子后选）" : "在地图上点一个亮框格子")}
+                    {hint(!canPlaceSetupTower(state, d.seat) ? "在地图上点一个亮框格子"
+                        : canPlaceSetupWorkshop(state, d.seat) ? "在地图上点一个亮框格子，选这次放工坊还是中立塔"
+                            : "在地图上点一个亮框格子放中立塔")}
                 </span>
             );
         case "spades":

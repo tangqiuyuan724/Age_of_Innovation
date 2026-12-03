@@ -333,20 +333,36 @@ export function createPlayer(seat: Seat, choice: SetupChoice, rules: FactionRule
 
 // ---------- 放初始工坊 ----------
 
-/** 放初始工坊的顺序：按行动顺序每人放一个，再倒过来每人放一个。僧侣不放工坊 */
+/** 放初始工坊的顺序：按行动顺序每人放一个，再倒过来每人放一个。僧侣不放工坊。奥马尔的中立塔见 setupPlacementOrder */
 export function initialWorkshopOrder(state: GameState): Seat[] {
     const order = state.turnOrder.filter((seat) => factionOf(state, seat).setup !== "university");
     return [...order, ...[...order].reverse()];
 }
 
-/** 已经放了几个初始工坊：从每人规划板上少了几座工坊算出来，不用另外记 */
-function workshopsPlaced(state: GameState): number {
-    return state.players.reduce((sum, p) => sum + BUILDINGS_TOTAL.workshop - p.buildingsLeft.workshop, 0);
+/**
+ * 开局放置的顺序：放初始工坊的顺序（initialWorkshopOrder），后面再给奥马尔加一次（他一共放 3 次：2 座工坊、1 座中立塔）。
+ * 奥马尔每次轮到都可以自己选这次放工坊还是放塔，塔占掉一次放置的机会
+ */
+export function setupPlacementOrder(state: GameState): Seat[] {
+    const towers = state.turnOrder.filter((seat) => factionOf(state, seat).setup === "tower");
+    return [...initialWorkshopOrder(state), ...towers];
+}
+
+/** seat 已经放了几座初始工坊：从规划板上少了几座工坊算出来，不用另外记 */
+function workshopsPlacedBy(state: GameState, seat: Seat): number {
+    return BUILDINGS_TOTAL.workshop - state.players[seat].buildingsLeft.workshop;
+}
+
+/** 已经放了几次：所有人放的初始工坊，加上奥马尔放的中立塔 */
+function placementsDone(state: GameState): number {
+    const workshops = state.players.reduce((sum, p) => sum + workshopsPlacedBy(state, p.seat), 0);
+    const towers = state.players.filter((p) => setupTowerPlaced(state, p.seat)).length;
+    return workshops + towers;
 }
 
 function nextInitialWorkshop(state: GameState): Decision | null {
-    const order = initialWorkshopOrder(state);
-    const k = workshopsPlaced(state);
+    const order = setupPlacementOrder(state);
+    const k = placementsDone(state);
     if (k >= order.length) return null;
     return { id: `initialWorkshop-${k}`, seat: order[k], kind: "initialWorkshop" };
 }
@@ -361,20 +377,26 @@ function setupTowerPlaced(state: GameState, seat: Seat): boolean {
     return Object.values(state.hexes).some((h) => h.structure?.owner === seat && h.structure.type === "tower");
 }
 
-/** 这位玩家现在能不能先放中立塔（奥马尔、塔还没放）：轮到他放初始工坊时可以改成先放塔 */
+/** 这次放置能不能放中立塔：奥马尔、塔还没放 */
 export function canPlaceSetupTower(state: GameState, seat: Seat): boolean {
     return factionOf(state, seat).setup === "tower" && !setupTowerPlaced(state, seat);
 }
 
+/** 这次放置能不能放工坊：一般都能；奥马尔的 2 座工坊放完了，最后一次只能放塔 */
+export function canPlaceSetupWorkshop(state: GameState, seat: Seat): boolean {
+    const allowed = initialWorkshopOrder(state).filter((x) => x === seat).length;
+    return workshopsPlacedBy(state, seat) < allowed;
+}
+
 /**
- * 放初始工坊（tower 为真时：奥马尔改成先在这一格放中立塔）。
- * 塔和工坊一样放在空的家园地形格上
+ * 开局放置的一次：放初始工坊，或者（tower 为真，奥马尔）放中立塔。
+ * 都放在空的家园地形格上
  */
 export function validateInitialWorkshop(state: GameState, seat: Seat, hex: HexId, tower = false): RuleError | null {
     const d = state.pending[0];
     if (state.phase !== "setup" || d === undefined || d.kind !== "initialWorkshop") return "wrong-phase";
     if (d.seat !== seat) return "not-your-decision";
-    if (tower && !canPlaceSetupTower(state, seat)) return "invalid-choice";
+    if (tower ? !canPlaceSetupTower(state, seat) : !canPlaceSetupWorkshop(state, seat)) return "invalid-choice";
     const h = state.hexes[hex];
     if (h === undefined) return "invalid-choice"; // 不存在的格子，或者是河流
     if (h.structure !== null) return "hex-occupied";
@@ -402,21 +424,25 @@ export function applyInitialWorkshop(state: GameState, seat: Seat, hex: HexId): 
 }
 
 /**
- * 奥马尔在放初始工坊时先放中立塔：塔放下（中立的，不从规划板上拿），这次还是轮到他放工坊，决策不变。
+ * 奥马尔这次放置选了中立塔：塔放下（中立的，不从规划板上拿），占掉这一次，接着轮到下一个人放。
  * 调用前先用 validateInitialWorkshop(…, true) 检查
  */
 export function applySetupTower(state: GameState, seat: Seat, hex: HexId): GameState {
-    return {
+    const next: GameState = {
         ...state,
         hexes: {
             ...state.hexes,
             [hex]: { ...state.hexes[hex], structure: { owner: seat, type: "tower", neutral: true, annex: false, city: null } },
         },
     };
+    const decision = nextInitialWorkshop(next);
+    if (decision !== null) return { ...next, pending: [decision] };
+    return continueSetup(next);
 }
 
 /**
- * 初始工坊都放完以后，还要放的建筑（M3-5）：先是奥马尔的中立塔（放工坊时已经先放了就跳过），再是僧侣的大学。
+ * 初始工坊都放完以后，还要放的建筑（M3-5）：僧侣的大学。
+ * 奥马尔的中立塔现在排在放置顺序里（setupPlacementOrder），一般走到这里已经放了；没放的话（老存档）这里补上
  * 都放在任意一个空的家园地形格上（placeBuilding 决策），不能放弃。都放完了返回 null
  */
 function nextSetupBuilding(state: GameState): Decision | null {

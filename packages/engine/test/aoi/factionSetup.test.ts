@@ -2,7 +2,7 @@
 // 还有 DIY 版的僧侣（工坊都建出去时拿能力板块）、奥马尔（建大学时塔和行会对调）
 import { describe, it, expect } from "vitest";
 import {
-    applyMove, applyPickSet, createGame, getLegalMoves, incomeOf, initialWorkshopOrder, validateMove,
+    applyMove, applyPickSet, canPlaceSetupWorkshop, createGame, getLegalMoves, incomeOf, initialWorkshopOrder, setupPlacementOrder, validateMove,
     type FactionId, type GameState, type HexId, type Move, type Seat,
 } from "../../src/aoi/index.ts";
 import { readyGame, seatOf, turnOf, withPlayer, withStructure } from "./fixtures.ts";
@@ -31,8 +31,9 @@ function placeAll(state: GameState): GameState {
     let s = state;
     while (s.phase === "setup") {
         const d = s.pending[0];
+        // 奥马尔的工坊放完了，最后一次只能放塔
         const choice = d.kind === "initialWorkshop"
-            ? { kind: "initialWorkshop" as const, hex: firstFreeHome(s, d.seat) }
+            ? { kind: "initialWorkshop" as const, hex: firstFreeHome(s, d.seat), ...(canPlaceSetupWorkshop(s, d.seat) ? {} : { tower: true }) }
             : { kind: "placeBuilding" as const, hex: firstFreeHome(s, d.seat) };
         s = applyMove(s, d.seat, { t: "decide", id: d.id, choice }).state;
     }
@@ -52,22 +53,28 @@ describe("开局摆放", () => {
         expect(order).toHaveLength(4);
         expect(order).not.toContain(monks);
     });
-    it("工坊放完以后：先放奥马尔的中立塔，再放僧侣的大学，不能放弃", () => {
+    it("放置顺序：工坊的顺序后面再给奥马尔一次（2 座工坊 + 1 座塔）", () => {
+        expect(setupPlacementOrder(start)).toEqual([...initialWorkshopOrder(start), omar]);
+    });
+    it("奥马尔都放工坊的话：最后一次只能放塔；然后僧侣放大学，不能放弃", () => {
         let s = start;
-        while (s.pending[0].kind === "initialWorkshop") {
+        for (let i = 0; i < 4; i++) {
             const d = s.pending[0];
             s = applyMove(s, d.seat, { t: "decide", id: d.id, choice: { kind: "initialWorkshop", hex: firstFreeHome(s, d.seat) } }).state;
         }
-        expect(s.pending).toEqual([{ id: `setup-tower-${omar}`, seat: omar, kind: "placeBuilding", structure: "tower", neutral: true }]);
-        const skip: Move = { t: "decide", id: s.pending[0].id, choice: { kind: "placeBuilding", skip: true } };
-        expect(validateMove(s, omar, skip)).toBe("invalid-choice");
-
+        const last = s.pending[0];
+        expect(last).toMatchObject({ seat: omar, kind: "initialWorkshop" });
         const towerHex = firstFreeHome(s, omar);
-        s = applyMove(s, omar, { t: "decide", id: s.pending[0].id, choice: { kind: "placeBuilding", hex: towerHex } }).state;
+        expect(validateMove(s, omar, { t: "decide", id: last.id, choice: { kind: "initialWorkshop", hex: towerHex } })).toBe("invalid-choice");
+        expect(getLegalMoves(s, omar).every((m) => m.t === "decide" && m.choice.kind === "initialWorkshop" && m.choice.tower === true)).toBe(true);
+
+        s = applyMove(s, omar, { t: "decide", id: last.id, choice: { kind: "initialWorkshop", hex: towerHex, tower: true } }).state;
         expect(s.hexes[towerHex].structure).toEqual({ owner: omar, type: "tower", neutral: true, annex: false, city: null });
         // 塔不从规划板上拿：规划板上只少了 2 座初始工坊
         expect(s.players[omar].buildingsLeft).toEqual({ ...start.players[omar].buildingsLeft, workshop: start.players[omar].buildingsLeft.workshop - 2 });
         expect(s.pending).toEqual([{ id: `setup-university-${monks}`, seat: monks, kind: "placeBuilding", structure: "university" }]);
+        const skip: Move = { t: "decide", id: s.pending[0].id, choice: { kind: "placeBuilding", skip: true } };
+        expect(validateMove(s, monks, skip)).toBe("invalid-choice");
 
         const uniHex = firstFreeHome(s, monks);
         s = applyMove(s, monks, { t: "decide", id: s.pending[0].id, choice: { kind: "placeBuilding", hex: uniHex } }).state;
@@ -76,33 +83,47 @@ describe("开局摆放", () => {
         expect(s.players[monks].buildingsLeft.workshop).toBe(9);
         expect(s.phase).toBe("income");
     });
-    it("奥马尔轮到放工坊时可以先放中立塔：塔放下以后还是轮到他放工坊，工坊放完就不再问塔", () => {
+    it("奥马尔第一次就放塔：占掉这一次，轮到下一个人；后面两次放工坊", () => {
         let s = start;
+        const order = setupPlacementOrder(start);
         while (s.pending[0].seat !== omar) {
             const d = s.pending[0];
             s = applyMove(s, d.seat, { t: "decide", id: d.id, choice: { kind: "initialWorkshop", hex: firstFreeHome(s, d.seat) } }).state;
         }
+        const first = order.indexOf(omar);
         const d = s.pending[0];
-        const legal = getLegalMoves(s, omar);
-        expect(legal.some((m) => m.t === "decide" && m.choice.kind === "initialWorkshop" && m.choice.tower === true)).toBe(true);
-        // 别的派系不能这样放
+        // 别的派系不能放塔
         const other = s.turnOrder.find((x) => x !== omar && x !== monks)!;
         expect(validateMove({ ...s, pending: [{ ...d, seat: other }] }, other,
             { t: "decide", id: d.id, choice: { kind: "initialWorkshop", hex: firstFreeHome(s, other), tower: true } })).toBe("invalid-choice");
 
-        const towerHex = firstFreeHome(s, omar);
-        s = applyMove(s, omar, { t: "decide", id: d.id, choice: { kind: "initialWorkshop", hex: towerHex, tower: true } }).state;
-        expect(s.hexes[towerHex].structure).toEqual({ owner: omar, type: "tower", neutral: true, annex: false, city: null });
-        expect(s.pending).toEqual([d]); // 还是轮到他放工坊
-        expect(s.players[omar].buildingsLeft.workshop).toBe(start.players[omar].buildingsLeft.workshop);
-        // 塔放过了：不能再放第二座
-        expect(getLegalMoves(s, omar).some((m) => m.t === "decide" && m.choice.kind === "initialWorkshop" && m.choice.tower === true)).toBe(false);
-
+        s = applyMove(s, omar, { t: "decide", id: d.id, choice: { kind: "initialWorkshop", hex: firstFreeHome(s, omar), tower: true } }).state;
+        expect(s.pending[0]).toMatchObject({ id: `initialWorkshop-${first + 1}`, seat: order[first + 1] });
+        // 塔放过了：后面轮到奥马尔只能放工坊
+        let omarWorkshops = 0;
         while (s.pending[0].kind === "initialWorkshop") {
             const x = s.pending[0];
+            if (x.seat === omar) {
+                expect(validateMove(s, omar, { t: "decide", id: x.id, choice: { kind: "initialWorkshop", hex: firstFreeHome(s, omar), tower: true } })).toBe("invalid-choice");
+                omarWorkshops++;
+            }
             s = applyMove(s, x.seat, { t: "decide", id: x.id, choice: { kind: "initialWorkshop", hex: firstFreeHome(s, x.seat) } }).state;
         }
-        // 工坊放完：直接轮到僧侣放大学，不再问奥马尔的塔
+        expect(omarWorkshops).toBe(2);
+        expect(s.players[omar].buildingsLeft.workshop).toBe(start.players[omar].buildingsLeft.workshop - 2);
+        expect(s.pending).toEqual([{ id: `setup-university-${monks}`, seat: monks, kind: "placeBuilding", structure: "university" }]);
+    });
+    it("老存档：工坊放完以后用 setup-tower 决策放塔的老指令，重放时照样能放", () => {
+        let s = start;
+        for (let i = 0; i < 4; i++) {
+            const d = s.pending[0];
+            s = applyMove(s, d.seat, { t: "decide", id: d.id, choice: { kind: "initialWorkshop", hex: firstFreeHome(s, d.seat) } }).state;
+        }
+        const towerHex = firstFreeHome(s, omar);
+        const legacy: Move = { t: "decide", id: `setup-tower-${omar}`, choice: { kind: "placeBuilding", hex: towerHex } };
+        expect(validateMove(s, omar, legacy)).toBeNull();
+        s = applyMove(s, omar, legacy).state;
+        expect(s.hexes[towerHex].structure).toEqual({ owner: omar, type: "tower", neutral: true, annex: false, city: null });
         expect(s.pending).toEqual([{ id: `setup-university-${monks}`, seat: monks, kind: "placeBuilding", structure: "university" }]);
     });
     it("开局设置结束：发明家、僧侣各选一块能力板块（按行动顺序排）", () => {

@@ -516,7 +516,7 @@ export type RewardPackage = "spades" | "bridges" | "books";
 
 export type DecisionChoice =
     | { kind: "pickSet"; set: SetupSetId }
-    | { kind: "initialWorkshop"; hex: HexId; tower?: boolean } // tower：奥马尔轮到放工坊时，改成先在这里放中立塔（还是轮到他放工坊）
+    | { kind: "initialWorkshop"; hex: HexId; tower?: boolean } // tower：奥马尔这次放置选放中立塔（占掉一次放置）
     | { kind: "leech"; accept: boolean }
     | { kind: "spades"; hex: HexId; build: boolean; flight?: boolean; tunnel?: boolean } // flight：飞过去（宫殿板块 9）；tunnel：挖隧道（鼹鼠）
     | { kind: "spades"; skip: true }

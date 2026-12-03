@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { applyMove, createGame, validateMove, type GameState, type HexId, type Move, type Seat } from "../../src/aoi/index.ts";
+import { applyMove, canPlaceSetupWorkshop, createGame, validateMove, type GameState, type HexId, type Move, type Seat } from "../../src/aoi/index.ts";
 import { readyGame, seatOf, turnOf, withPlayer, withStructure } from "./fixtures.ts";
 
 const game = readyGame();
@@ -88,8 +88,9 @@ describe("自动推进", () => {
             const d = state.pending[0];
             const choice =
                 d.kind === "pickSet" ? { kind: "pickSet" as const, set: freeSet(state) }
-                    : d.kind === "initialWorkshop" ? { kind: "initialWorkshop" as const, hex: firstFreeHome(state, d.seat) }
-                        : d.kind === "placeBuilding" ? { kind: "placeBuilding" as const, hex: firstFreeHome(state, d.seat) } // 奥马尔的塔、僧侣的大学
+                    : d.kind === "initialWorkshop" // 奥马尔工坊放完以后，最后一次放塔
+                        ? { kind: "initialWorkshop" as const, hex: firstFreeHome(state, d.seat), ...(canPlaceSetupWorkshop(state, d.seat) ? {} : { tower: true }) }
+                        : d.kind === "placeBuilding" ? { kind: "placeBuilding" as const, hex: firstFreeHome(state, d.seat) } // 僧侣的大学
                             : d.kind === "competency" ? { kind: "competency" as const, tile: d.options[0] } // 发明家、僧侣
                                 : d.kind === "bookColor" ? { kind: "bookColor" as const, books: { banking: d.count } }
                                     : d.kind === "scienceLevels" ? { kind: "scienceLevels" as const, discipline: "law" as const }

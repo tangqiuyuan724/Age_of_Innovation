@@ -23,8 +23,21 @@ import { checkFreeAction, type Applied } from "./turn.js";
 import { applyUpgrade, validateUpgrade } from "./upgrade.js";
 import type { GameEvent, GameState, Move, RuleError, Seat } from "./types.js";
 
+/**
+ * 老存档兼容：以前奥马尔的中立塔在所有初始工坊放完以后单独放（决策 setup-tower-座位，回应 placeBuilding）。
+ * 现在塔排在放置顺序里（最后一次放置），同一个时机的决策变成了 initialWorkshop。
+ * 存档重放到这一步时，把老指令换成新写法，老对局还能接着打、能看回放
+ */
+function upgradeLegacyMove(state: GameState, seat: Seat, move: Move): Move {
+    if (move.t !== "decide" || move.choice.kind !== "placeBuilding" || "skip" in move.choice || !move.id.startsWith("setup-tower-")) return move;
+    const d = state.pending[0];
+    if (state.phase !== "setup" || d === undefined || d.kind !== "initialWorkshop" || d.seat !== seat) return move;
+    return { t: "decide", id: d.id, choice: { kind: "initialWorkshop", hex: move.choice.hex, tower: true } };
+}
+
 /** 这条指令现在能不能执行？能返回 null，不能返回原因 */
-export function validateMove(state: GameState, seat: Seat, move: Move): RuleError | null {
+export function validateMove(state: GameState, seat: Seat, original: Move): RuleError | null {
+    const move = upgradeLegacyMove(state, seat, original);
     switch (move.t) {
         case "convert": return validateConvert(state, seat, move);
         case "sacrificePower": return validateSacrifice(state, seat, move.times);
@@ -57,7 +70,8 @@ export function validateMove(state: GameState, seat: Seat, move: Move): RuleErro
  *  4. 自动推进（开始第 1 轮、一轮结束、进入下一轮……）
  * 最后把 version 加 1
  */
-export function applyMove(state: GameState, seat: Seat, move: Move): Applied {
+export function applyMove(state: GameState, seat: Seat, original: Move): Applied {
+    const move = upgradeLegacyMove(state, seat, original);
     const result = dispatch(state, seat, move);
     const cities = settleCities(result.state, result.events);
     const faction = factionTriggers(cities.state, [...result.events, ...cities.events]);
