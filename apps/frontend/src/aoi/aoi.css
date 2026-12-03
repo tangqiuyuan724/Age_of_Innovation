@@ -61,6 +61,9 @@ body:has(.aoi-root.table) { overflow: hidden; }
 .aoi-root .muted { color: var(--text-3); }
 .art { display: block; width: 100%; height: auto; user-select: none; }
 .icon { flex: none; display: block; }
+/* 页面上单独摆的小棋子（学者、方块、桥、附楼）：描一圈细细的浅色边。
+   深色面板上，沼泽的黑色棋子不描边就和背景糊在一起（地图上的棋子也描白边，见 pieces.tsx 的 piece-map） */
+.aoi-root .piece-icon { filter: drop-shadow(0 0 .7px rgba(255, 255, 255, .85)) drop-shadow(0 0 1.6px rgba(255, 255, 255, .3)); }
 .icon-book { width: auto; height: 18px; filter: drop-shadow(1px 1px 0 rgba(0,0,0,.35)); }
 
 /* ---------- 按钮：小而密，像工具栏 ---------- */
