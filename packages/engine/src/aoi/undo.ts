@@ -21,7 +21,7 @@ export function validateUndo(state: GameState, seat: Seat, last: StepRecord | un
     if (state.phase !== "actions") return "wrong-phase";
     if (state.turn?.seat !== seat) return "not-your-turn";
     if (last === undefined || last.seat !== seat) return "nothing-to-undo";
-    if (last.move.t === "endTurn" || last.move.t === "pass") return "nothing-to-undo";
+    if (last.move.t === "endTurn") return "nothing-to-undo";
     if (last.move.t === "decide" && last.move.choice.kind === "leech") return "nothing-to-undo";
     if (last.events.some((e) => e.type === "turn" || e.type === "phase")) return "nothing-to-undo";
     return null;

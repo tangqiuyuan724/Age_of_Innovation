@@ -36,9 +36,8 @@ describe("validateUndo：能不能撤销最后一步", () => {
         expect(validateUndo(state, forest, last)).toBe("not-your-turn");
         expect(validateUndo(state, next, last)).toBe("nothing-to-undo");
     });
-    it("最后一步是结束回合或者 pass：就算又轮到自己（别人都 pass 了）也不能撤", () => {
+    it("最后一步是结束回合：就算又轮到自己（别人都 pass 了）也不能撤", () => {
         expect(validateUndo(game, forest, { seat: forest, move: { t: "endTurn" }, events: [] })).toBe("nothing-to-undo");
-        expect(validateUndo(game, forest, { seat: forest, move: { t: "pass", bonusTile: null }, events: [] })).toBe("nothing-to-undo");
     });
     it("最后一步是自己决定吸不吸能：是在别人的回合结束时决定的，不能撤", () => {
         const leech: Move = { t: "decide", id: "leech-1", choice: { kind: "leech", accept: true } };

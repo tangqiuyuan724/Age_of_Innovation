@@ -59,7 +59,7 @@ export function OnlinePlay() {
                     {state.phase !== "ended" && (
                         <button
                             type="button" className="btn btn-icon" disabled={!canUndo} onClick={() => void undoMove()}
-                            title={canUndo ? "撤销你这一回合里走的最后一步" : "只能撤销自己这一回合里走的；结束回合、pass 以后就不能撤了"}
+                            title={canUndo ? "撤销你这一回合里走的最后一步（pass 了还没结束回合也能撤）" : "只能撤销自己这一回合里走的；结束回合以后就不能撤了"}
                         >
                             ↶ 撤销
                         </button>

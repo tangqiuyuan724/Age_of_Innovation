@@ -85,7 +85,7 @@ export const RULE_ERROR_TEXT: Record<RuleError, string> = {
     "action-taken": "这个行动本轮已经被用过了",
     "tile-unavailable": "这个板块已经没有了",
     "space-occupied": "这个学者格已经有人了",
-    "nothing-to-undo": "没有能撤销的：只能撤销自己这一回合里走的，结束回合、pass 以后就不能撤了",
+    "nothing-to-undo": "没有能撤销的：只能撤销自己这一回合里走的，结束回合以后就不能撤了",
     "invalid-choice": "选择无效",
     "bad-move": "操作格式不对",
 };
