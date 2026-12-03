@@ -2,7 +2,7 @@ import "./aoi.css";
 import { useEffect, useRef, useState } from "react";
 import { getLegalMoves, isSetupPlacement, pickRandomMove, validateUndo, type Seat } from "@aoi/engine/aoi";
 import { navigate } from "../app/router.ts";
-import { clearError, leaveRoom, sendMove, undoMove, useOnline } from "../net.ts";
+import { clearError, leaveRoom, sendMove, sendMoves, undoMove, useOnline } from "../net.ts";
 import { actingSeat } from "./options.ts";
 import { Table } from "./Table.tsx";
 
@@ -46,6 +46,7 @@ export function OnlinePlay() {
             actAs={actAs ?? me}
             meLabel="你"
             send={sendMove}
+            sendSeq={(moves) => void sendMoves(moves)}
             log={steps}
             notice={error}
             onCloseNotice={clearError}

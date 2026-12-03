@@ -4,7 +4,7 @@ import {
     type BookActionId, type Discipline, type GameState, type HexId, type Move, type PowerActionId, type Seat,
 } from "@aoi/engine/aoi";
 import { BOOK_ACTION_LABEL, BOOK_NAME, POWER_ACTION_LABEL, reasonText } from "./labels.ts";
-import { POWER_ACTIONS, autoBooks, bookActionChoices, powerActionChoices, type Choice } from "./options.ts";
+import { POWER_ACTIONS, autoBooks, bookActionChoices, powerActionChoices, withSacrifice, type Choice } from "./options.ts";
 import { BOARD_PX, boardBox } from "./mapView.ts";
 import { Art } from "./pieces.tsx";
 import { PlayContext } from "./specials.tsx";
@@ -20,15 +20,18 @@ interface Props {
     actor: Seat | null;
     hexName: (id: HexId) => string;
     send?: (move: Move) => void;
+    /** 连着发几条（先牺牲能量、再做能量行动） */
+    sendSeq?: (moves: Move[]) => void;
 }
 
 /**
  * 行动格：叠在底图最下面那一排上。
  *  - 书本行动每局翻开的不一样，摆上这一局的 3 个（盖住图上原来的）
  *  - 能量行动 6 个是固定的，用图上画好的，只在上面放按钮
- * 本轮用过的盖一个 X 标记。轮到你时，能做的格子会亮起来：能量行动点了直接做，书本行动点了先选付哪几本书
+ * 本轮用过的盖一个 X 标记。轮到你时，能做的格子会亮起来：能量行动点了直接做，书本行动点了先选付哪几本书。
+ * 能量行动碗 III 里不够、但牺牲几次能量就够了的，也亮起来（角上标"牺牲 n"），点了先自动牺牲再做
  */
-export function ActionRow({ state, actor, hexName, send }: Props) {
+export function ActionRow({ state, actor, hexName, send, sendSeq }: Props) {
     const { board } = state;
     const powerChoices = actor !== null ? powerActionChoices(state, actor) : [];
     /**
@@ -66,15 +69,22 @@ export function ActionRow({ state, actor, hexName, send }: Props) {
                 {POWER_ACTIONS.map((id, i) => {
                     const c = powerChoice(id);
                     const occupied = c?.move.t === "powerAction" && c.move.occupied === true ? "（派系特殊行动：已经有人做过也能做）" : "";
+                    // 能量不够时：看看先牺牲几次能量够不够
+                    const plan = c !== undefined && c.error !== null && actor !== null ? withSacrifice(state, actor, c.move) : null;
+                    const times = plan !== null && plan[0].t === "sacrificePower" ? plan[0].times : 0;
+                    const hint = `花 ${cost(id)} 能量：${POWER_ACTION_LABEL[id]}${occupied}`;
                     return (
                         <Slot
                             key={id}
                             box={boardBox(POWER_SLOT_X[i], SLOT_Y, SLOT_W, SLOT_H)}
                             label={`花 ${cost(id)} 能量：${POWER_ACTION_LABEL[id]}`}
                             used={board.powerActionsUsed.includes(id)}
-                            choice={c}
-                            hint={`花 ${cost(id)} 能量：${POWER_ACTION_LABEL[id]}${occupied}`}
-                            onClick={() => send!(c!.move)}
+                            choice={times > 0 ? { ...c!, error: null } : c}
+                            hint={times > 0
+                                ? `${hint}。碗 III 不够：点了先自动牺牲 ${times} 次能量（碗 II 里 ${times * 2} 个：${times} 个移出游戏、${times} 个进碗 III），再做这个行动`
+                                : hint}
+                            badge={times > 0 ? `牺牲 ${times}` : undefined}
+                            onClick={() => (times > 0 && plan !== null ? sendSeq!(plan) : send!(c!.move))}
                         />
                     );
                 })}
@@ -103,10 +113,12 @@ interface SlotProps {
     choice: Choice | undefined;
     picked?: boolean;
     hint: string;
+    /** 角上的小标签（"牺牲 2"：要先牺牲能量才能做） */
+    badge?: string;
     onClick: () => void;
 }
 
-function Slot({ box, art, label, used, choice, picked = false, hint, onClick }: SlotProps) {
+function Slot({ box, art, label, used, choice, picked = false, hint, badge, onClick }: SlotProps) {
     const marker = used && <Art kind="marker" id="x" alt="本轮已用" className="slot-x" />;
     if (choice === undefined) {
         return <li className="slot" style={box} title={hint} aria-label={label}>{art}{marker}</li>;
@@ -116,6 +128,7 @@ function Slot({ box, art, label, used, choice, picked = false, hint, onClick }: 
         <li className={"slot" + (ok ? " slot-ready" : "") + (picked ? " slot-picked" : "")} style={box}>
             <button type="button" disabled={!ok} title={ok ? hint : reasonText(choice.error!)} aria-label={label} onClick={onClick}>
                 {art}{marker}
+                {badge && ok && <span className="slot-badge">{badge}</span>}
             </button>
         </li>
     );

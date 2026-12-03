@@ -355,6 +355,25 @@ export async function sendMove(move: Move) {
     }
 }
 
+/**
+ * 连着发几条指令（比如先牺牲能量、再做能量行动）：一条成功了再发下一条。
+ * 版本号按"每走一步加 1"往后数，不等新局面传回来；中间有一条被拒绝就停下
+ */
+export async function sendMoves(moves: Move[]) {
+    const { room, state, reconnecting } = get();
+    if (!room || !state) return;
+    if (reconnecting) return set({ error: RECONNECTING_TEXT });
+    set({ error: null });
+    for (let i = 0; i < moves.length; i++) {
+        try {
+            await room.request("move", { move: moves[i], version: state.version + i });
+        } catch (e) {
+            set({ error: requestErrorText(e) });
+            return;
+        }
+    }
+}
+
 /** 撤销自己这一回合里走的最后一步。能不能撤由引擎的 validateUndo 判断，服务器会再查一遍 */
 export async function undoMove() {
     const { room, state, reconnecting } = get();

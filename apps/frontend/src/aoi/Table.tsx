@@ -42,6 +42,11 @@ interface Props {
     actAs?: Seat;
     /** 发指令。不传就是只读预览：能看、能点格子看信息，但没有操作按钮 */
     send?: (move: Move) => void;
+    /**
+     * 连着发几条（比如先牺牲能量再做能量行动）。联机时要一条成功了再发下一条；
+     * 不传就挨个调 send（本地试玩里 send 是同步的，直接连着调就行）
+     */
+    sendSeq?: (moves: Move[]) => void;
     log?: LogEntry[];
     /** 提示（比如引擎拒绝了一条指令） */
     notice?: string | null;
@@ -67,7 +72,7 @@ interface Props {
  *   游戏结束时：终局计分表盖在最上面
  * 预览页、本地试玩、联机共用这一个组件：预览页没有 send；本地试玩的 send 交给浏览器里的引擎；联机的 send 发给服务器
  */
-export function Table({ state, name, me, actAs, send, log, notice, onCloseNotice, tools, more, meLabel, offline, lobbyLink = true }: Props) {
+export function Table({ state, name, me, actAs, send, sendSeq, log, notice, onCloseNotice, tools, more, meLabel, offline, lobbyLink = true }: Props) {
     const geo = mapGeometry(state.options.mapId);
     const labels = useMemo(() => boardLabels(geo), [geo]);
     const namer: Namer = { name, hex: (id) => labels[id] ?? id };
@@ -326,7 +331,10 @@ export function Table({ state, name, me, actAs, send, log, notice, onCloseNotice
                     />
                     {/* 回合轨和行动格叠在地图贴图对应的位置上 */}
                     <RoundTrack state={state} />
-                    <ActionRow state={state} actor={canAct && !passing ? actor : null} hexName={namer.hex} send={send} />
+                    <ActionRow
+                        state={state} actor={canAct && !passing ? actor : null} hexName={namer.hex} send={send}
+                        sendSeq={sendSeq ?? (send ? (moves) => moves.forEach(send) : undefined)}
+                    />
                     {selected !== null && (
                         <HexPanel
                             geo={geo} state={state} hex={selected} name={name}

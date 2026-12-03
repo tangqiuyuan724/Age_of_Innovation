@@ -4,7 +4,7 @@
 import {
     BONUS_TILES, BOOK_ACTION_COST, BUILD_WORKSHOP_COST, COMPETENCIES, DISCIPLINES, INNOVATIONS, LAST_ROUND, PALACE_TILES,
     SCHOLAR_SPACE_LEVELS, UPGRADE_FROM,
-    activePalace, addBundles, bridgeOptions, factionOf, flightVp, neutralBuildingCost, powerActionCost, spadeCost, spadesBuildCost,
+    activePalace, addBundles, applyMove, bridgeOptions, factionOf, flightVp, neutralBuildingCost, powerActionCost, spadeCost, spadesBuildCost,
     terrainDistance, terraformToward, tunnelTools, upgradeCost, validateFlight, validateMove, validateTunnel,
     type BookActionId, type BookPayment, type Decision, type Discipline, type GameState, type HexId, type MapGeometry,
     type Move, type PlayerState, type PowerActionId, type ResourceBundle, type RuleError, type Seat, type Terrain,
@@ -217,6 +217,22 @@ export function powerActionChoices(state: GameState, seat: Seat): Choice[] {
         }
     }
     return result;
+}
+
+/**
+ * 能量不够做 move 时，先牺牲几次能量就够了（每次：碗 II 里 2 个能量，1 个移出游戏、1 个进碗 III）。
+ * 返回要连着发的指令：本来就能做是 [move]；牺牲 n 次以后能做是 [牺牲 n 次, move]；怎么都做不了是 null
+ */
+export function withSacrifice(state: GameState, seat: Seat, move: Move): Move[] | null {
+    if (validateMove(state, seat, move) === null) return [move];
+    const p = state.players[seat];
+    if (p === undefined) return null;
+    for (let times = 1; times * 2 <= p.power[1]; times++) {
+        const sacrifice: Move = { t: "sacrificePower", times };
+        if (validateMove(state, seat, sacrifice) !== null) return null;
+        if (validateMove(applyMove(state, seat, sacrifice).state, seat, move) === null) return [sacrifice, move];
+    }
+    return null;
 }
 
 /**
