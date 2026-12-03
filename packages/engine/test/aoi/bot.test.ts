@@ -36,6 +36,16 @@ describe("pickRandomMove：从能走的指令里挑一条", () => {
         while (now.pending.length > 0) now = applyMove(now, seat, getLegalMoves(now, seat)[0]).state;
         expect(pickRandomMove(now, getLegalMoves(now, seat))).toEqual({ t: "endTurn" });
     });
+    it("能升级时：多半去升级", () => {
+        const game = readyGame();
+        const moves = getLegalMoves(game, game.turn!.seat);
+        expect(moves.some((m) => m.t === "upgrade")).toBe(true);
+        const random = randomFrom(4);
+        let upgrades = 0;
+        for (let i = 0; i < 400; i++) if (pickRandomMove(game, moves, random).t === "upgrade") upgrades++;
+        expect(upgrades / 400).toBeGreaterThan(0.5);
+        expect(upgrades / 400).toBeLessThan(0.7);
+    });
     it("不做自由行动（转换、牺牲能量）", () => {
         const game = readyGame();
         const moves = getLegalMoves(game, game.turn!.seat);
