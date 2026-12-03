@@ -186,6 +186,22 @@ export function MapBoard({ geo, state, name, reach, targets, selected, onHexClic
                 })()}
             </g>
 
+            {/* 第 8 层：能点的河流格（隔河组城选隔着哪一格河）。河流格平时不能点，描了亮框的才放一个看不见的六边形接住点击 */}
+            <g className="river-hits">
+                {geo.hexes.filter((h) => h.river && targets.has(h.id)).map((h) => {
+                    const c = hexCenter(h.row, h.col);
+                    const label = `河流格 ${labels[h.id] ?? h.id}`;
+                    return (
+                        <polygon
+                            key={h.id} data-hex={h.id} points={hexPoints(c.x, c.y, HEX_R)} role="button" tabIndex={0} aria-label={label}
+                            onClick={() => onHexClick(h.id)}
+                            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onHexClick(h.id); } }}
+                        >
+                            <title>{`隔着 ${label} 组城`}</title>
+                        </polygon>
+                    );
+                })}
+            </g>
         </svg>
     );
 }

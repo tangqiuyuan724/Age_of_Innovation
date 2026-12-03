@@ -273,6 +273,14 @@ export function Table({ state, name, me, actAs, send, log, notice, onCloseNotice
                                 setBookPick(null);
                                 return;
                             }
+                            // 隔河组城：点亮框的河流格就直接做
+                            if (menu.kind === "riverCity" && menuHexes.includes(id) && send) {
+                                const move = legal.find((m) => m.t === "riverCity" && m.river === id);
+                                if (move) {
+                                    send(move);
+                                    return;
+                                }
+                            }
                             // 行动列表正在选格子：点亮框格子就是选它；点别的格子照常打开格子卡片
                             if (menuHexes.includes(id)) {
                                 setMenu({ ...NO_MENU, kind: menu.kind, hex: id });

@@ -269,6 +269,9 @@ body:has(.aoi-root.table) { overflow: hidden; }
 .hex-cell { cursor: pointer; }
 .hex-cell:hover image { filter: brightness(1.15) saturate(1.1); }
 .hex-cell:focus { outline: none; }
+/* 能点的河流格：看不见的六边形，鼠标停上去亮一点 */
+.river-hits polygon { fill: rgba(255, 241, 208, .001); cursor: pointer; transition: fill .15s; }
+.river-hits polygon:hover, .river-hits polygon:focus-visible { fill: rgba(255, 241, 208, .22); outline: none; }
 .hex-cell:focus-visible image { filter: brightness(1.25); }
 .hex-label {
     font: 600 7.5px var(--sans); fill: #FFF8E6; text-anchor: middle;

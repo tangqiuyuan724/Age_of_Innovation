@@ -172,7 +172,7 @@ const KIND_HINT: Record<MenuKind, string> = {
     special: "选一个特殊行动",
     toolBridge: "选桥的一头（地图上描了亮框），再选另一头；桥可以跨过陆地格",
     pass: "",
-    riverCity: "选隔着哪一格河（地图上描了亮框）",
+    riverCity: "选隔着哪一格河：点地图上亮框的河流格，或者点下面的按钮",
     convert: "",
 };
 
