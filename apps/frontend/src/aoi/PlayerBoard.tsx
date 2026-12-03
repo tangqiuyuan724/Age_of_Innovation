@@ -35,13 +35,24 @@ const PALACE_TILE = { x: 97, y: 372, w: 265, h: 125 };
 /** 规划板最右边放创新板块的 3 格，从下往上（研发的第 1、2、3 块）。格子上印着放这一格要另付几本书，板块放上去就盖住了 */
 const INNOVATION_SLOTS = [526, 294, 62].map((y) => ({ x: 1137, y, w: 238, h: 145 }));
 /**
- * 航行轨：第 0~3 级（左上那一列），标记放在每级左边印奖励的小方格上（第 0 级那格是空的）；
+ * 航行轨：第 0~3 级（左上那一列，从下往上），标记放在每级左边印奖励的小方格上（起点那格是空的）。
+ * 湖泊的航行轨从 1 级开始，最下面那格是 1 级（见 trackY）；
  * 改造轨：第 0~2 级（每铲 3、2、1 个工具），同样放在每级左边的奖励格上
  */
 const SAILING_X = 61;
 const SAILING_Y = [238, 183, 128, 74];
 const TERRAFORMING_X = 521;
 const TERRAFORMING_Y = [226, 166, 106];
+
+/**
+ * 轨道上 level 级的标记摆在哪一格（y）。格子从下往上数：最下面一格是这块规划板的起点。
+ * 湖泊的航行轨从 1 级开始（最下面那格印的船是 1），所以 level 要减去起点再查表
+ */
+function trackY(p: PlayerState, track: "sailing" | "terraforming", level: number): number | undefined {
+    const ys = track === "sailing" ? SAILING_Y : TERRAFORMING_Y;
+    const start = track === "sailing" ? PLANNING_DISPLAYS[p.planning].startSailing : 0;
+    return ys[level - start];
+}
 /** 能量碗 I、II、III 的中心 */
 const BOWLS = [{ x: 858, y: 626 }, { x: 855, y: 440 }, { x: 1036, y: 530 }];
 /**
@@ -118,11 +129,11 @@ export function PlayerBoard({ p, name, isMe, options, income, incomeNote, bonus 
                 {/* 两条轨道上的标记：放在每级左边那一格（升到这一级拿的奖励）上。能推进时，下一格亮亮圈，点一下就推进 */}
                 <g>
                     <title>{`航行轨 ${p.sailing} 级`}</title>
-                    <Disc color={color} x={SAILING_X} y={SAILING_Y[Math.min(p.sailing, SAILING_Y.length - 1)]} r={19} />
+                    <Disc color={color} x={SAILING_X} y={trackY(p, "sailing", p.sailing) ?? SAILING_Y[SAILING_Y.length - 1]} r={19} />
                 </g>
                 <g>
                     <title>{`改造轨 ${p.terraforming} 级：每铲 ${TOOLS_PER_SPADE[p.terraforming]} 个工具`}</title>
-                    <Disc color={color} x={TERRAFORMING_X} y={TERRAFORMING_Y[Math.min(p.terraforming, TERRAFORMING_Y.length - 1)]} r={19} />
+                    <Disc color={color} x={TERRAFORMING_X} y={trackY(p, "terraforming", p.terraforming) ?? TERRAFORMING_Y[TERRAFORMING_Y.length - 1]} r={19} />
                 </g>
                 <TrackStep p={p} color={color} track="sailing" />
                 <TrackStep p={p} color={color} track="terraforming" />
@@ -287,13 +298,13 @@ function Owned({ p, color }: { p: PlayerState; color: string }) {
 function TrackStep({ p, color, track }: { p: PlayerState; color: string; track: "sailing" | "terraforming" }) {
     const ctx = useContext(PlayContext);
     const send = ctx.send;
-    const ys = track === "sailing" ? SAILING_Y : TERRAFORMING_Y;
     const level = track === "sailing" ? p.sailing : p.terraforming;
     const move = ctx.legal.find((m) => m.t === "advanceTrack" && m.track === track);
-    if (send === undefined || ctx.seat !== p.seat || move === undefined || level + 1 >= ys.length) return null;
+    const y = trackY(p, track, level + 1);
+    if (send === undefined || ctx.seat !== p.seat || move === undefined || y === undefined) return null;
     const display = PLANNING_DISPLAYS[p.planning];
     const cost = describeBundle(track === "sailing" ? display.sailingCost : display.terraformingCost);
-    const x = track === "sailing" ? SAILING_X : TERRAFORMING_X, y = ys[level + 1];
+    const x = track === "sailing" ? SAILING_X : TERRAFORMING_X;
     const title = track === "sailing"
         ? `推进航行轨到 ${level + 1} 级：付 ${cost}`
         : `推进改造轨到 ${level + 1} 级（每铲 ${TOOLS_PER_SPADE[level + 1]} 个工具）：付 ${cost}`;
