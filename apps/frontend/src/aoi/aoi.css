@@ -674,6 +674,11 @@ body.dragging-y, body.dragging-y * { cursor: ns-resize !important; user-select: 
 .autoplay { position: relative; }
 .autoplay-panel { position: absolute; z-index: 35; top: calc(100% + 8px); right: 0; width: max-content; }
 .autoplay-panel .btn { justify-content: flex-start; }
+/* 随机走的速度：慢 / 中 / 快 */
+.autoplay-on { display: inline-flex; align-items: center; gap: 6px; }
+.autoplay-speed-row { display: flex; align-items: center; gap: 8px; padding: 2px 2px 4px; font-size: 12px; color: var(--text-2); }
+.autoplay-speed { width: auto; }
+.autoplay-speed button { padding: 3px 9px; font-size: 12px; }
 .aoi-root .autoplay-running { color: var(--pick); border-color: var(--pick); box-shadow: 0 0 0 2px var(--pick-glow); }
 
 /* 派系头像：圆片里放派系板中间的人物 */

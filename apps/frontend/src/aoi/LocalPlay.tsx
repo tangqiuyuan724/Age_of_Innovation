@@ -1,7 +1,7 @@
 import "./aoi.css";
 import { useState } from "react";
 import type { Seat } from "@aoi/engine/aoi";
-import { clearNotice, quitLocalGame, sendLocal, startAuto, stopAuto, undoLocal, useLocalGame, type AutoGoal } from "./localGame.ts";
+import { clearNotice, quitLocalGame, sendLocal, setAutoSpeed, startAuto, stopAuto, undoLocal, useLocalGame, type AutoGoal, type AutoSpeed } from "./localGame.ts";
 import { actingSeat } from "./options.ts";
 import { Table } from "./Table.tsx";
 
@@ -46,6 +46,24 @@ export function LocalPlay() {
     );
 }
 
+const AUTO_SPEED_LABEL: [AutoSpeed, string][] = [["slow", "慢"], ["normal", "中"], ["fast", "快"]];
+
+/** 速度：慢 / 中 / 快，三个小按钮 */
+function SpeedPicker() {
+    const speed = useLocalGame((s) => s.autoSpeed);
+    return (
+        <span className="seg autoplay-speed" role="radiogroup" aria-label="随机走的速度">
+            {AUTO_SPEED_LABEL.map(([k, label]) => (
+                <button key={k} type="button" role="radio" aria-checked={speed === k} className={speed === k ? "seg-on" : undefined}
+                    title={k === "slow" ? "每步停 0.9 秒，看得清每一步" : k === "normal" ? "每步停 0.4 秒" : "很快，用来跳到后面的局面"}
+                    onClick={() => setAutoSpeed(k)}>
+                    {label}
+                </button>
+            ))}
+        </span>
+    );
+}
+
 const AUTO_GOALS: { goal: AutoGoal; label: string }[] = [
     { goal: "step", label: "走一步" },
     { goal: "round", label: "走到下一轮" },
@@ -62,9 +80,12 @@ function AutoPlay({ ended }: { ended: boolean }) {
 
     if (auto !== null) {
         return (
-            <button type="button" className="btn btn-quiet autoplay-running" onClick={stopAuto}>
-                停下<small className="num">已走 {auto.done} 步</small>
-            </button>
+            <span className="autoplay autoplay-on">
+                <SpeedPicker />
+                <button type="button" className="btn btn-quiet autoplay-running" onClick={stopAuto}>
+                    停下<small className="num">已走 {auto.done} 步</small>
+                </button>
+            </span>
         );
     }
     return (
@@ -77,6 +98,7 @@ function AutoPlay({ ended }: { ended: boolean }) {
             </button>
             {open && (
                 <span className="popover autoplay-panel" role="menu" aria-label="随机走到哪里">
+                    <span className="autoplay-speed-row">速度 <SpeedPicker /></span>
                     {AUTO_GOALS.map(({ goal, label }) => (
                         <button key={goal} type="button" role="menuitem" className="btn" onClick={() => { setOpen(false); startAuto(goal); }}>
                             {label}

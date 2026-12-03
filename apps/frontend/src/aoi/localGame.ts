@@ -33,6 +33,27 @@ export interface AutoRun {
     done: number;
 }
 
+/** 随机走的速度：慢（看得清每一步）、中、快（原来的速度，用来快速跳到后面的局面） */
+export type AutoSpeed = "slow" | "normal" | "fast";
+
+/** 每种速度：一批走几步、两批之间停多久（毫秒） */
+const AUTO_SPEEDS: Record<AutoSpeed, { batch: number; delay: number }> = {
+    slow: { batch: 1, delay: 900 },
+    normal: { batch: 1, delay: 400 },
+    fast: { batch: 3, delay: 30 },
+};
+
+const SPEED_KEY = "aoi-auto-speed";
+
+function savedSpeed(): AutoSpeed {
+    try {
+        const v = localStorage.getItem(SPEED_KEY);
+        return v === "slow" || v === "normal" || v === "fast" ? v : "normal";
+    } catch {
+        return "normal";
+    }
+}
+
 interface LocalGame {
     start: LocalStart | null;
     names: string[];
@@ -42,11 +63,22 @@ interface LocalGame {
     notice: string | null;
     /** 正在随机走时不是 null */
     auto: AutoRun | null;
+    /** 随机走的速度，记在浏览器里；走的时候也能改，下一批就按新速度 */
+    autoSpeed: AutoSpeed;
 }
 
 export const useLocalGame = create<LocalGame>(() => ({
-    start: null, names: [], state: null, steps: [], notice: null, auto: null,
+    start: null, names: [], state: null, steps: [], notice: null, auto: null, autoSpeed: savedSpeed(),
 }));
+
+export function setAutoSpeed(speed: AutoSpeed) {
+    useLocalGame.setState({ autoSpeed: speed });
+    try {
+        localStorage.setItem(SPEED_KEY, speed);
+    } catch {
+        // 存不了就算了
+    }
+}
 
 // ---------- 开局 ----------
 
@@ -106,8 +138,7 @@ function execute(move: Move): string | null {
 
 // ---------- 随机走：电脑替该操作的人从 getLegalMoves 里挑一条，一直走到目标 ----------
 
-/** 每一批走几步。走完一批让浏览器画一下，地图上能看到棋子一个个落下，也能随时点"停下" */
-const AUTO_BATCH = 3;
+// 每一批走几步、两批之间停多久按速度来（AUTO_SPEEDS）。走完一批让浏览器画一下，地图上能看到棋子一个个落下，也能随时点"停下"
 /** 保险：万一一直走不到目标（比如引擎出了 bug 原地打转），走这么多步就停 */
 const AUTO_LIMIT = 3000;
 
@@ -134,7 +165,8 @@ function reached(state: GameState, auto: AutoRun): boolean {
 
 /** 走一批。没到目标就排下一批；到了、出错了、被停下了就结束 */
 function autoBatch() {
-    for (let i = 0; i < AUTO_BATCH; i++) {
+    const speed = AUTO_SPEEDS[useLocalGame.getState().autoSpeed];
+    for (let i = 0; i < speed.batch; i++) {
         const { state, auto } = useLocalGame.getState();
         if (state === null || auto === null) return; // 被停下了、或者试玩结束了
         if (reached(state, auto)) return stopAuto();
@@ -158,7 +190,7 @@ function autoBatch() {
         }
         useLocalGame.setState({ auto: { ...auto, done: auto.done + 1 } });
     }
-    setTimeout(autoBatch, 30);
+    setTimeout(autoBatch, AUTO_SPEEDS[useLocalGame.getState().autoSpeed].delay);
 }
 
 /** 撤销上一步：退回到上一步执行之前的局面 */
