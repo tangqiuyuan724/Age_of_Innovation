@@ -1,5 +1,5 @@
 import "./aoi.css";
-import { useEffect, useMemo, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { getLegalMoves, validateMove, type GameState, type HexId, type Move, type Seat } from "@aoi/engine/aoi";
 import { HEX_KINDS, NO_MENU, innovationTiles, menuTargets, type MenuState } from "./actionMenu.ts";
 import { ActionPanel, StatusLine } from "./ActionPanel.tsx";
@@ -61,7 +61,8 @@ interface Props {
 /**
  * 整张桌面，一屏放下、不滚动（深色应用风）：
  *   顶栏：品牌 │ 第几轮 │ 现在轮到谁、做什么 │ 撤销等工具、「⋯」菜单
- *   左：玩家卡片、事件日志　中：地图（回合轨、书本行动、能量行动画在地图贴图上）　右：公共版图，分页签看
+ *   左：玩家卡片、事件日志　中：地图（回合轨、书本行动、能量行动画在地图贴图上）
+ *   右：公共版图，三块上下排着滚动，点页签滚到那一块
  *   下：抽屉（可以收起），规划板 │ 当前拥有 │ 供应区 │ 行动面板并排；标题和"收起"竖着放在最右边一窄条
  *   游戏结束时：终局计分表盖在最上面
  * 预览页、本地试玩、联机共用这一个组件：预览页没有 send；本地试玩的 send 交给浏览器里的引擎；联机的 send 发给服务器
@@ -163,10 +164,35 @@ export function Table({ state, name, me, actAs, send, log, notice, onCloseNotice
         display: myDecision?.kind === "competency",
         supply: (passing && canAct) || myDecision?.kind === "cityTile" || myDecision?.kind === "palaceTile",
     };
-    // 出现了要在某一页上点的决定（选能力板块、pass 选板块……），自动翻到那一页
+    // 右栏三块（学科、创新 · 能力、奖励 · 城市 · 宫殿）上下排在一起滚动：点页签滚到那一块，滚动时页签跟着亮
+    const pubBody = useRef<HTMLDivElement>(null);
+    const pubSecs = useRef<Partial<Record<PublicTab, HTMLElement | null>>>({});
+    const spyLock = useRef(0);
+    const scrollToTab = (k: PublicTab) => {
+        const body = pubBody.current, sec = pubSecs.current[k];
+        setTab(k);
+        if (!body || !sec) return;
+        // 滚动动画期间不让"滚到哪亮哪"改页签，免得经过中间那块时闪一下
+        spyLock.current = performance.now() + 800;
+        const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        body.scrollTo({ top: sec.offsetTop - 6, behavior: smooth ? "smooth" : "auto" });
+    };
+    const onPubScroll = () => {
+        const body = pubBody.current;
+        if (!body || performance.now() < spyLock.current) return;
+        let current: PublicTab = PUBLIC_TABS[0][0];
+        for (const [k] of PUBLIC_TABS) {
+            const sec = pubSecs.current[k];
+            if (sec && sec.offsetTop - 48 <= body.scrollTop) current = k;
+        }
+        // 滚到底了：最后一块露出来就算它（它可能矮，顶不到最上面）
+        if (body.scrollTop + body.clientHeight >= body.scrollHeight - 4) current = PUBLIC_TABS[PUBLIC_TABS.length - 1][0];
+        setTab(current);
+    };
+    // 出现了要在某一块上点的决定（选能力板块、pass 选板块……），自动滚到那一块
     const wantedTab = (Object.keys(tabWants) as PublicTab[]).find((k) => tabWants[k]);
     useEffect(() => {
-        if (wantedTab) setTab(wantedTab);
+        if (wantedTab) scrollToTab(wantedTab);
     }, [wantedTab]);
 
     // 桌面上直接点着做的东西（特殊行动的八边形、规划板上的航行轨和改造轨）：轮到操作的人、不在选 pass 板块时才亮
@@ -308,28 +334,26 @@ export function Table({ state, name, me, actAs, send, log, notice, onCloseNotice
                 <div className="panel-head">
                     <div className="seg" role="tablist">
                         {PUBLIC_TABS.map(([k, label]) => (
-                            <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "seg-on" : undefined} onClick={() => setTab(k)}>
+                            <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "seg-on" : undefined} onClick={() => scrollToTab(k)}>
                                 {label}
-                                {/* 那一页上有东西能点（比如要选能力板块），页签上亮一个小点 */}
+                                {/* 那一块上有东西能点（比如要选能力板块），页签上亮一个小点 */}
                                 {tab !== k && tabWants[k] && <i className="seg-dot" aria-label="这一页有要你点的" />}
                             </button>
                         ))}
                     </div>
                 </div>
-                <div key={tab} className={`panel-body public-${tab}`}>
-                    {tab === "science" && (
-                        <>
-                            <ScienceBoard
-                                state={state} name={name}
-                                actor={canAct && !passing ? actor : null}
-                                choosingLevels={myDecision?.kind === "scienceLevels" ? { seat: myDecision.seat, id: myDecision.id } : null}
-                                send={send}
-                            />
-                            <NeutralPanel state={state} />
-                        </>
-                    )}
-                    {tab === "display" && (
-                        // 创新板块和能力板块是同一块展示板的上下两半，紧挨着放，看起来是一整块
+                <div className="panel-body pub-scroll" ref={pubBody} onScroll={onPubScroll}>
+                    <section className="pub-sec pub-sec-science" ref={(el) => { pubSecs.current.science = el; }} aria-label="学科">
+                        <ScienceBoard
+                            state={state} name={name}
+                            actor={canAct && !passing ? actor : null}
+                            choosingLevels={myDecision?.kind === "scienceLevels" ? { seat: myDecision.seat, id: myDecision.id } : null}
+                            send={send}
+                        />
+                        <NeutralPanel state={state} />
+                    </section>
+                    <section className="pub-sec" ref={(el) => { pubSecs.current.display = el; }} aria-label="创新板块和能力板块">
+                        {/* 创新板块和能力板块是同一块展示板的上下两半，紧挨着放，看起来是一整块 */}
                         <div className="display-stack">
                             <InnovationBoard
                                 state={state} name={name} actor={actor}
@@ -343,18 +367,16 @@ export function Table({ state, name, me, actAs, send, log, notice, onCloseNotice
                                 send={send}
                             />
                         </div>
-                    )}
-                    {tab === "supply" && (
-                        <>
-                            <BonusTiles state={state} name={name} passing={passing && canAct ? passChoices(state, actor!) : null} send={send} />
-                            <CityAndPalaceTiles
-                                state={state}
-                                choosingCity={myDecision?.kind === "cityTile" ? { id: myDecision.id, options: myDecision.options } : null}
-                                choosingPalace={myDecision?.kind === "palaceTile" ? { id: myDecision.id, options: myDecision.options } : null}
-                                send={send}
-                            />
-                        </>
-                    )}
+                    </section>
+                    <section className="pub-sec" ref={(el) => { pubSecs.current.supply = el; }} aria-label="回合奖励、城市、宫殿板块">
+                        <BonusTiles state={state} name={name} passing={passing && canAct ? passChoices(state, actor!) : null} send={send} />
+                        <CityAndPalaceTiles
+                            state={state}
+                            choosingCity={myDecision?.kind === "cityTile" ? { id: myDecision.id, options: myDecision.options } : null}
+                            choosingPalace={myDecision?.kind === "palaceTile" ? { id: myDecision.id, options: myDecision.options } : null}
+                            send={send}
+                        />
+                    </section>
                 </div>
             </aside>
 
