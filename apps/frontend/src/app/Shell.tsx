@@ -82,7 +82,7 @@ function NameDialog() {
                 <h2>{first ? "欢迎来到大创造时代" : "改名字"}</h2>
                 <p className="muted">{first ? "起个名字，桌上的朋友看到的就是它。以后点右上角可以改。" : "大家在桌上看到的就是这个名字。已经在桌上的房间里不会变。"}</p>
                 <input
-                    className="field-input" autoFocus value={value} maxLength={NICKNAME_MAX} placeholder="比如 秋源"
+                    className="field-input" autoFocus value={value} maxLength={NICKNAME_MAX}
                     onChange={(e) => setValue(e.target.value)} aria-label="名字"
                 />
                 <div className="dialog-actions">
