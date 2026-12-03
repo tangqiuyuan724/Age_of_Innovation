@@ -54,13 +54,29 @@ export function PlayerList({ state, name, me, meLabel, offline = [], viewed, onV
                                 </span>
                                 <span className="pcard-vp" aria-label={`${p ? p.vp : 0} 分`}><span className="num">{p ? <AnimatedNumber value={p.vp} /> : "—"}</span></span>
                             </span>
-                            {p === undefined ? <span className="pcard-sub">还没选派系</span> : <Holdings p={p} color={color} status={status} on={active || deciding} area={largestArea(state, seat)} bonus={roundBonus(state, seat)} />}
+                            {p === undefined ? <span className="pcard-sub">还没选派系</span> : <Holdings p={p} color={color} status={status} on={active || deciding} area={largestArea(state, seat)} base={nextIncome(state, p)} note={bonusTileNote(state, p)} bonus={roundBonus(state, seat)} />}
                         </button>
                     </li>
                 );
             })}
         </ol>
     );
+}
+
+/**
+ * 下一轮收入阶段会拿的：建筑、宫殿、能力板块、创新板块、学科等。
+ * 回合奖励板块要小心：还没 pass 时手上这块是这一轮的，pass 时要还回去，它的收入不算；
+ * pass 时拿到的新板块才是下一轮的，所以 pass 以后才算进来
+ */
+export function nextIncome(state: GameState, p: PlayerState): ResourceBundle {
+    // 开局（第 0 轮）手上的板块就是第 1 轮的；pass 了以后手上是新拿的板块，都算
+    const returning = state.round >= 1 && !p.passed;
+    return incomeOf(returning ? { ...p, bonusTile: null } : p);
+}
+
+/** 这块回合奖励板块现在还算不算进下一轮收入（nextIncome 里不算的话，收入的说明里提一句） */
+export function bonusTileNote(state: GameState, p: PlayerState): string {
+    return state.round >= 1 && !p.passed && p.bonusTile !== null ? "（手上这块回合奖励板块 pass 时要还回去，它的收入不算；pass 时拿的新板块才算）" : "";
 }
 
 /**
@@ -73,16 +89,15 @@ export function roundBonus(state: GameState, seat: Seat): ResourceBundle | null 
     return spades > 0 ? { ...gain, spades } : gain;
 }
 
-/** 一位玩家手上的东西。收入 = 建筑等的每轮收入 + 这一轮轮末的科学奖励 */
-function Holdings({ p, color, status, on, area, bonus }: {
-    p: PlayerState; color: string; status: string; on: boolean; area: number; bonus: ResourceBundle | null;
+/** 一位玩家手上的东西。收入 = 下一轮收入阶段拿的（nextIncome）+ 这一轮轮末的科学奖励 */
+function Holdings({ p, color, status, on, area, base, note, bonus }: {
+    p: PlayerState; color: string; status: string; on: boolean; area: number; base: ResourceBundle; note: string; bonus: ResourceBundle | null;
 }) {
-    const base = incomeOf(p);
     const income = bonus ? addBundles(base, bonus) : base;
     const incomeBooks = income.books ? Object.values(income.books).reduce((a, b) => a + (b ?? 0), 0) : 0;
     const incomeTitle = bonus
-        ? `收入 = 每轮收入（收入阶段拿）${describeBundle(base)} + 本轮轮末科学奖励 ${describeBundle(bonus)}`
-        : "每轮收入（收入阶段拿）";
+        ? `收入 = 下一轮收入阶段拿的 ${describeBundle(base)} + 本轮轮末科学奖励 ${describeBundle(bonus)}${note}`
+        : `下一轮收入阶段拿的${note}`;
     return (
         <>
             <span className="pcard-sub">

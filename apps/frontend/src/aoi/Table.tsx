@@ -19,7 +19,7 @@ import { decisionTargets, passChoices } from "./options.ts";
 import { PlayerBoard } from "./PlayerBoard.tsx";
 import { PlayContext, type BookMove, type PlayCtx } from "./specials.tsx";
 import { PieceFilters } from "./pieces.tsx";
-import { PlayerList, roundBonus } from "./PlayerList.tsx";
+import { PlayerList, bonusTileNote, nextIncome, roundBonus } from "./PlayerList.tsx";
 import { RoundTrack } from "./RoundTrack.tsx";
 import { ScienceBoard } from "./ScienceBoard.tsx";
 import { SetupPanel, TerrainWheel } from "./SetupPanel.tsx";
@@ -374,7 +374,8 @@ export function Table({ state, name, me, actAs, send, log, notice, onCloseNotice
                     <div className="drawer-body">
                         {choosingSetup || viewedPlayer === undefined
                             ? <SetupPanel state={state} actor={actor} name={name} send={send} />
-                            : <PlayerBoard p={viewedPlayer} name={name(viewed)} isMe={viewed === me} options={state.options} bonus={roundBonus(state, viewed)} />}
+                            : <PlayerBoard p={viewedPlayer} name={name(viewed)} isMe={viewed === me} options={state.options}
+                                income={nextIncome(state, viewedPlayer)} incomeNote={bonusTileNote(state, viewedPlayer)} bonus={roundBonus(state, viewed)} />}
                         {/* 选开局组合、轮抽的时候，顶栏已经写了轮到谁、做什么，就在左边点，不要右边的行动面板 */}
                         {!choosingSetup && actionPanel}
                     </div>

@@ -1,5 +1,5 @@
 import {
-    BUILDINGS_TOTAL, COMPETENCIES, DISCIPLINES, PLANNING_DISPLAYS, TOOLS_PER_SPADE, addBundles, incomeOf,
+    BUILDINGS_TOTAL, COMPETENCIES, DISCIPLINES, PLANNING_DISPLAYS, TOOLS_PER_SPADE, addBundles,
     type BuildingType, type PlayerState, type ResourceBundle, type SetupOptions,
 } from "@aoi/engine/aoi";
 import { useContext, useEffect, useRef, useState } from "react";
@@ -57,6 +57,10 @@ interface Props {
     isMe: boolean;
     /** 这局的开局设置：开了"DIY 平衡"时派系板换成 DIY 版；派系能力的说明也照这个写 */
     options: SetupOptions;
+    /** 下一轮收入阶段拿的（PlayerList 的 nextIncome：没 pass 时不算手上这块回合奖励板块） */
+    income: ResourceBundle;
+    /** 收入说明里补的一句（PlayerList 的 bonusTileNote） */
+    incomeNote: string;
     /** 这一轮轮末的科学奖励（PlayerList 的 roundBonus）；第 6 轮、开局时是 null */
     bonus: ResourceBundle | null;
 }
@@ -67,7 +71,7 @@ interface Props {
  * 板子右边两栏：当前拥有（资源、板块、附楼）和供应区（还没拿到的学者、还没建的桥）。
  * 分数和收入在左边的玩家卡片上
  */
-export function PlayerBoard({ p, name, isMe, options, bonus }: Props) {
+export function PlayerBoard({ p, name, isMe, options, income, incomeNote, bonus }: Props) {
     const color = TERRAIN_COLOR[p.homeTerrain];
     const bg = assetUrl("planning", p.planning);
     const pieces = (Object.keys(SLOTS) as BuildingType[]).flatMap((b) => {
@@ -159,7 +163,7 @@ export function PlayerBoard({ p, name, isMe, options, bonus }: Props) {
 
             {/* 当前拥有：手上的资源、拿到的板块、还没放出去的附楼 */}
             <div className="pboard-stack">
-                <Income p={p} color={color} bonus={bonus} />
+                <Income p={p} color={color} base={income} note={incomeNote} bonus={bonus} />
                 <Owned p={p} color={color} />
             </div>
 
@@ -179,15 +183,15 @@ export function PlayerBoard({ p, name, isMe, options, bonus }: Props) {
 }
 
 /**
- * 收入：每轮收入阶段拿的（建筑、宫殿、能力板块等）加上这一轮轮末的科学奖励，和左边玩家卡片上的"收入"一样算。
+ * 收入：下一轮收入阶段拿的（建筑、宫殿、能力板块等；还没 pass 时不算手上这块回合奖励板块）加上这一轮轮末的科学奖励，
+ * 和左边玩家卡片上的"收入"一样算。
  * 鼠标停上去看分开的两部分
  */
-function Income({ p, color, bonus }: { p: PlayerState; color: string; bonus: ResourceBundle | null }) {
-    const base = incomeOf(p);
+function Income({ p, color, base, note, bonus }: { p: PlayerState; color: string; base: ResourceBundle; note: string; bonus: ResourceBundle | null }) {
     const income = bonus ? addBundles(base, bonus) : base;
     const title = bonus
-        ? `收入 = 每轮收入（收入阶段拿）${describeBundle(base)} + 本轮轮末科学奖励 ${describeBundle(bonus)}`
-        : `每轮收入（收入阶段拿）：${describeBundle(base)}`;
+        ? `收入 = 下一轮收入阶段拿的 ${describeBundle(base)} + 本轮轮末科学奖励 ${describeBundle(bonus)}${note}`
+        : `下一轮收入阶段拿的：${describeBundle(base)}${note}`;
     // 书：四种颜色的分开写；任选颜色的（能力板块、宫殿板块、轮末科学奖励常给这种）用灰白的书。一本都没有时写"书 +0"
     const books = DISCIPLINES.filter((d) => (income.books?.[d] ?? 0) > 0);
     const anyBooks = income.books?.gray ?? 0;
