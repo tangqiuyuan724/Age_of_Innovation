@@ -1,6 +1,6 @@
 import "./aoi.css";
 import { useEffect, useMemo, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { getLegalMoves, type GameState, type HexId, type Move, type Seat } from "@aoi/engine/aoi";
+import { getLegalMoves, validateMove, type GameState, type HexId, type Move, type Seat } from "@aoi/engine/aoi";
 import { HEX_KINDS, NO_MENU, innovationTiles, menuTargets, type MenuState } from "./actionMenu.ts";
 import { ActionPanel, StatusLine } from "./ActionPanel.tsx";
 import { ActionRow } from "./ActionRow.tsx";
@@ -17,7 +17,7 @@ import { NeutralPanel } from "./NeutralPanel.tsx";
 import { boardLabels, mapGeometry, reachableEmpty } from "./mapView.ts";
 import { decisionTargets, passChoices } from "./options.ts";
 import { PlayerBoard } from "./PlayerBoard.tsx";
-import { PlayContext, type PlayCtx } from "./specials.tsx";
+import { PlayContext, type BookMove, type PlayCtx } from "./specials.tsx";
 import { PieceFilters } from "./pieces.tsx";
 import { PlayerList, roundBonus } from "./PlayerList.tsx";
 import { RoundTrack } from "./RoundTrack.tsx";
@@ -134,11 +134,22 @@ export function Table({ state, name, me, actAs, send, log, notice, onCloseNotice
     const innovations = useMemo(() => innovationTiles(legal), [legal]);
 
     const reach = useMemo(() => reachableEmpty(geo, state, viewed), [geo, state, viewed]);
-    // 地图上描亮框的格子：行动列表要选的格子，或者待决策能点的格子
+    // 书本行动"免费升行会"选好书以后：能升级的工坊（引擎认可的）
+    const [bookPick, setBookPick] = useState<BookMove | null>(null);
+    useEffect(() => setBookPick(null), [state.version, operator]);
+    const bookHexes = useMemo(
+        () => (bookPick !== null && actor !== null
+            ? Object.keys(state.hexes).filter((hex) => validateMove(state, actor, { ...bookPick, hex }) === null)
+            : []),
+        [bookPick, actor, state],
+    );
+
+    // 地图上描亮框的格子：选好书要升级的工坊、行动列表要选的格子，或者待决策能点的格子
     const targets = useMemo(() => {
+        if (bookPick !== null) return new Set(bookHexes);
         if (menuHexes.length > 0) return new Set(menuHexes);
         return actor !== null ? decisionTargets(state, geo, actor) : new Set<HexId>();
-    }, [menuHexes, actor, state, geo]);
+    }, [bookPick, bookHexes, menuHexes, actor, state, geo]);
     // 放初始工坊、用免费铲子时，地图上只画能点的格子，不画可达范围，免得太乱
     const showReach = targets.size === 0 && state.phase !== "setup";
     const viewedPlayer = state.players[viewed];
@@ -163,7 +174,8 @@ export function Table({ state, name, me, actAs, send, log, notice, onCloseNotice
         seat: myTurn && !passing ? actor : null,
         legal, send,
         pickSpecialHex: () => { setMenu({ ...NO_MENU, kind: "special" }); setSelected(null); },
-    }), [myTurn, passing, actor, legal, send]);
+        bookPick, setBookPick,
+    }), [myTurn, passing, actor, legal, send, bookPick]);
 
     const roundText = state.round === 0 ? "开局" : `第 ${state.round} 轮`;
     const actionPanel = (
@@ -255,6 +267,12 @@ export function Table({ state, name, me, actAs, send, log, notice, onCloseNotice
                         targets={targets}
                         selected={selected ?? menu.hex}
                         onHexClick={(id) => {
+                            // 免费升行会：点一个亮框的工坊就做
+                            if (bookPick !== null && bookHexes.includes(id) && send) {
+                                send({ ...bookPick, hex: id });
+                                setBookPick(null);
+                                return;
+                            }
                             // 行动列表正在选格子：点亮框格子就是选它；点别的格子照常打开格子卡片
                             if (menuHexes.includes(id)) {
                                 setMenu({ ...NO_MENU, kind: menu.kind, hex: id });

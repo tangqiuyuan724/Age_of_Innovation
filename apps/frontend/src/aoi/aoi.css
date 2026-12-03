@@ -799,6 +799,9 @@ td.finalsheet-total { font: 800 28px/1 var(--sans); color: #FFFFFF; }
 @keyframes drawer-in { from { opacity: 0; transform: translateY(14px); } }
 .more-panel, .hexpanel, .actions .bookform, .actions .free-panel { animation: pop-in .18s ease-out; }
 @keyframes pop-in { from { opacity: 0; scale: .96; } }
+/* 免费升行会第 2 步：一行提示 + 按钮，尽量少挡地图 */
+.bookform-pick { display: flex; align-items: center; gap: 6px; padding: 8px 10px; white-space: nowrap; }
+.bookform-pick-text { margin-right: 4px; font-weight: 700; color: var(--pick); }
 .actions .bookform, .actions .free-panel { transform-origin: bottom left; }
 
 /* 终局计分表：从中间放大出来 */

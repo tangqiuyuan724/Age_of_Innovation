@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
     BOOK_ACTION_COST, DISCIPLINES, POWER_ACTION_COST, powerActionCost, validateMove,
     type BookActionId, type Discipline, type GameState, type HexId, type Move, type PowerActionId, type Seat,
@@ -7,6 +7,7 @@ import { BOOK_ACTION_LABEL, BOOK_NAME, POWER_ACTION_LABEL, reasonText } from "./
 import { POWER_ACTIONS, autoBooks, bookActionChoices, powerActionChoices, type Choice } from "./options.ts";
 import { BOARD_PX, boardBox } from "./mapView.ts";
 import { Art } from "./pieces.tsx";
+import { PlayContext } from "./specials.tsx";
 
 /** 底图最下面一排行动格的位置（底图像素）：左边 3 个书本行动、右边 6 个能量行动，每格 148 × 83 */
 const SLOT_Y = 883, SLOT_W = 148, SLOT_H = 83;
@@ -130,46 +131,61 @@ interface BookActionFormProps {
 }
 
 /**
- * 书本行动的表单：每种颜色付几本（一开始先填好一种付法，可以改），
- * "免费升行会"还要选升哪个工坊，也可以不升（放弃这个效果）
+ * 书本行动的表单：每种颜色付几本（一开始先填好一种付法，可以改）。
+ * "免费升行会"分两步：这里只选书，点"下一步"以后地图上能升级的工坊描亮框，点一个就升级（Table 处理）；
+ * 这时表单变成一句提示，可以不升级（放弃这个效果）、回去重选书或者取消
  */
-export function BookActionForm({ state, seat, id, hexName, send, onCancel }: BookActionFormProps) {
+export function BookActionForm({ state, seat, id, send, onCancel }: BookActionFormProps) {
     const p = state.players[seat];
     const cost = BOOK_ACTION_COST[id];
     const start = autoBooks(p, cost) ?? {};
     const [books, setBooks] = useState<Record<Discipline, number>>(
         Object.fromEntries(DISCIPLINES.map((x) => [x, start[x] ?? 0])) as Record<Discipline, number>);
-    // 自己的工坊（中立的不能升）
-    const workshops = Object.entries(state.hexes)
-        .filter(([, h]) => h.structure?.owner === seat && h.structure.type === "workshop" && !h.structure.neutral)
-        .map(([hex]) => hex);
-    const [hex, setHex] = useState<HexId | "">(workshops[0] ?? "");
+    const { bookPick, setBookPick } = useContext(PlayContext);
+    const picking = bookPick !== null && bookPick.id === id;
+    // 表单关掉（取消、点了别的行动格）时，地图上也不要再选工坊了
+    const clear = useRef(setBookPick);
+    clear.current = setBookPick;
+    useEffect(() => () => clear.current(null), []);
 
     const total = DISCIPLINES.reduce((sum, x) => sum + books[x], 0);
     const change = (x: Discipline, by: number) => setBooks({ ...books, [x]: books[x] + by });
     const payment = Object.fromEntries(DISCIPLINES.filter((x) => books[x] > 0).map((x) => [x, books[x]]));
-    const move: Move = id === "freeGuild" && hex !== ""
-        ? { t: "bookAction", id, books: payment, hex }
-        : { t: "bookAction", id, books: payment };
+    const move: Move = { t: "bookAction", id, books: payment };
     const error = validateMove(state, seat, move);
+    // 免费升行会：有没有工坊能升（自己的、不是中立的，行会也还没建完）。具体哪几个能升由引擎判断，地图上描亮框
+    const canUpgrade = id === "freeGuild" && p.buildingsLeft.guild > 0
+        && Object.values(state.hexes).some((h) => h.structure?.owner === seat && h.structure.type === "workshop" && !h.structure.neutral);
+
+    if (picking) {
+        return (
+            // 只占一行，尽量少挡地图
+            <div className="popover bookform bookform-pick" role="dialog" aria-label={`${BOOK_ACTION_LABEL[id]}：选升级哪个工坊`}>
+                <span className="bookform-pick-text">在地图上点一个亮框的工坊，升级为行会</span>
+                <button type="button" className="btn btn-small" onClick={() => send(bookPick)}>不升级</button>
+                <button type="button" className="btn btn-small" onClick={() => setBookPick(null)}>重选书</button>
+                <button type="button" className="btn btn-small btn-quiet" onClick={onCancel}>取消</button>
+            </div>
+        );
+    }
 
     return (
         <div className="popover bookform" role="dialog" aria-label={`${BOOK_ACTION_LABEL[id]}：付哪几本书`}>
             <p className="popover-title">{BOOK_ACTION_LABEL[id]}：付 {cost} 本书，颜色随意</p>
             <BookStepper books={books} max={(x) => Math.min(p.books[x], books[x] + cost - total)} onChange={change} />
-            {id === "freeGuild" && (
-                <label className="bookform-row">
-                    升哪个工坊：
-                    <select value={hex} onChange={(e) => setHex(e.target.value)}>
-                        {workshops.map((w) => <option key={w} value={w}>{hexName(w)}</option>)}
-                        <option value="">不升级（放弃这个效果）</option>
-                    </select>
-                </label>
-            )}
             <p className="bookform-row">
-                <button type="button" className="btn btn-primary" disabled={error !== null} title={error === null ? undefined : reasonText(error)} onClick={() => send(move)}>
-                    确定（{total} / {cost}）
-                </button>
+                {canUpgrade
+                    ? (
+                        <button type="button" className="btn btn-primary" disabled={error !== null} title={error === null ? "选好书以后，在地图上点要升级的工坊" : reasonText(error)}
+                            onClick={() => setBookPick(move)}>
+                            下一步：选工坊（{total} / {cost}）
+                        </button>
+                    )
+                    : (
+                        <button type="button" className="btn btn-primary" disabled={error !== null} title={error === null ? undefined : reasonText(error)} onClick={() => send(move)}>
+                            {id === "freeGuild" ? "确定（没有能升级的工坊）" : "确定"}（{total} / {cost}）
+                        </button>
+                    )}
                 <button type="button" className="btn" onClick={onCancel}>取消</button>
                 {error !== null && total === cost && <span className="muted">{reasonText(error)}</span>}
             </p>

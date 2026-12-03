@@ -64,8 +64,15 @@ export interface PlayCtx {
     send?: (move: Move) => void;
     /** 要选一座建筑的特殊行动（宫殿板块 3、4）：打开行动列表的"特殊行动"，地图上描亮框 */
     pickSpecialHex: () => void;
+    /**
+     * 书本行动"免费升行会"：书选好了，正在地图上选升哪个工坊（hex 还没填）。
+     * 这时地图上能升的工坊描亮框，点一个就做；不在选的时候是 null
+     */
+    bookPick: BookMove | null;
+    setBookPick: (move: BookMove | null) => void;
 }
-export const PlayContext = createContext<PlayCtx>({ seat: null, legal: [], pickSpecialHex: () => {} });
+export type BookMove = Extract<Move, { t: "bookAction" }>;
+export const PlayContext = createContext<PlayCtx>({ seat: null, legal: [], pickSpecialHex: () => {}, bookPick: null, setBookPick: () => {} });
 
 /** 这张图上的特殊行动现在能不能点：能的话返回点了以后做什么、鼠标停上去的说明 */
 function useSpecialAction(p: PlayerState | undefined, kind: AssetKind, id: string | number): { run: () => void; title: string } | null {
