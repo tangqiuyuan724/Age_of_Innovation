@@ -570,6 +570,21 @@ def make_brand(save: Callable[[str, str, Image.Image], None], missing: list[str]
             missing.append(f"开局工具里的 {key}：首页的盒装封面 / 图标")
 
 
+# 带名字栏的派系板（官方的、开局工具里整张的那 3 块）宽高比是 750 × 508
+FACTION_BOARD_RATIO = 750 / 508
+
+
+def pad_faction_header(img: Image.Image) -> Image.Image:
+    """开局工具图集里裁出来的 DIY 派系板没有顶上的名字栏（750 × 422），比别的派系板扁。
+    顶上补一条透明的空白，补成和带名字栏的一样高，板子本身就和别的派系板对在同一个位置（桌面、选派系、图鉴都是）"""
+    height = round(img.width / FACTION_BOARD_RATIO)
+    if img.height >= height:
+        return img
+    out = Image.new("RGBA", (img.width, height), (0, 0, 0, 0))
+    out.paste(img, (0, height - img.height))
+    return out
+
+
 def make_diy_factions(save: Callable[[str, str, Image.Image], None], missing: list[str]) -> None:
     path = find_tool_html()
     if path is None:
@@ -581,7 +596,7 @@ def make_diy_factions(save: Callable[[str, str, Image.Image], None], missing: li
         if sheet is None:
             missing.append(f"开局工具里的 sheet-one：DIY 派系板 {faction}")
             continue
-        save("factionDiy", faction, sheet.crop((x, y, x + w, y + h)))
+        save("factionDiy", faction, pad_faction_header(sheet.crop((x, y, x + w, y + h))))
     for faction in DIY_FACTION_WHOLE:
         if faction not in art:
             missing.append(f"开局工具里的 {faction}：DIY 派系板")
