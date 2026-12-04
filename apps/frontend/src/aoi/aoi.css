@@ -292,10 +292,15 @@ body:has(.aoi-root.table) { overflow: hidden; }
 }
 /* 小地图左上角：中立派系的区域计分板块（位置见 NeutralPanel.tsx） */
 .neutral-slot {
-    position: absolute; display: grid; place-items: center; pointer-events: auto;
+    position: absolute; display: flex; align-items: center; justify-content: center; pointer-events: auto;
+    container-type: size;   /* 里面的数字按格子大小缩放（cqh） */
     border-radius: 5px; background: #A9C8E2; border: 1px solid rgba(0,0,0,.35); box-shadow: 0 2px 6px rgba(0,0,0,.35);
 }
-.neutral-slot b { font-family: var(--serif); font-size: clamp(14px, 2vw, 26px); font-weight: 800; color: #14161A; text-shadow: 0 0 3px #fff; }
+/* 衬线字体的数字默认是"老式数字"（有的往下沉），换成等高数字，行高 1，才能上下居中 */
+.neutral-slot b {
+    display: block; line-height: 1; font-variant-numeric: lining-nums tabular-nums;
+    font-family: var(--serif); font-size: 52cqh; font-weight: 800; color: #14161A; text-shadow: 0 0 3px #fff;
+}
 .neutral-slot-back { background: transparent; border: 0; box-shadow: none; }
 .roundtrack-round { font-family: var(--serif); font-size: 14px; font-weight: 700; }
 .roundtile { position: absolute; pointer-events: auto; }
