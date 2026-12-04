@@ -99,6 +99,8 @@ export function HomePage() {
                         )}
                     </section>
 
+                    <TestGroup />
+
                     <a className="ui-panel ui-pad codex-teaser" href={href({ name: "codex", category: null, item: null })}>
                         <span className="codex-teaser-head"><span className="ui-kicker">组件图鉴</span><span className="link">全部 {CODEX_TOTAL} 件 →</span></span>
                         <span className="codex-teaser-strip">
@@ -118,5 +120,37 @@ export function HomePage() {
                 </aside>
             </div>
         </Shell>
+    );
+}
+
+/** 测试群：QQ 群的二维码、群号（点了复制）、手机上直接点的加群链接 */
+const QQ_GROUP = { name: "大创aoi测试群", number: "2169073891", link: "https://qm.qq.com/q/O8KLyl9d6e" };
+
+function TestGroup() {
+    const [copied, setCopied] = useState(false);
+    const copy = async () => {
+        try {
+            await navigator.clipboard.writeText(QQ_GROUP.number);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1800);
+        } catch {
+            // 浏览器不让复制：群号就写在旁边，手动抄一下
+        }
+    };
+    return (
+        <section className="ui-panel ui-pad qq-group">
+            <h2 className="ui-kicker">加入测试群</h2>
+            <div className="qq-group-body">
+                <img src="/community/qq-group.png" alt={`QQ 群「${QQ_GROUP.name}」的二维码`} width={112} height={112} />
+                <div className="qq-group-info">
+                    <b>{QQ_GROUP.name}</b>
+                    <span className="qq-group-number">
+                        群号 <span className="num">{QQ_GROUP.number}</span>
+                        <button type="button" className="ui-btn ui-btn-sm" onClick={() => void copy()}>{copied ? "已复制" : "复制"}</button>
+                    </span>
+                    <span className="muted">QQ 扫码加群；在手机上可以直接<a href={QQ_GROUP.link} target="_blank" rel="noreferrer">点这里加群</a>。遇到 bug、想要的功能都可以在群里说。</span>
+                </div>
+            </div>
+        </section>
     );
 }

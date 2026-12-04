@@ -218,6 +218,15 @@ body:has(.site) { margin: 0; max-width: none; padding: 0; background: #0B1018; }
 .recent span { color: var(--text-2); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .recent .ui-btn { margin-left: auto; }
 .home-empty { margin-top: 10px; font-size: 12.5px; }
+/* 测试群：左边二维码（白底，扫码要留白边），右边群名、群号、说明 */
+.qq-group-body { display: flex; align-items: center; gap: 14px; margin-top: 10px; }
+.qq-group-body img { flex: none; width: 112px; height: 112px; border-radius: 8px; background: #FFFFFF; }
+.qq-group-info { min-width: 0; display: grid; gap: 6px; font-size: 13px; }
+.qq-group-info b { font-size: 14px; color: var(--text); }
+.qq-group-number { display: flex; align-items: center; gap: 8px; color: var(--text-2); }
+.qq-group-number .num { color: var(--text); font-weight: 700; letter-spacing: .04em; }
+.qq-group-info .muted { font-size: 12px; line-height: 1.6; }
+.qq-group-info a { color: var(--accent); }
 .codex-teaser { display: grid; gap: 10px; transition: border-color .2s; }
 .codex-teaser:hover { border-color: var(--line-strong); }
 .codex-teaser-head { display: flex; align-items: center; }
