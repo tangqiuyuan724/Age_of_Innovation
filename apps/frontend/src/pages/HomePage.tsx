@@ -1,17 +1,14 @@
 import { useState } from "react";
-import { FACTION_IDS } from "@aoi/engine/aoi";
 import { Shell } from "../app/Shell.tsx";
 import { requireName } from "../app/profile.ts";
 import { href, navigate } from "../app/router.ts";
 import { assetUrl } from "../aoi/assets.ts";
-import { factionName } from "../aoi/labels.ts";
 import { clearError, createRoom, joinRoom, recentSeats, rejoinRoom, useOnline, type SavedSeat } from "../net.ts";
-import { CODEX_TOTAL } from "./codex/data.ts";
 import { UPDATES } from "./updates.ts";
 // 二维码图片走 Vite 打包（不放 public/）：打包时重新写出一份带哈希的文件，换了图浏览器也不会用旧缓存
 import qqGroupQr from "./qq-group.png";
 
-/** 首页：大标题横幅，三种玩法，右边是"继续最近的房间"、图鉴入口、更新 */
+/** 首页：左边是大标题横幅、三种玩法，下面并排"继续最近的房间"和测试群；右边只放更新 */
 export function HomePage() {
     const joining = useOnline((s) => s.joining);
     const error = useOnline((s) => s.error);
@@ -80,39 +77,31 @@ export function HomePage() {
                             </div>
                         </article>
                     </section>
+
+                    <div className="home-extras">
+                        <section className="ui-panel ui-pad">
+                            <h2 className="ui-kicker">继续最近的房间</h2>
+                            {recent.length === 0 ? (
+                                <p className="muted home-empty">还没进过房间。开一个房间或者用房间码加入以后，会出现在这里；关掉页面也能回来。</p>
+                            ) : (
+                                <ul className="recent">
+                                    {recent.map((seat) => (
+                                        <li key={seat.code}>
+                                            <i className={room?.roomId === seat.code ? "site-dot" : "site-dot site-dot-off"} aria-hidden />
+                                            <b>{seat.code}</b>
+                                            <span>{seat.nickname}</span>
+                                            <button type="button" className="ui-btn ui-btn-sm" disabled={joining} onClick={() => rejoin(seat)}>回到房间</button>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </section>
+
+                        <TestGroup />
+                    </div>
                 </div>
 
                 <aside className="home-side">
-                    <section className="ui-panel ui-pad">
-                        <h2 className="ui-kicker">继续最近的房间</h2>
-                        {recent.length === 0 ? (
-                            <p className="muted home-empty">还没进过房间。开一个房间或者用房间码加入以后，会出现在这里；关掉页面也能回来。</p>
-                        ) : (
-                            <ul className="recent">
-                                {recent.map((seat) => (
-                                    <li key={seat.code}>
-                                        <i className={room?.roomId === seat.code ? "site-dot" : "site-dot site-dot-off"} aria-hidden />
-                                        <b>{seat.code}</b>
-                                        <span>{seat.nickname}</span>
-                                        <button type="button" className="ui-btn ui-btn-sm" disabled={joining} onClick={() => rejoin(seat)}>回到房间</button>
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-                    </section>
-
-                    <TestGroup />
-
-                    <a className="ui-panel ui-pad codex-teaser" href={href({ name: "codex", category: null, item: null })}>
-                        <span className="codex-teaser-head"><span className="ui-kicker">组件图鉴</span><span className="link">全部 {CODEX_TOTAL} 件 →</span></span>
-                        <span className="codex-teaser-strip">
-                            {FACTION_IDS.slice(0, 6).map((id) => (
-                                <span key={id} className="portrait" title={factionName(id)} style={{ backgroundImage: `url(${assetUrl("faction", id)})` }} />
-                            ))}
-                        </span>
-                        <span className="muted">派系、规划板、宫殿、创新、能力、回合奖励……点开看大图和效果说明</span>
-                    </a>
-
                     <section className="ui-panel ui-pad">
                         <h2 className="ui-kicker">更新</h2>
                         <ul className="updates">

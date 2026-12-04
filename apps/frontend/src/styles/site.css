@@ -159,6 +159,8 @@ body:has(.site) { margin: 0; max-width: none; padding: 0; background: #0B1018; }
 .home { display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 24vw, 380px); gap: 18px; align-items: start; }
 .home-main { display: grid; gap: 18px; min-width: 0; }
 .home-side { display: grid; gap: 14px; }
+/* 横幅和玩法下面：最近的房间、测试群并排 */
+.home-extras { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
 
 /* 横幅：照开局工具的大标题 */
 .hero {
@@ -228,14 +230,6 @@ body:has(.site) { margin: 0; max-width: none; padding: 0; background: #0B1018; }
 .qq-group-number .num { color: var(--text); font-weight: 700; letter-spacing: .04em; }
 .qq-group-info .muted { font-size: 12px; line-height: 1.6; }
 .qq-group-info a { color: var(--accent); }
-.codex-teaser { display: grid; gap: 10px; transition: border-color .2s; }
-.codex-teaser:hover { border-color: var(--line-strong); }
-.codex-teaser-head { display: flex; align-items: center; }
-.codex-teaser .link { margin-left: auto; color: var(--accent); font-size: 12px; }
-.codex-teaser-strip { display: flex; gap: 6px; }
-.codex-teaser .portrait { flex: 1; aspect-ratio: 16 / 11; border-radius: 6px; background: #3a2b25 53.6% 50% / 227% no-repeat; transition: transform .2s; }
-.codex-teaser:hover .portrait { transform: translateY(-2px); }
-.codex-teaser .muted { font-size: 12.5px; }
 .updates { list-style: none; margin-top: 10px; display: grid; gap: 8px; font-size: 12.5px; color: var(--text-2); }
 .updates time { display: inline-block; min-width: 46px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 
@@ -313,7 +307,7 @@ body:has(.site) { margin: 0; max-width: none; padding: 0; background: #0B1018; }
 
 /* ---------- 窄屏（平板、手机：朋友用手机进房间也要好用） ---------- */
 @media (max-width: 1100px) {
-    .home, .waitroom, .local-grid { grid-template-columns: 1fr; }
+    .home, .waitroom, .local-grid, .home-extras { grid-template-columns: 1fr; }
     .modes { grid-template-columns: 1fr 1fr; }
     .mode-main { grid-column: 1 / -1; }
 }
