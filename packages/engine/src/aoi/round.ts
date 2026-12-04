@@ -22,7 +22,7 @@ export function startRound(state: GameState): Applied {
     const neutral = state.board.neutral;
     if (neutral !== null && state.round === LAST_ROUND) events.push({ type: "areaTileRevealed", area: neutral.area! });
     for (const p of state.players) {
-        const income = incomeOf(p);
+        const income = incomeOf(p, state.options);
         if (Object.keys(income).length > 0) events.push({ type: "resources", seat: p.seat, delta: income, reason: "income" });
     }
     const collected: GameState = {

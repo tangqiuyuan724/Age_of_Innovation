@@ -5,7 +5,7 @@
 // 所有类型都必须能直接 JSON 序列化：不用 class、Map、Set、Date。
 // ============================================================
 
-export const CONTRACT_VERSION = 18;
+export const CONTRACT_VERSION = 19;
 
 // ---------- 基础 ----------
 

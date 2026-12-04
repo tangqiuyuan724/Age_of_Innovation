@@ -50,6 +50,11 @@ export function readyGame(picks: number[] = [0, 1, 2]): GameState {
     return advance(state); // 开局没有要选的东西，就直接开始第 1 轮
 }
 
+/** 打开"DIY 平衡"开关（创新板块用 DIY 版的数值） */
+export function withDiy(state: GameState): GameState {
+    return { ...state, options: { ...state.options, diyBalance: true } };
+}
+
 /** 家园地形是 terrain 的那位玩家的座位号 */
 export function seatOf(state: GameState, terrain: Terrain): Seat {
     return state.players.find((p) => p.homeTerrain === terrain)!.seat;

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """把 素材/Images 文件夹里的扫描图裁剪、缩小，放进前端能读到的 apps/frontend/public/game-assets/。
 （下面说的"Images"都是指 素材/Images；以前放在仓库根目录的 Images 也还认。城市板块用 素材/城市.png。）
-地图和学科板用的是 Images/贴图/ 里的两张贴图，创新板块优先用 Images/贴图/创新/ 里的新版（见下面的 SKIN_*）。
+地图和学科板用的是 Images/贴图/ 里的两张贴图。创新板块有两套：扫描图是基础版（innovation），
+Images/贴图/创新/ 里的是 DIY 版（innovationDiy，开了"DIY 平衡"时用，见 make_skins）。
 "DIY 平衡"版的派系板从开局工具（大创造时代开局工具*.html，放在 Images、Images/贴图 或仓库根目录都行）里取（见 make_diy_factions）。
 
 这些图是官方美术，只在你自己电脑上用：素材 和 game-assets 都写在 .gitignore 里，
@@ -147,8 +148,8 @@ ASSETS: dict[str, list[tuple[str, str]]] = {
         ("display", "C3CDCF92.jpg"),  # 创新板块和能力板块的展示板
         ("terrainWheel", "B65E983.png"),  # 地形转换圈：7 种地形围成一圈，相邻一格 = 1 铲
     ],
-    # 18 种创新板块，顺序和引擎的 INNOVATION_IDS 一样。这些扫描图是旧版（数值和新版不一样），
-    # Images/贴图/创新/ 里有新版的就用新版的盖掉（见 make_skins）；注释里是扫描图上印的名字
+    # 18 种创新板块，顺序和引擎的 INNOVATION_IDS 一样。这些扫描图是基础版（不开"DIY 平衡"时用），
+    # DIY 版在 Images/贴图/创新/ 里，另存成 innovationDiy（见 make_skins）；注释里是扫描图上印的名字
     "innovation": [
         ("palace", "BE2B9C54.png"),  # 图 85：宫殿
         ("colleges", "FC321702.png"),  # 图 86：学院
@@ -189,6 +190,7 @@ MAX_SIZE: dict[str, tuple[int, int]] = {
     "powerAction": (380, 200),
     "cityTile": (220, 200),
     "innovation": (332, 202),
+    "innovationDiy": (332, 202),
     "brand": (840, 700),
     "planningCard": (300, 440),
 }
@@ -379,7 +381,7 @@ def make_crops(save: Callable[[str, str, Image.Image], None], missing: list[str]
 SKIN_DIR = SRC / "贴图"
 SKIN_MAP = "地图.png"        # 1570 × 972：左边是回合轨，下面一排是书本行动和能量行动，中间是地图
 SKIN_SCIENCE = "学科板.png"  # 616 × 968
-SKIN_INNOVATION_DIR = SKIN_DIR / "创新"  # 新版创新板块，一块一张，文件名是引擎里的编号：census.png、palace.png……
+SKIN_INNOVATION_DIR = SKIN_DIR / "创新"  # DIY 版创新板块，一块一张，文件名是引擎里的编号：census.png、palace.png……
 # 地图贴图连左边的回合轨、下面一排行动格一起用，只裁掉四周不属于版图的一小圈（最左边一条别的界面、上面一条细边）
 MAP_CROP = (14, 4, 1566, 972)
 # 在地图贴图（裁之前）上量的格子：A1 的中心、左右相邻两格的距离、上下相邻两行的距离、中心到上下顶点的距离。
@@ -433,12 +435,14 @@ def make_skins(save: Callable[[str, str, Image.Image], None], missing: list[str]
         with Image.open(path) as img:
             save("board", "science", img.convert("RGBA"))
 
-    # 新版创新板块：有哪块就用哪块，盖掉前面从旧版扫描图做的那张
+    # DIY 版创新板块（开了"DIY 平衡"时用）：另存成 innovationDiy，不盖掉基础版
     for asset_id, _ in ASSETS["innovation"]:
         path = SKIN_INNOVATION_DIR / f"{asset_id}.png"
         if path.is_file():
             with Image.open(path) as img:
-                save("innovation", asset_id, img.convert("RGBA"))
+                save("innovationDiy", asset_id, img.convert("RGBA"))
+        else:
+            missing.append(f"贴图/创新/{asset_id}.png：DIY 版创新板块")
 
 
 # ---------- "DIY 平衡"版的派系板：从开局工具（一个 html 文件，图片都嵌在里面）里取 ----------

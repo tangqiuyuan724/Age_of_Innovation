@@ -3,7 +3,7 @@ import {
     type GameState, type InnovationId, type InnovationSpace, type Seat,
 } from "@aoi/engine/aoi";
 import { TERRAIN_COLOR } from "./colors.ts";
-import { assetUrl, reportMissing } from "./assets.ts";
+import { assetUrl, innovationArt, reportMissing } from "./assets.ts";
 import { innovationBooksText, innovationTitle } from "./describe.ts";
 import { FactionBadge } from "./pieces.tsx";
 
@@ -116,10 +116,10 @@ export function InnovationBoard({ state, name, actor = null, picking }: Props) {
                         // 已经被人研发走了：板块画成灰暗的，上面放研发者的派系头像和名字
                         const owner = state.players[takenBy];
                         const color = owner ? TERRAIN_COLOR[owner.homeTerrain] : "#888888";
-                        const url = assetUrl("innovation", tile);
+                        const url = assetUrl(innovationArt(state.options), tile);
                         return (
                             <g key={tile} className="innov-taken">
-                                <title>{`${name(takenBy)}研发了：${innovationTitle(tile)}`}</title>
+                                <title>{`${name(takenBy)}研发了：${innovationTitle(tile, state.options)}`}</title>
                                 <image href={url} x={x} y={y} width={TILE_W} height={TILE_H} onError={() => reportMissing(url)} />
                                 <rect x={x} y={y} width={TILE_W} height={TILE_H} rx={18} fill="rgba(11,16,24,.62)" />
                                 {owner && <FactionBadge faction={owner.faction} color={color} cx={x + TILE_W / 2} cy={y + TILE_H * 0.42} r={110} />}
@@ -130,10 +130,10 @@ export function InnovationBoard({ state, name, actor = null, picking }: Props) {
                     const cost = me === undefined ? null : innovationCost(me, space);
                     const costText = cost === null ? innovationBooksText(space.books) : innovationBooksText(cost.books)
                         + (cost.coins > 0 ? `，另付 ${cost.coins} 金币（还没建宫殿）` : "");
-                    const text = `${innovationTitle(tile)}。研发：${costText}`;
+                    const text = `${innovationTitle(tile, state.options)}。研发：${costText}`;
                     const can = picking !== null && picking.tiles.includes(tile);
                     const picked = picking?.selected === tile;
-                    const url = assetUrl("innovation", tile);
+                    const url = assetUrl(innovationArt(state.options), tile);
                     return (
                         <g
                             key={tile}

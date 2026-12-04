@@ -8,7 +8,7 @@
 // 特殊行动随时能做（每轮一次），排出来的铲子、建桥、学科前进的决策都可以选放弃。
 import { BONUS_TILES } from "./content/bonusTiles.js";
 import { COMPETENCIES } from "./content/competencies.js";
-import { INNOVATIONS, type InnovationDef } from "./content/innovations.js";
+import { innovationDef, type InnovationDef } from "./content/innovations.js";
 import { PALACE_TILES, type PalaceSpecial } from "./content/palaceTiles.js";
 import { factionOf } from "./faction.js";
 import { activePalace } from "./palace.js";
@@ -38,7 +38,7 @@ function palaceSpecialOf(state: GameState, seat: Seat, source: string): PalaceSp
 /** source 是 "innovation:板块编号"，而且这位玩家有这块：返回这块板块的特殊行动，否则返回 undefined */
 function innovationSpecialOf(state: GameState, seat: Seat, source: string): InnovationDef["special"] {
     const tile = state.players[seat].innovations.find((i) => source === `innovation:${i}`);
-    return tile === undefined ? undefined : INNOVATIONS[tile].special;
+    return tile === undefined ? undefined : innovationDef(tile, state.options).special;
 }
 
 /** source 是 "faction"：返回这位玩家派系的特殊行动；没有返回 undefined */

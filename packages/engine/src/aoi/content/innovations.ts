@@ -1,7 +1,9 @@
 // 18 种创新板块。开局按人数摆在创新展示区的上半部分（layInnovations），研发时付书（没建宫殿再加 5 金币）拿走。
-// 效果和中文名照你给的板块截图（新版的 18 块基础创新板块）。规则书附录 III 和 Images 里 85~102 号图是旧版，数值不一样。
+// 两套数值：INNOVATIONS 是 DIY 平衡版（你给的新版板块截图，开了"DIY 平衡"开关才用）；
+// Images 里 85~102 号扫描图是基础版（规则书附录里的数值，不开 DIY 开关时用），有 11 块和 DIY 不一样，写在 INNOVATIONS_BASE 里。
+// innovationDef(id, options) 按开关挑哪一套。
 import { DISCIPLINES } from "../constants.js";
-import type { BookColor, InnovationId, InnovationSpace, ResourceBundle, StructureType } from "../types.js";
+import type { BookColor, InnovationId, InnovationSpace, ResourceBundle, SetupOptions, StructureType } from "../types.js";
 
 /** 顺序和图片编号 85~102 一样 */
 export const INNOVATION_IDS: readonly InnovationId[] = [
@@ -64,25 +66,29 @@ export interface InnovationDef {
     /**
      * 拿到时的其他效果：
      *  - competency：拿一块能力板块（照常按位置拿学科奖励）
-     *  - levelsEach：每门学科前进 2 级
+     *  - levelsEach：每门学科前进 levels 级
      *  - levelsPerShape：地图上有几种不同形状的建筑，就任选学科前进几次，每次 1 级
      *  - tracks：航行轨、改造轨各免费前进 1 格，照常拿奖励
-     *  - powerTokens：碗 III 里加 3 个能量指示物
+     *  - powerTokens：碗 III 里加 tokens 个能量指示物
      */
     bonusExtra?: "competency" | "levelsEach" | "levelsPerShape" | "tracks" | "powerTokens";
+    /** powerTokens 加几个能量指示物（宫殿：DIY 版 3 个，基础版 2 个） */
+    tokens?: number;
+    /** levelsEach 每门学科前进几级（机械神：DIY 版 2 级，基础版扭转乾坤 1 级） */
+    levels?: number;
     /**
      * 拿到时按数出来的数得分：each 是每个几分；
      * tiers 是分档，从高到低写 [至少几个, 得几分]，够哪一档拿哪一档，一档都不够不得分
      */
     points?: { count: InnovationCount; each?: number; tiers?: [number, number][] };
-    /** pass 时：数自己地图上有几座 building，按分档得分（写法和 points 的 tiers 一样） */
-    pass?: { building: StructureType; tiers: [number, number][] };
+    /** pass 时：数自己地图上有几座 building，每座 each 分，或者按分档得分（写法和 points 一样） */
+    pass?: { building: StructureType; each?: number; tiers?: [number, number][] };
     /** 特殊行动（每轮一次，不用付东西）：获得这些 / 一次带这么多把免费铲子的改造并建造 */
     special?: { gain?: ResourceBundle; spades?: number };
 }
 
 export const INNOVATIONS: Record<InnovationId, InnovationDef> = {
-    palace: { id: "palace", neutral: "palace", bonusExtra: "powerTokens", income: { power: 6 } },
+    palace: { id: "palace", neutral: "palace", bonusExtra: "powerTokens", tokens: 3, income: { power: 6 } },
     colleges: { id: "colleges", points: { count: "school", each: 5 } },
     workshop: { id: "workshop", neutral: "workshop", bonus: { tools: 1 }, income: { tools: 3 } },
     libraries: { id: "libraries", points: { count: "topTwoLevels", each: 1 } },
@@ -91,7 +97,7 @@ export const INNOVATIONS: Record<InnovationId, InnovationDef> = {
     university: { id: "university", neutral: "university", income: { vp: 1, scholars: 1 } },
     monument: { id: "monument", neutral: "monument", bonus: { vp: 7 } },
     guild: { id: "guild", neutral: "guild", bonus: { coins: 3 }, income: { coins: 6 } },
-    deusExMachina: { id: "deusExMachina", bonusExtra: "levelsEach", special: { spades: 1 } },
+    deusExMachina: { id: "deusExMachina", bonusExtra: "levelsEach", levels: 2, special: { spades: 1 } },
     tradingRoutes: { id: "tradingRoutes", pass: { building: "guild", tiers: [[4, 10], [3, 7], [2, 5], [1, 3]] } },
     professors: { id: "professors", special: { gain: { scholars: 1, vp: 3 } } },
     communications: { id: "communications", points: { count: "group", each: 3 } },
@@ -101,3 +107,25 @@ export const INNOVATIONS: Record<InnovationId, InnovationDef> = {
     sewerage: { id: "sewerage", points: { count: "workshop", each: 2 } },
     census: { id: "census", points: { count: "building", tiers: [[13, 24], [11, 18], [9, 12]] } },
 };
+
+/**
+ * 基础版和 DIY 版数值不一样的 11 块（照 Images 里 85~102 号扫描图，和规则书的创新板块附录一样）。
+ * 没列出来的 7 块两版完全一样。不开"DIY 平衡"开关时，这 11 块盖掉上面 INNOVATIONS 里的同名项。
+ */
+export const INNOVATIONS_BASE: Partial<Record<InnovationId, InnovationDef>> = {
+    palace: { id: "palace", neutral: "palace", bonusExtra: "powerTokens", tokens: 2, income: { power: 4 } },
+    workshop: { id: "workshop", neutral: "workshop", income: { tools: 3 } },
+    steel: { id: "steel", points: { count: "bridge", tiers: [[3, 18], [2, 12], [1, 8]] } },
+    university: { id: "university", neutral: "university", income: { vp: 2 } },
+    guild: { id: "guild", neutral: "guild", income: { coins: 5 } },
+    deusExMachina: { id: "deusExMachina", bonus: { books: { gray: 1 } }, bonusExtra: "levelsEach", levels: 1, special: { spades: 1 } },
+    tradingRoutes: { id: "tradingRoutes", pass: { building: "guild", each: 2 } },
+    communications: { id: "communications", points: { count: "group", tiers: [[6, 18], [5, 12], [4, 8]] } },
+    leagueOfCities: { id: "leagueOfCities", points: { count: "cityTile", each: 5 } },
+    census: { id: "census", points: { count: "building", tiers: [[11, 18], [9, 12], [7, 8]] } },
+};
+
+/** 这一局 tile 这块创新板块实际用的那一份：开了"DIY 平衡"用 DIY 版，否则用基础版 */
+export function innovationDef(tile: InnovationId, options: Pick<SetupOptions, "diyBalance">): InnovationDef {
+    return options.diyBalance === true ? INNOVATIONS[tile] : (INNOVATIONS_BASE[tile] ?? INNOVATIONS[tile]);
+}

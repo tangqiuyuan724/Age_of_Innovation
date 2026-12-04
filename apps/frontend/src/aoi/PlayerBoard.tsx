@@ -6,7 +6,7 @@ import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatedNumber, usePrevious } from "./anim.tsx";
 import { PlayContext, SpecialHot, SpecialHotSvg, UsedX, UsedXSvg, specialUsed } from "./specials.tsx";
 import { TERRAIN_COLOR } from "./colors.ts";
-import { assetUrl, reportMissing } from "./assets.ts";
+import { assetUrl, innovationArt, reportMissing } from "./assets.ts";
 import { describeBundle, factionTitle, innovationTitle, palaceTitle } from "./describe.ts";
 import { AnyBookIcon, BookIcon, CoinIcon, KeyIcon, PowerIcon, ToolIcon } from "./icons.tsx";
 import { BONUS_TILE_LABEL, BOOK_NAME, CITY_TILE_LABEL, COMPETENCY_LABEL, STRUCTURE_NAME, TERRAIN_NAME, factionName, reasonText } from "./labels.ts";
@@ -111,10 +111,10 @@ export function PlayerBoard({ p, name, isMe, options, income, incomeNote, bonus 
 
                 {p.innovations.map((tile, i) => (
                     <g key={tile}>
-                        <title>{innovationTitle(tile)}</title>
-                        <image href={assetUrl("innovation", tile)} {...xywh(INNOVATION_SLOTS[i])} preserveAspectRatio="xMidYMid meet" className="pboard-innov" />
-                        {specialUsed(p, "innovation", tile) && <UsedXSvg kind="innovation" id={tile} box={INNOVATION_SLOTS[i]} />}
-                        <SpecialHotSvg p={p} kind="innovation" id={tile} box={INNOVATION_SLOTS[i]} />
+                        <title>{innovationTitle(tile, options)}</title>
+                        <image href={assetUrl(innovationArt(options), tile)} {...xywh(INNOVATION_SLOTS[i])} preserveAspectRatio="xMidYMid meet" className="pboard-innov" />
+                        {specialUsed(p, innovationArt(options), tile) && <UsedXSvg kind={innovationArt(options)} id={tile} box={INNOVATION_SLOTS[i]} />}
+                        <SpecialHotSvg p={p} kind={innovationArt(options)} id={tile} box={INNOVATION_SLOTS[i]} />
                     </g>
                 ))}
 

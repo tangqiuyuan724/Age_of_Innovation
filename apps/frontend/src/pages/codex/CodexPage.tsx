@@ -127,6 +127,7 @@ function Detail({ category, item }: { category: CodexCategory; item: CodexItem }
     const v = item.variants?.[variant];
     const img = v?.img ?? item.img;
     const lines = v?.lines ?? item.lines;
+    const title = v?.name ?? item.name;
     return (
         <dialog
             ref={dialog} className="cdetail"
@@ -135,7 +136,7 @@ function Detail({ category, item }: { category: CodexCategory; item: CodexItem }
             onClick={(e) => { if (e.target === e.currentTarget) close(); }}
         >
             <header>
-                <h2>{item.color && <i className="ccard-dot" style={{ background: item.color }} aria-hidden />}{item.name}</h2>
+                <h2>{item.color && <i className="ccard-dot" style={{ background: item.color }} aria-hidden />}{title}</h2>
                 <span className="cdetail-tag">{category.name}</span>
                 <span className="cdetail-count">{index + 1} / {items.length}</span>
                 <button type="button" className="cbtn" onClick={close}>关闭</button>
@@ -149,7 +150,7 @@ function Detail({ category, item }: { category: CodexCategory; item: CodexItem }
             )}
             <div className="cdetail-art">
                 <button type="button" className="cdetail-nav cdetail-prev" onClick={() => go(-1)} aria-label="上一个">‹</button>
-                <img key={img} src={img} alt={item.name} />
+                <img key={img} src={img} alt={title} />
                 <button type="button" className="cdetail-nav cdetail-next" onClick={() => go(1)} aria-label="下一个">›</button>
             </div>
             <ul className="cdetail-lines">

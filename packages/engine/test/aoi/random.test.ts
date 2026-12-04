@@ -42,9 +42,9 @@ function pick(state: GameState, moves: Move[], random: () => number): Move {
     return any(main);
 }
 
-/** 能量指示物一共几个。创新板块"宫殿"另外放进碗 III 的 3 个不算 */
-function tokens(p: PlayerState): number {
-    return p.power[0] + p.power[1] + p.power[2] - (p.innovations.includes("palace") ? 3 : 0);
+/** 能量指示物一共几个。创新板块"宫殿"另外放进碗 III 的指示物不算（DIY 版 3 个，基础版 2 个） */
+function tokens(p: PlayerState, diy: boolean): number {
+    return p.power[0] + p.power[1] + p.power[2] - (p.innovations.includes("palace") ? (diy ? 3 : 2) : 0);
 }
 
 /** 每一步之后都要成立的事。出错时抛出的信息里写着是哪一条 */
@@ -81,8 +81,8 @@ function checkInvariants(state: GameState, label: string) {
 }
 
 /** 打一整局，返回最后的状态和走了几步 */
-function playOut(playerCount: number, setupMode: SetupMode, seed: number): { state: GameState; steps: number } {
-    let state = createGame({ playerCount, mapId: "aoi-base", setupMode }, `random-${seed}`);
+function playOut(playerCount: number, setupMode: SetupMode, seed: number, diyBalance = false): { state: GameState; steps: number } {
+    let state = createGame({ playerCount, mapId: "aoi-base", setupMode, diyBalance }, `random-${seed}`);
     const random = randomFrom(seed);
     let steps = 0;
     while (state.phase !== "ended") {
@@ -90,12 +90,13 @@ function playOut(playerCount: number, setupMode: SetupMode, seed: number): { sta
         const seat = state.pending[0]?.seat ?? state.turn!.seat;
         const moves = getLegalMoves(state, seat);
         expect(moves.length, `${label}：座位 ${seat} 没有能做的事，卡住了`).toBeGreaterThan(0);
-        // 能量碗里的能量只会因为牺牲变少，不会凭空变多（创新板块"宫殿"给的 3 个除外）
-        const before = state.players.map(tokens);
+        // 能量碗里的能量只会因为牺牲变少，不会凭空变多（创新板块"宫殿"给的除外）
+        const diy = state.options.diyBalance === true;
+        const before = state.players.map((p) => tokens(p, diy));
         state = applyMove(state, seat, pick(state, moves, random)).state;
         state.players.forEach((p, i) => {
             if (i >= before.length) return; // 开局刚选完组合，这一步之前还没有这位玩家
-            expect(tokens(p), `${label}：座位 ${i} 的能量变多了`).toBeLessThanOrEqual(before[i]);
+            expect(tokens(p, diy), `${label}：座位 ${i} 的能量变多了`).toBeLessThanOrEqual(before[i]);
         });
         checkInvariants(state, label);
         steps++;
@@ -127,4 +128,12 @@ describe("随机对局", () => {
                 }
             });
         });
+    // 开了 DIY 平衡（创新板块用 DIY 版）也各打几局
+    [[3, 201], [4, 202], [5, 203]].forEach(([playerCount, seed]) => {
+        it(`${playerCount} 人、DIY 平衡、种子 ${seed}：打到第 6 轮结束`, () => {
+            const { state } = playOut(playerCount, { kind: "sets" }, seed, true);
+            expect(state.round).toBe(6);
+            expect(state.finalScores).toHaveLength(playerCount);
+        });
+    });
 });

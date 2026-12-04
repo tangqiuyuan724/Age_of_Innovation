@@ -5,7 +5,7 @@
 //  - 书本行动、研发创新、选书的颜色列出所有付法 / 分法
 import { BOOK_ACTION_COST, DISCIPLINES, LAST_ROUND, POWER_ACTION_COST, UPGRADE_FROM } from "./constants.js";
 import { COMPETENCIES } from "./content/competencies.js";
-import { INNOVATIONS } from "./content/innovations.js";
+import { innovationDef } from "./content/innovations.js";
 import { PALACE_TILES } from "./content/palaceTiles.js";
 import { activePalace } from "./palace.js";
 import { CONVERSIONS } from "./convert.js";
@@ -188,7 +188,7 @@ function turnMoves(state: GameState, seat: Seat): Move[] {
         if (COMPETENCIES[c].special !== undefined) moves.push({ t: "specialAction", source: `competency:${c}` });
     }
     for (const i of p.innovations) {
-        if (INNOVATIONS[i].special !== undefined) moves.push({ t: "specialAction", source: `innovation:${i}` });
+        if (innovationDef(i, state.options).special !== undefined) moves.push({ t: "specialAction", source: `innovation:${i}` });
     }
     // 宫殿板块的特殊行动；3、4 对自己的每座建筑各列一条（4 还可以不填 hex，放弃升级）
     const palace = activePalace(p);

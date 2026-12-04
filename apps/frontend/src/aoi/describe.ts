@@ -10,13 +10,15 @@ import {
 import {
     BONUS_TILE_LABEL, BOOK_ACTION_LABEL, BOOK_NAME, CITY_TILE_LABEL, COMPETENCY_LABEL, CONVERSION_LABEL, DISCIPLINE_NAME,
     DRAFT_CATEGORY_NAME, INNOVATION_LABEL, PALACE_TILE_EFFECT, PHASE_NAME, POWER_ACTION_LABEL, REWARD_PACKAGE_LABEL,
-    STRUCTURE_NAME, TERRAIN_NAME, factionName,
+    STRUCTURE_NAME, TERRAIN_NAME, factionName, innovationLabel,
 } from "./labels.ts";
 
 /** 把座位号换成名字、把引擎格子编号换成版图上印的编号 */
 export interface Namer {
     name: (seat: Seat) => string;
     hex: (id: HexId) => string;
+    /** 这局开没开"DIY 平衡"（创新板块的名字跟着变） */
+    diy?: boolean;
 }
 
 const BOOK_ORDER: BookColor[] = [...DISCIPLINES, "gray"];
@@ -87,12 +89,12 @@ const REASON: Record<string, string> = {
 };
 
 /** 特殊行动的来源 "bonus:板块编号"、"competency:板块编号" 写成人看的名字；以后别的来源在这里加 */
-function specialSourceName(source: string): string {
+function specialSourceName(source: string, diy: boolean): string {
     const [kind, id] = source.split(":");
     if (kind === "bonus" && id in BONUS_TILE_LABEL) return `回合奖励板块「${BONUS_TILE_LABEL[id as BonusTileId].short}」`;
     if (kind === "competency" && id in COMPETENCY_LABEL) return `能力板块「${COMPETENCY_LABEL[id as CompetencyId].short}」`;
     if (kind === "palace") return `宫殿板块 #${id}`;
-    if (kind === "innovation" && id in INNOVATION_LABEL) return `创新板块「${INNOVATION_LABEL[id as InnovationId].name}」`;
+    if (kind === "innovation" && id in INNOVATION_LABEL) return `创新板块「${innovationLabel(id as InnovationId, { diyBalance: diy }).name}」`;
     if (kind === "faction") return "派系板";
     return source;
 }
@@ -117,8 +119,9 @@ export function innovationCostText(cost: { books: Partial<Record<BookColor, numb
 }
 
 /** 创新板块的说明：名字和效果，鼠标悬停时显示 */
-export function innovationTitle(id: InnovationId): string {
-    return `创新板块「${INNOVATION_LABEL[id].name}」：${INNOVATION_LABEL[id].text}`;
+export function innovationTitle(id: InnovationId, options: Pick<SetupOptions, "diyBalance">): string {
+    const { name, text } = innovationLabel(id, options);
+    return `创新板块「${name}」：${text}`;
 }
 
 /** 宫殿板块的说明：效果和收入，鼠标悬停时显示 */
@@ -184,14 +187,14 @@ export function describeMove(m: Move, n: Namer): string {
             return m.space === "return"
                 ? `派学者：${DISCIPLINE_NAME[m.discipline]}，学者退回供应区`
                 : `派学者：${DISCIPLINE_NAME[m.discipline]}第 ${m.space + 1} 格`;
-        case "developInnovation": return `研发创新板块「${INNOVATION_LABEL[m.tile].name}」，付 ${describeBundle({ books: m.books })}`;
+        case "developInnovation": return `研发创新板块「${innovationLabel(m.tile, { diyBalance: n.diy }).name}」，付 ${describeBundle({ books: m.books })}`;
         case "powerAction": return `能量行动：${POWER_ACTION_LABEL[m.id]}${m.occupied ? "（派系特殊行动：这一格已经有人做过）" : ""}`;
         case "toolBridge": return `付 1 工具，在 ${n.hex(m.a)} 和 ${n.hex(m.b)} 之间建桥`;
         case "bookAction": {
             const guild = m.id !== "freeGuild" ? "" : m.hex ? `（${n.hex(m.hex)}）` : "（放弃升级）";
             return `书本行动：${BOOK_ACTION_LABEL[m.id]}${guild}，付 ${describeBundle({ books: m.books })}`;
         }
-        case "specialAction": return `特殊行动：${specialSourceName(m.source)}${m.hex === undefined ? "" : `（${n.hex(m.hex)}）`}`;
+        case "specialAction": return `特殊行动：${specialSourceName(m.source, n.diy === true)}${m.hex === undefined ? "" : `（${n.hex(m.hex)}）`}`;
         case "placeAnnex": return `在 ${n.hex(m.hex)} 放附楼`;
         case "pass": return m.bonusTile ? `pass，拿回合奖励板块「${BONUS_TILE_LABEL[m.bonusTile].short}」` : "pass（最后一轮，碗 II 的能量自动牺牲）";
         case "endTurn": return "结束回合";
@@ -253,7 +256,7 @@ export function describeEvent(e: GameEvent, n: Namer): string {
                     : e.kind === "city" && e.tile in CITY_TILE_LABEL
                         ? `「${CITY_TILE_LABEL[e.tile]}」`
                         : e.kind === "innovation" && e.tile in INNOVATION_LABEL
-                            ? `「${INNOVATION_LABEL[e.tile as InnovationId].name}」`
+                            ? `「${innovationLabel(e.tile as InnovationId, { diyBalance: n.diy }).name}」`
                             : e.tile;
             return `${n.name(e.seat)}拿了${TILE_KIND[e.kind]}${tile.startsWith("「") ? "" : " "}${tile}`;
         }

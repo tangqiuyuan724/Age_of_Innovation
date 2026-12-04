@@ -74,7 +74,7 @@ interface Props {
 export function Table({ state, name, me, actAs, send, sendSeq, log, notice, onCloseNotice, tools, more, meLabel, offline, lobbyLink = true }: Props) {
     const geo = mapGeometry(state.options.mapId);
     const labels = useMemo(() => boardLabels(geo), [geo]);
-    const namer: Namer = { name, hex: (id) => labels[id] ?? id };
+    const namer: Namer = { name, hex: (id) => labels[id] ?? id, diy: state.options.diyBalance === true };
     const missing = useMissingAssets((s) => s.urls);
 
     // 正在查看谁的玩家板。默认看操作的人；点右边的玩家卡片切换

@@ -2,8 +2,8 @@
 // 派系、地形的中文名照中文版配件；学科的中文名还是暂定译名。
 import type {
     BonusTileId, BookActionId, BookColor, BuildingType, CityTileId, CompetencyId, ConversionId, Discipline, DraftCategory,
-    FactionId, FinalRoundScoreId, InnovationId, PalaceTileId, Phase, PowerActionId, RewardPackage, RuleError, StructureType,
-    Terrain,
+    FactionId, FinalRoundScoreId, InnovationId, PalaceTileId, Phase, PowerActionId, RewardPackage, RuleError, SetupOptions,
+    StructureType, Terrain,
 } from "@aoi/engine/aoi";
 
 export const TERRAIN_NAME: Record<Terrain, string> = {
@@ -138,7 +138,10 @@ export const PALACE_TILE_EFFECT: Record<PalaceTileId, string> = {
     17: "建宫殿时：10 分",
 };
 
-/** 18 种创新板块：name 照新版板块的中文名，text 是效果 */
+/**
+ * 18 种创新板块（DIY 版，开了"DIY 平衡"时用）：name 照 DIY 版板块的中文名，text 是效果。
+ * 基础版和它不一样的写在 INNOVATION_LABEL_BASE 里；要按开关取用 innovationLabel
+ */
 export const INNOVATION_LABEL: Record<InnovationId, { name: string; text: string }> = {
     palace: { name: "宫殿", text: "立即：放一座中立宫殿（不拿宫殿板块），碗 III 里加 3 个能量指示物；收入 6 能量" },
     colleges: { name: "高等学院", text: "立即：每座学校 5 分" },
@@ -159,6 +162,26 @@ export const INNOVATION_LABEL: Record<InnovationId, { name: string; text: string
     sewerage: { name: "排水系统", text: "立即：每座工坊 2 分" },
     census: { name: "人口普查", text: "立即：建筑一共 9~10 / 11~12 / 13 座以上，得 12 / 18 / 24 分" },
 };
+
+/** 基础版（没开"DIY 平衡"时用）和 DIY 版不一样的：名字照基础版扫描图上印的，效果照引擎的 INNOVATIONS_BASE */
+export const INNOVATION_LABEL_BASE: Partial<Record<InnovationId, { name: string; text: string }>> = {
+    palace: { name: "宫殿", text: "立即：放一座中立宫殿（不拿宫殿板块），碗 III 里加 2 个能量指示物；收入 4 能量" },
+    colleges: { name: "学院", text: "立即：每座学校 5 分" },
+    workshop: { name: "车间", text: "立即：放一座中立工坊；收入 3 工具" },
+    steel: { name: "钢架桥", text: "立即：连着自己建筑的桥 1 / 2 / 3 座以上，得 8 / 12 / 18 分" },
+    university: { name: "大学", text: "立即：放一座中立大学（不拿能力板块；有它的城市只要 3 座建筑）；收入 2 分" },
+    guild: { name: "公会", text: "立即：放一座中立行会；收入 5 金币" },
+    deusExMachina: { name: "扭转乾坤", text: "立即：1 本任选颜色的书，每门学科前进 1 级；特殊行动：一次带 1 把免费铲子的改造并建造" },
+    tradingRoutes: { name: "贸易之路", text: "pass 时：每座行会 2 分" },
+    communications: { name: "通讯系统", text: "立即：建筑分成几组（相邻、过桥连着的算一组），4 / 5 / 6 组以上得 8 / 12 / 18 分" },
+    leagueOfCities: { name: "城市联盟", text: "立即：每个城市板块 5 分" },
+    census: { name: "人口普查", text: "立即：建筑一共 7~8 / 9~10 / 11 座以上，得 8 / 12 / 18 分" },
+};
+
+/** 创新板块的名字和效果：开了"DIY 平衡"用 DIY 版，没开用基础版 */
+export function innovationLabel(id: InnovationId, options: Pick<SetupOptions, "diyBalance">): { name: string; text: string } {
+    return options.diyBalance === true ? INNOVATION_LABEL[id] : (INNOVATION_LABEL_BASE[id] ?? INNOVATION_LABEL[id]);
+}
 
 /** 宫殿板块 15 的三份奖励 */
 export const REWARD_PACKAGE_LABEL: Record<RewardPackage, string> = {

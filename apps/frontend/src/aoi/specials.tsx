@@ -19,7 +19,8 @@ const ASPECT: Partial<Record<AssetKind, number>> = {
     bonus: 239 / 640,
     competency: 260 / 251,
     palace: 400 / 195,
-    innovation: 286 / 172,
+    innovation: 663 / 404,
+    innovationDiy: 286 / 172,
     faction: 520 / 352,
     factionDiy: 750 / 508,
 };
@@ -39,14 +40,15 @@ const SPOTS: Partial<Record<AssetKind, Record<string, Spot>>> = {
         6: { x: 0.735, y: 0.5, d: 0.36 },
         13: { x: 0.205, y: 0.49, d: 0.33 },
     },
-    innovation: { deusExMachina: { x: 0.26, y: 0.41, d: 0.44 }, professors: { x: 0.5, y: 0.41, d: 0.42 } },
+    innovation: { deusExMachina: { x: 0.27, y: 0.45, d: 0.43 }, professors: { x: 0.51, y: 0.45, d: 0.42 } },
+    innovationDiy: { deusExMachina: { x: 0.26, y: 0.41, d: 0.44 }, professors: { x: 0.5, y: 0.41, d: 0.42 } },
     faction: FACTION_SPOT,
     factionDiy: FACTION_DIY_SPOT,
 };
 
 /** 引擎里的来源名（specialsUsed 里记的） */
 const SOURCE_PREFIX: Partial<Record<AssetKind, string>> = {
-    bonus: "bonus", competency: "competency", palace: "palace", innovation: "innovation",
+    bonus: "bonus", competency: "competency", palace: "palace", innovation: "innovation", innovationDiy: "innovation",
 };
 
 /** 引擎里这个特殊行动的来源（specialAction 指令的 source） */

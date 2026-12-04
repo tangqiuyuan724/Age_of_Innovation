@@ -11,7 +11,7 @@ import {
 } from "./actionMenu.ts";
 import { describeBundle, innovationBooksText, innovationCostText, innovationTitle } from "./describe.ts";
 import {
-    BOOK_ACTION_LABEL, DISCIPLINE_NAME, INNOVATION_LABEL, POWER_ACTION_LABEL, STRUCTURE_NAME, TERRAIN_NAME,
+    BOOK_ACTION_LABEL, DISCIPLINE_NAME, POWER_ACTION_LABEL, STRUCTURE_NAME, TERRAIN_NAME, innovationLabel,
     reasonText,
 } from "./labels.ts";
 import { hexChoices, passChoices, specialActionChoices, type Choice } from "./options.ts";
@@ -73,7 +73,7 @@ export function MyTurn({ state, me, name, hexName, send, legal, menu, onMenu, pa
     if (menu.kind === "innovation" && menu.innovation !== null) {
         return (
             <>
-                <p className="prompt-text">{who}：研发创新 · {INNOVATION_LABEL[menu.innovation].name}</p>
+                <p className="prompt-text">{who}：研发创新 · {innovationLabel(menu.innovation, state.options).name}</p>
                 <span className="prompt-buttons">
                     {back({ ...NO_MENU, kind: "innovation" })}
                     <span className="menu-pop">
@@ -310,8 +310,8 @@ function KindOptions({ state, me, hexName, send, legal, kind, onMenu }: {
                     {innovationTiles(legal).map((tile) => {
                         const space = innovationSpace(state, tile)!;
                         return (
-                            <button key={tile} type="button" className="btn btn-small" title={innovationTitle(tile)} onClick={() => onMenu({ ...NO_MENU, kind, innovation: tile })}>
-                                {INNOVATION_LABEL[tile].name}<small>{innovationBooksText(innovationCost(p, space).books)}</small>
+                            <button key={tile} type="button" className="btn btn-small" title={innovationTitle(tile, state.options)} onClick={() => onMenu({ ...NO_MENU, kind, innovation: tile })}>
+                                {innovationLabel(tile, state.options).name}<small>{innovationBooksText(innovationCost(p, space).books)}</small>
                             </button>
                         );
                     })}
@@ -360,11 +360,12 @@ function InnovationForm({ state, me, tile, legal, send, onCancel }: InnovationFo
     const error = validateMove(state, me, move);
     // 界面发出的付法格式一定对，引擎说 bad-move 只会是指定颜色的书不够
     const why = error === null ? null : error === "bad-move" ? "指定颜色的书不够" : reasonText(error);
+    const label = innovationLabel(tile, state.options);
 
     return (
-        <div className="popover bookform innovform" role="dialog" aria-label={`研发「${INNOVATION_LABEL[tile].name}」：付哪几本书`}>
-            <p className="popover-title">研发「{INNOVATION_LABEL[tile].name}」</p>
-            <p className="innovform-text">{INNOVATION_LABEL[tile].text}</p>
+        <div className="popover bookform innovform" role="dialog" aria-label={`研发「${label.name}」：付哪几本书`}>
+            <p className="popover-title">研发「{label.name}」</p>
+            <p className="innovform-text">{label.text}</p>
             <p className="innovform-cost">付：{innovationCostText(cost)}</p>
             <BookStepper books={books} max={(x) => Math.min(p.books[x], books[x] + need - total)} onChange={(x, by) => setBooks({ ...books, [x]: books[x] + by })} />
             <p className="bookform-row">

@@ -3,13 +3,15 @@ import {
     applyDevelopInnovation, applyMove, buildingShapes, innovationBonus, innovationCount, innovationPoints,
     type Bridge, type GameState, type HexId, type InnovationId, type InnovationSpace,
 } from "../../src/aoi/index.ts";
-import { readyGame, seatOf, turnOf, withPlayer, withStructure } from "./fixtures.ts";
+import { readyGame, seatOf, turnOf, withDiy, withPlayer, withStructure } from "./fixtures.ts";
 
 // 平原玩家的工坊在 C6 和 E1。A1、A5、A12、C10 是互不相邻的空格，离谁都远
 const base = readyGame();
 const plains = seatOf(base, "plains");
 const swamp = seatOf(base, "swamp");
 const game: GameState = withPlayer(turnOf(base, plains), plains, { tools: 10, coins: 20 });
+/** 同一局，开了 DIY 平衡（11 块创新板块数值不一样） */
+const diy = withDiy(game);
 
 /** 在几格上都放平原玩家的建筑 */
 function withBuildings(state: GameState, hexes: HexId[], type: "workshop" | "guild" | "school" = "workshop"): GameState {
@@ -84,26 +86,43 @@ describe("按地图上的东西得分", () => {
     it("排水系统：每座工坊 2 分", () => {
         expect(vpFrom(game, "sewerage")).toBe(4);
     });
-    it("城市联盟：每个城市板块 6 分", () => {
-        expect(vpFrom(withPlayer(game, plains, { cityTiles: ["coins", "tools"] }), "leagueOfCities")).toBe(12);
+    it("城市联盟（DIY）：每个城市板块 6 分", () => {
+        expect(vpFrom(withPlayer(diy, plains, { cityTiles: ["coins", "tools"] }), "leagueOfCities")).toBe(12);
     });
     it("图书馆：最高的两门学科加起来几级就几分", () => {
         expect(vpFrom(withPlayer(game, plains, { science: { banking: 5, law: 3, engineering: 7, medicine: 0 } }), "libraries")).toBe(12);
     });
-    it("炼钢厂：每座桥 6 分", () => {
+    it("炼钢厂（DIY）：每座桥 6 分", () => {
         const bridges = (n: number): Bridge[] => [
             { owner: plains, a: "C6", b: "A5" }, { owner: plains, a: "E1", b: "A1" }, { owner: plains, a: "C6", b: "A12" },
         ].slice(0, n);
-        expect([0, 1, 2, 3].map((n) => vpFrom({ ...game, bridges: bridges(n) }, "steel"))).toEqual([0, 6, 12, 18]);
+        expect([0, 1, 2, 3].map((n) => vpFrom({ ...diy, bridges: bridges(n) }, "steel"))).toEqual([0, 6, 12, 18]);
     });
-    it("通讯：每组 3 分", () => {
+    it("通讯（DIY）：每组 3 分", () => {
         const more: HexId[] = ["A1", "A5", "A12", "C10"];
-        expect([0, 2, 3, 4].map((n) => vpFrom(withBuildings(game, more.slice(0, n)), "communications"))).toEqual([6, 12, 15, 18]);
+        expect([0, 2, 3, 4].map((n) => vpFrom(withBuildings(diy, more.slice(0, n)), "communications"))).toEqual([6, 12, 15, 18]);
     });
-    it("人口普查：9~10 / 11~12 / 13+ 座 12 / 18 / 24 分", () => {
+    it("人口普查（DIY）：9~10 / 11~12 / 13+ 座 12 / 18 / 24 分", () => {
         const more: HexId[] = ["A1", "A3", "A5", "A12", "B13", "C1", "C3", "C10", "D8", "G1", "I13"];
         // 本来就有 2 座，再放 6 / 7 / 9 / 11 座：一共 8 / 9 / 11 / 13 座
-        expect([6, 7, 9, 11].map((n) => vpFrom(withBuildings(game, more.slice(0, n)), "census"))).toEqual([0, 12, 18, 24]);
+        expect([6, 7, 9, 11].map((n) => vpFrom(withBuildings(diy, more.slice(0, n)), "census"))).toEqual([0, 12, 18, 24]);
+    });
+    it("基础版：城市联盟每个城市板块 5 分，炼钢厂桥 1 / 2 / 3 座 8 / 12 / 18 分", () => {
+        expect(vpFrom(withPlayer(game, plains, { cityTiles: ["coins", "tools"] }), "leagueOfCities")).toBe(10);
+        const bridges = (n: number): Bridge[] => [
+            { owner: plains, a: "C6", b: "A5" }, { owner: plains, a: "E1", b: "A1" }, { owner: plains, a: "C6", b: "A12" },
+        ].slice(0, n);
+        expect([0, 1, 2, 3].map((n) => vpFrom({ ...game, bridges: bridges(n) }, "steel"))).toEqual([0, 8, 12, 18]);
+    });
+    it("基础版：通讯 4 / 5 / 6 组 8 / 12 / 18 分", () => {
+        const more: HexId[] = ["A1", "A5", "A12", "C10"];
+        // 本来 2 组，再放 1 / 2 / 3 / 4 座互不相邻的：3 / 4 / 5 / 6 组
+        expect([1, 2, 3, 4].map((n) => vpFrom(withBuildings(game, more.slice(0, n)), "communications"))).toEqual([0, 8, 12, 18]);
+    });
+    it("基础版：人口普查 7~8 / 9~10 / 11+ 座 8 / 12 / 18 分", () => {
+        const more: HexId[] = ["A1", "A3", "A5", "A12", "B13", "C1", "C3", "C10", "D8"];
+        // 本来就有 2 座，再放 4 / 5 / 7 / 9 座：一共 6 / 7 / 9 / 11 座
+        expect([4, 5, 7, 9].map((n) => vpFrom(withBuildings(game, more.slice(0, n)), "census"))).toEqual([0, 8, 12, 18]);
     });
     it("事件：resources，原因 innovationBonus", () => {
         expect(bonus(game, "sewerage").events).toEqual([
@@ -125,21 +144,24 @@ describe("别的立刻生效的效果", () => {
             ]);
         }
     });
-    it("工坊 1 工具，公会 3 金币", () => {
+    it("工坊 1 工具，公会 3 金币（DIY）；基础版不给", () => {
         const p = game.players[plains];
-        expect(bonus(game, "workshop").state.players[plains].tools - p.tools).toBe(1);
-        expect(bonus(game, "guild").state.players[plains].coins - p.coins).toBe(3);
-        expect(bonus(game, "guild").events).toEqual([
+        expect(bonus(diy, "workshop").state.players[plains].tools - p.tools).toBe(1);
+        expect(bonus(diy, "guild").state.players[plains].coins - p.coins).toBe(3);
+        expect(bonus(game, "workshop").state.players[plains].tools).toBe(p.tools);
+        expect(bonus(game, "guild").state.players[plains].coins).toBe(p.coins);
+        expect(bonus(diy, "guild").events).toEqual([
             { type: "resources", seat: plains, delta: { coins: 3 }, reason: "innovationBonus" },
         ]);
     });
     it("学校：先放中立学校，再拿一块能力板块", () => {
         expect(bonus(game, "school").state.pending.map((d) => d.kind)).toEqual(["neutralBuilding", "competency"]);
     });
-    it("宫殿：碗 III 加 3 个能量指示物（不是获得 3 能量），放一座中立宫殿", () => {
+    it("宫殿：碗 III 加能量指示物（不是获得能量，DIY 3 个、基础版 2 个），放一座中立宫殿", () => {
         const s = withPlayer(game, plains, { power: [5, 7, 0] });
+        expect(bonus(withDiy(s), "palace").state.players[plains].power).toEqual([5, 7, 3]);
         const { state } = bonus(s, "palace");
-        expect(state.players[plains].power).toEqual([5, 7, 3]);
+        expect(state.players[plains].power).toEqual([5, 7, 2]);
         expect(state.pending[0]).toMatchObject({ kind: "neutralBuilding", structure: "palace" });
     });
     it("建筑学：10 分；有几种形状的建筑，就任选学科前进几次", () => {
@@ -150,14 +172,22 @@ describe("别的立刻生效的效果", () => {
             { id: `innovation-${s.version}-level-${i}`, seat: plains, kind: "scienceLevels", levels: 1 }
         )));
     });
-    it("机械神：每门学科前进 2 级，不用选什么", () => {
-        const { state, events } = bonus(game, "deusExMachina");
+    it("机械神（DIY）：每门学科前进 2 级，不用选什么", () => {
+        const { state, events } = bonus(diy, "deusExMachina");
         const before = game.players[plains].science;
         expect(state.players[plains].science).toEqual({
             banking: before.banking + 2, law: before.law + 2, engineering: before.engineering + 2, medicine: before.medicine + 2,
         });
         expect(events.filter((e) => e.type === "science")).toHaveLength(4);
         expect(state.pending).toEqual(game.pending);
+    });
+    it("基础版扭转乾坤：每门学科前进 1 级，再选 1 本书的颜色", () => {
+        const { state } = bonus(game, "deusExMachina");
+        const before = game.players[plains].science;
+        expect(state.players[plains].science).toEqual({
+            banking: before.banking + 1, law: before.law + 1, engineering: before.engineering + 1, medicine: before.medicine + 1,
+        });
+        expect(state.pending[0]).toMatchObject({ seat: plains, kind: "bookColor", count: 1 });
     });
     it("蒸汽动力：1 学者，航行轨、改造轨各前进 1 格并拿奖励", () => {
         const { state, events } = bonus(game, "steamPower");

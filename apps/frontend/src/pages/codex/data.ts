@@ -11,12 +11,14 @@ import { TERRAIN_COLOR } from "../../aoi/colors.ts";
 import { describeBundle, factionAbilityLines } from "../../aoi/describe.ts";
 import {
     BOOK_ACTION_LABEL, BONUS_TILE_LABEL, CITY_TILE_LABEL, CITY_TILES_IN_ORDER, COMPETENCY_LABEL, DISCIPLINE_NAME, FINAL_ROUND_LABEL,
-    INNOVATION_LABEL, PALACE_TILE_EFFECT, POWER_ACTION_LABEL, ROUND_SCORE_LABEL, TERRAIN_NAME, factionName,
+    PALACE_TILE_EFFECT, POWER_ACTION_LABEL, ROUND_SCORE_LABEL, TERRAIN_NAME, factionName, innovationLabel,
 } from "../../aoi/labels.ts";
 
-/** 同一个组件的几个版本（派系：官方 / 强化包 / DIY 平衡），大图里可以切换 */
+/** 同一个组件的几个版本（派系：官方 / 强化包 / DIY 平衡；创新板块：基础版 / DIY 平衡），大图里可以切换 */
 export interface CodexVariant {
     label: string;
+    /** 这个版本的名字跟组件名不一样时填（创新板块两版有几块名字不同） */
+    name?: string;
     img: string;
     lines: string[];
 }
@@ -120,9 +122,21 @@ const palaces: CodexItem[] = PALACE_TILE_IDS.map((id) => {
     };
 });
 
-const innovations: CodexItem[] = INNOVATION_IDS.map((id) => ({
-    id, name: INNOVATION_LABEL[id].name, note: INNOVATION_LABEL[id].text, lines: INNOVATION_LABEL[id].text.split("；"), img: assetUrl("innovation", id),
-}));
+const innovations: CodexItem[] = INNOVATION_IDS.map((id) => {
+    const base = innovationLabel(id, { diyBalance: false });
+    const diy = innovationLabel(id, { diyBalance: true });
+    const lines = (text: string) => text.split("；");
+    return {
+        id, name: base.name, note: base.text, lines: lines(base.text), img: assetUrl("innovation", id),
+        variants: [
+            { label: "基础版", img: assetUrl("innovation", id), lines: lines(base.text) },
+            {
+                label: "DIY 平衡", name: diy.name === base.name ? undefined : diy.name, img: assetUrl("innovationDiy", id),
+                lines: diy.text === base.text ? [...lines(diy.text), "（和基础版一样）"] : lines(diy.text),
+            },
+        ],
+    };
+});
 
 const competencies: CodexItem[] = COMPETENCY_IDS.map((id) => ({
     id, name: COMPETENCY_LABEL[id].short, note: COMPETENCY_LABEL[id].text, lines: COMPETENCY_LABEL[id].text.split("；"), img: assetUrl("competency", id),
@@ -163,7 +177,7 @@ export const CATEGORIES: CodexCategory[] = [
     { id: "faction", name: "派系", note: "点开看完整的派系板；能切换官方 / 强化包 / DIY 平衡", cols: 6, shape: { kind: "portrait" }, groups: one(factions) },
     { id: "planning", name: "规划板", note: "规划板决定家园地形", cols: 3, shape: { kind: "contain", ratio: 1400 / 734 }, groups: one(planning) },
     { id: "palace", name: "宫殿板块", note: "#17 是固定组合开局时每局都在的那块", cols: 4, shape: { kind: "contain", ratio: 400 / 195 }, groups: one(palaces) },
-    { id: "innovation", name: "创新板块", note: "每局摆出一部分，付书研发", cols: 4, shape: { kind: "contain", ratio: 286 / 172 }, groups: one(innovations) },
+    { id: "innovation", name: "创新板块", note: "每局摆出一部分，付书研发；能切换基础版 / DIY 平衡", cols: 4, shape: { kind: "contain", ratio: 663 / 404 }, groups: one(innovations) },
     { id: "competency", name: "能力板块", note: "学科前进到对应格子时拿", cols: 6, shape: { kind: "contain", ratio: 260 / 251 }, groups: one(competencies) },
     { id: "bonus", name: "回合奖励", note: "每轮 pass 时换一块", cols: 10, shape: { kind: "contain", ratio: 239 / 640 }, groups: one(bonuses) },
     {

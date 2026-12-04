@@ -4,7 +4,7 @@ import {
     applyPass, applySpecialAction, getLegalMoves, incomeOf, innovationPassVp, validateSpecialAction,
     type GameState, type InnovationId,
 } from "../../src/aoi/index.ts";
-import { readyGame, seatOf, turnOf, withPlayer, withStructure } from "./fixtures.ts";
+import { readyGame, seatOf, turnOf, withDiy, withPlayer, withStructure } from "./fixtures.ts";
 
 const base = readyGame();
 const plains = seatOf(base, "plains");
@@ -15,15 +15,24 @@ const withInnovations = (state: GameState, innovations: InnovationId[]) => withP
 
 describe("收入", () => {
     const without = incomeOf(game.players[plains]);
-    const income = (innovations: InnovationId[]) => incomeOf(withInnovations(game, innovations).players[plains]);
+    const income = (innovations: InnovationId[], diyBalance = false) =>
+        incomeOf(withInnovations(game, innovations).players[plains], { diyBalance });
 
-    it("工坊 3 工具、公会 6 金币、大学 1 分 1 学者、宫殿 6 能量", () => {
-        const all = income(["workshop", "guild", "university"]);
+    it("DIY：工坊 3 工具、公会 6 金币、大学 1 分 1 学者、宫殿 6 能量", () => {
+        const all = income(["workshop", "guild", "university"], true);
         expect((all.tools ?? 0) - (without.tools ?? 0)).toBe(3);
         expect((all.coins ?? 0) - (without.coins ?? 0)).toBe(6);
         expect((all.vp ?? 0) - (without.vp ?? 0)).toBe(1);
         expect((all.scholars ?? 0) - (without.scholars ?? 0)).toBe(1);
-        expect((income(["palace"]).power ?? 0) - (without.power ?? 0)).toBe(6);
+        expect((income(["palace"], true).power ?? 0) - (without.power ?? 0)).toBe(6);
+    });
+    it("基础版：工坊 3 工具、公会 5 金币、大学 2 分、宫殿 4 能量", () => {
+        const all = income(["workshop", "guild", "university"]);
+        expect((all.tools ?? 0) - (without.tools ?? 0)).toBe(3);
+        expect((all.coins ?? 0) - (without.coins ?? 0)).toBe(5);
+        expect((all.vp ?? 0) - (without.vp ?? 0)).toBe(2);
+        expect(all.scholars ?? 0).toBe(without.scholars ?? 0);
+        expect((income(["palace"]).power ?? 0) - (without.power ?? 0)).toBe(4);
     });
     it("没有收入的板块不改收入", () => {
         expect(income(["census", "professors", "tradingRoutes"])).toEqual(without);
@@ -33,8 +42,8 @@ describe("收入", () => {
 describe("pass 时得分", () => {
     const tile = game.board.bonusTiles[0].id;
 
-    it("商贸之路：中立行会也算；2 座 5 分", () => {
-        const s = withStructure(withInnovations(game, ["tradingRoutes"]), "C6", plains, "guild");
+    it("商贸之路（DIY）：中立行会也算；2 座 5 分", () => {
+        const s = withStructure(withInnovations(withDiy(game), ["tradingRoutes"]), "C6", plains, "guild");
         const neutral: GameState = {
             ...s,
             hexes: { ...s.hexes, A1: { ...s.hexes.A1, structure: { owner: plains, type: "guild", neutral: true, annex: false, city: null } } },
@@ -44,10 +53,15 @@ describe("pass 时得分", () => {
         expect(state.players[plains].vp - neutral.players[plains].vp).toBe(5);
         expect(events).toContainEqual({ type: "resources", seat: plains, delta: { vp: 5 }, reason: "innovationPass" });
     });
-    it("商贸之路：行会 1 / 2 / 3 / 4 / 5 座得 3 / 5 / 7 / 10 / 10 分", () => {
+    it("商贸之路（DIY）：行会 1 / 2 / 3 / 4 / 5 座得 3 / 5 / 7 / 10 / 10 分", () => {
         const hexes = ["C6", "E1", "A1", "A5", "A12"] as const;
-        const guilds = (n: number) => hexes.slice(0, n).reduce((s, hex) => withStructure(s, hex, plains, "guild"), withInnovations(game, ["tradingRoutes"]));
+        const guilds = (n: number) => hexes.slice(0, n).reduce((s, hex) => withStructure(s, hex, plains, "guild"), withInnovations(withDiy(game), ["tradingRoutes"]));
         expect([1, 2, 3, 4, 5].map((n) => innovationPassVp(guilds(n), plains))).toEqual([3, 5, 7, 10, 10]);
+    });
+    it("基础版商贸之路：每座行会 2 分", () => {
+        const hexes = ["C6", "E1", "A1", "A5"] as const;
+        const guilds = (n: number) => hexes.slice(0, n).reduce((s, hex) => withStructure(s, hex, plains, "guild"), withInnovations(game, ["tradingRoutes"]));
+        expect([1, 2, 3, 4].map((n) => innovationPassVp(guilds(n), plains))).toEqual([2, 4, 6, 8]);
     });
     it("一座行会都没有：0 分，没有事件", () => {
         const s = withInnovations(game, ["tradingRoutes"]);

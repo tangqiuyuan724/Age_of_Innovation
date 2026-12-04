@@ -4,7 +4,7 @@
 // 收入在 income.ts，特殊行动在 specialActions.ts。
 import { competencyOptions } from "./competency.js";
 import { DISCIPLINES, INNOVATION_COINS_WITHOUT_PALACE, MAX_INNOVATIONS } from "./constants.js";
-import { INNOVATIONS, type InnovationCount, type InnovationDef } from "./content/innovations.js";
+import { innovationDef, type InnovationCount, type InnovationDef } from "./content/innovations.js";
 import { PLANNING_DISPLAYS } from "./content/planning.js";
 import { groupHexes, isAdjacent } from "./map.js";
 import { geometryOf, structuresOf } from "./reach.js";
@@ -131,12 +131,12 @@ export function buildingShapes(state: GameState, seat: Seat): number {
 /**
  * 拿到创新板块时立刻生效的效果：
  *  - 分数、学者马上加；任选颜色的书排一个选颜色的决策
- *  - 碗 III 里加 3 个能量指示物（宫殿）
- *  - 每门学科前进 2 级（机械神），航行轨、改造轨各前进 1 格（蒸汽动力）：马上做
+ *  - 碗 III 里加能量指示物（宫殿：DIY 版 3 个，基础版 2 个）
+ *  - 每门学科前进几级（机械神 2 级 / 基础版扭转乾坤 1 级），航行轨、改造轨各前进 1 格（蒸汽动力）：马上做
  *  - 要玩家选的（中立建筑放在哪、拿哪块能力板块、任选学科前进）排成决策，插在队列最前面，接着就做
  */
 export function innovationBonus(state: GameState, seat: Seat, tile: InnovationId): Applied {
-    const def = INNOVATIONS[tile];
+    const def = innovationDef(tile, state.options);
     const id = `innovation-${state.version}`;
     let player = state.players[seat];
     const events: GameEvent[] = [];
@@ -151,7 +151,7 @@ export function innovationBonus(state: GameState, seat: Seat, tile: InnovationId
         if (gained.bookChoices > 0) next.push({ id: `${id}-books`, seat, kind: "bookColor", count: gained.bookChoices });
     }
     if (def.bonusExtra === "powerTokens") {
-        player = { ...player, power: [player.power[0], player.power[1], player.power[2] + 3] };
+        player = { ...player, power: [player.power[0], player.power[1], player.power[2] + (def.tokens ?? 3)] };
     }
     if (def.neutral !== undefined) next.push({ id: `${id}-neutral`, seat, kind: "neutralBuilding", structure: def.neutral });
     if (def.bonusExtra === "competency") {
@@ -171,7 +171,7 @@ export function innovationBonus(state: GameState, seat: Seat, tile: InnovationId
     };
     if (def.bonusExtra === "levelsEach") {
         for (const d of DISCIPLINES) {
-            const result = advanceScience(after, seat, d, 2);
+            const result = advanceScience(after, seat, d, def.levels ?? 2);
             after = result.state;
             events.push(...result.events);
         }
@@ -188,14 +188,17 @@ export function innovationBonus(state: GameState, seat: Seat, tile: InnovationId
 
 // ---------- pass ----------
 
-/** 创新板块的 pass 奖励：数自己地图上有几座某种建筑，按分档得分（商贸之路：行会 1 / 2 / 3 / 4+ 座得 3 / 5 / 7 / 10 分，中立的也算） */
+/**
+ * 创新板块的 pass 奖励：数自己地图上有几座某种建筑（中立的也算），每座几分或者按分档得分。
+ * 商贸之路：DIY 版行会 1 / 2 / 3 / 4+ 座得 3 / 5 / 7 / 10 分；基础版每座行会 2 分
+ */
 export function innovationPassVp(state: GameState, seat: Seat): number {
     let vp = 0;
     for (const tile of state.players[seat].innovations) {
-        const pass = INNOVATIONS[tile].pass;
+        const pass = innovationDef(tile, state.options).pass;
         if (pass === undefined) continue;
         const count = structuresOf(state, seat).filter((h) => state.hexes[h].structure!.type === pass.building).length;
-        vp += pass.tiers.find(([min]) => count >= min)?.[1] ?? 0;
+        vp += pass.each !== undefined ? count * pass.each : (pass.tiers!.find(([min]) => count >= min)?.[1] ?? 0);
     }
     return vp;
 }
