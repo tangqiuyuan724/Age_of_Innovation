@@ -74,6 +74,22 @@ describe("11 号：免费拿一个城市板块", () => {
         expect(state.players[plains].cityTiles).toEqual(["coins"]);
         expect(state.cities).toEqual(s.cities);
     });
+    it("算组成了一座城市：猫人族选完城市板块，再任选学科前进 3 次、1 本任选颜色的书", () => {
+        const felines = withPlayer(buildPalace(null), plains, { faction: "felines" });
+        const { state } = applyPalaceTile(felines, plains, 11);
+        expect(state.pending.map((d) => d.kind).slice(0, 5)).toEqual(["cityTile", "scienceLevels", "scienceLevels", "scienceLevels", "bookColor"]);
+    });
+    it("蜥蜴：选完城市板块，再来一次改造并建造（1 把免费铲子，工坊不花钱）；DIY 版先拿 3 能量", () => {
+        const lizards = withPlayer(buildPalace(null), plains, { faction: "lizards" });
+        const { state } = applyPalaceTile(lizards, plains, 11);
+        expect(state.pending[1]).toMatchObject({ seat: plains, kind: "spades", spades: 1, canBuild: true, freeWorkshop: true });
+        const diy = { ...lizards, options: { ...lizards.options, diyBalance: true } };
+        const { events } = applyPalaceTile(diy, plains, 11);
+        expect(events).toContainEqual({ type: "resources", seat: plains, delta: { power: 3 }, reason: "faction" });
+    });
+    it("别的派系：只有选城市板块", () => {
+        expect(s.pending.filter((d) => d.seat === plains).map((d) => d.kind)).toEqual(["cityTile"]);
+    });
 });
 
 describe("16 号：一座行会放到任意一个家园地形格上", () => {

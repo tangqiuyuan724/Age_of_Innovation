@@ -74,25 +74,50 @@ export function factionTriggers(state: GameState, events: GameEvent[]): Applied 
             const { discipline } = competencyPosition(next, e.tile as CompetencyId);
             gain(e.seat, { books: { [discipline]: 1 } }, id);
         }
-        if (e.type === "cityFounded" && def.city !== undefined) {
-            const decisions: Decision[] = [];
-            for (let i = 0; i < (def.city.levels ?? 0); i++) {
-                decisions.push({ id: `${id}-level-${i}`, seat: e.seat, kind: "scienceLevels", levels: 1 });
-            }
-            if ((def.city.power ?? 0) > 0) gain(e.seat, { power: def.city.power! }, id);
-            if (def.city.spadeAndWorkshop === true) {
-                decisions.push({ id: `${id}-spade`, seat: e.seat, kind: "spades", spades: 1, canBuild: true, freeWorkshop: true });
-            }
-            if ((def.city.books ?? 0) > 0) {
-                const books = { books: { gray: def.city.books! } };
-                next = { ...next, players: next.players.map((p) => (p.seat === e.seat ? gainResources(p, books).player : p)) };
-                out.push({ type: "resources", seat: e.seat, delta: books, reason: "faction" });
-                decisions.push({ id: `${id}-books`, seat: e.seat, kind: "bookColor", count: def.city.books! });
-            }
-            next = { ...next, pending: afterCityTile(next.pending, e.cityId, decisions) };
+        if (e.type === "cityFounded") {
+            const city = factionCityRewards(next, e.seat, e.cityId, id);
+            next = city.state;
+            out.push(...city.events);
         }
     }
     return { state: next, events: out };
+}
+
+/**
+ * 组成城市时的派系能力：任选学科前进几次、几本任选颜色的书（猫人族）；几能量，再来一次改造并建造（蜥蜴）。
+ * 地图上组成城市时由 factionTriggers 调用；宫殿板块 11 直接拿城市板块（算组成了一座城市，cityId 是 -1）时由 palaceBonus 调用。
+ * 要选的排在这座城市"选城市板块"的决策后面
+ */
+export function factionCityRewards(state: GameState, seat: Seat, cityId: number, id: string): Applied {
+    const def = factionOf(state, seat).city;
+    if (def === undefined) return { state, events: [] };
+    let player = state.players[seat];
+    const events: GameEvent[] = [];
+    const decisions: Decision[] = [];
+    for (let i = 0; i < (def.levels ?? 0); i++) {
+        decisions.push({ id: `${id}-level-${i}`, seat, kind: "scienceLevels", levels: 1 });
+    }
+    if ((def.power ?? 0) > 0) {
+        player = gainResources(player, { power: def.power! }).player;
+        events.push({ type: "resources", seat, delta: { power: def.power! }, reason: "faction" });
+    }
+    if (def.spadeAndWorkshop === true) {
+        decisions.push({ id: `${id}-spade`, seat, kind: "spades", spades: 1, canBuild: true, freeWorkshop: true });
+    }
+    if ((def.books ?? 0) > 0) {
+        const books = { books: { gray: def.books! } };
+        player = gainResources(player, books).player;
+        events.push({ type: "resources", seat, delta: books, reason: "faction" });
+        decisions.push({ id: `${id}-books`, seat, kind: "bookColor", count: def.books! });
+    }
+    return {
+        state: {
+            ...state,
+            players: state.players.map((p) => (p.seat === seat ? player : p)),
+            pending: afterCityTile(state.pending, cityId, decisions),
+        },
+        events,
+    };
 }
 
 // ---------- 奥马尔（DIY）：建大学时，塔和行会对调 ----------

@@ -6,6 +6,7 @@
 import { CITY_TILE_IDS } from "./content/cityTiles.js";
 import { PALACE_TILES } from "./content/palaceTiles.js";
 import { competencyOptions } from "./competency.js";
+import { factionCityRewards } from "./faction.js";
 import { gainResources } from "./resources.js";
 import { advanceTrackFree } from "./tracks.js";
 import type { Applied } from "./turn.js";
@@ -46,9 +47,15 @@ export function palaceBonus(state: GameState, seat: Seat): Applied {
     }
     if (def.bonusExtra === "guildAnywhere") next.push({ id, seat, kind: "placeBuilding", structure: "guild" });
     if (def.bonusExtra === "spadesBridgesBooks") next.push({ id, seat, kind: "rewardOrder", rewards: ["spades", "bridges", "books"] });
-    const after: GameState = {
+    let after: GameState = {
         ...state, players: state.players.map((q) => (q.seat === seat ? player : q)), pending: [...next, ...state.pending],
     };
+    if (def.bonusExtra === "cityTile") {
+        // 宫殿板块 11 算组成了一座城市：猫人族、蜥蜴的派系能力也要给
+        const city = factionCityRewards(after, seat, -1, `${id}-city`);
+        after = city.state;
+        events.push(...city.events);
+    }
     if (def.freeSailing === undefined) return { state: after, events };
     // 宫殿板块 14：航行轨免费前进
     const sailed = advanceTrackFree(after, seat, "sailing", def.freeSailing, `${id}-sailing`);
