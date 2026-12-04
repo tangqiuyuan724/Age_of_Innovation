@@ -87,7 +87,7 @@ export function applyDecide(state: GameState, seat: Seat, choice: DecisionChoice
         case "palaceTile": return applyPalaceTile(state, seat, choice.tile);
         case "scienceLevels": return "skip" in choice ? applySkip(state) : applyScienceLevels(state, seat, choice.discipline);
         case "competency": return applyCompetency(state, seat, choice.tile);
-        case "spades": return "skip" in choice ? applySkip(state) : applySpades(state, seat, choice.hex, choice.build, choice.flight, choice.tunnel, spadesHow(choice))
+        case "spades": return "skip" in choice ? applySkipSpades(state) : applySpades(state, seat, choice.hex, choice.build, choice.flight, choice.tunnel, spadesHow(choice))
         case "bridge": return "skip" in choice ? applySkip(state) : applyBridge(state, seat, choice.a, choice.b);
         case "cityTile": return applyCityTile(state, seat, choice.tile);
         case "neutralBuilding": return "skip" in choice ? applySkip(state) : applyNeutralBuilding(state, seat, choice.hex);
@@ -184,8 +184,8 @@ export function validateSpades(
     if (h === undefined) return "bad-move";
     if (h.structure !== null) return "hex-occupied";
     const distance = terrainDistance(h.terrain, p.homeTerrain);
-    // 已经是家园地形，铲子没地方用；只有蜥蜴的那一次可以直接建工坊（免费铲子留给别的格子）
-    if (distance === 0 && !(build && d.freeWorkshop === true)) return "invalid-choice";
+    // 已经是家园地形，铲子没地方用。蜥蜴的免费工坊要等铲子用掉或者放弃了（spades 为 0）才能直接建在家园地形上
+    if (distance === 0 && !(build && d.freeWorkshop === true && d.spades === 0)) return "invalid-choice";
     // 蜥蜴的铲子已经用在别的格子上了，剩下的免费工坊只能建在家园地形上
     if (d.spades === 0 && distance > 0) return "invalid-choice";
     if (flight && tunnel) return "bad-move";
@@ -269,8 +269,8 @@ export function applySpades(
     }
 
     // 一格用不完的铲子留给下一格：这一格没建工坊的话下一格还能建，建过了就不能再建。
-    // 蜥蜴的那一次：铲子和免费工坊可以分开用。先在家园地形上建了工坊，铲子留给别的格子；
-    // 先用铲子改造、没建，免费工坊留着（spades 为 0），可以建在可达范围内任意一格家园地形上
+    // 蜥蜴的那一次：先用铲子（或者放弃铲子），再放免费工坊。用铲子的这一格可以顺带建；
+    // 没建的话免费工坊留着（spades 为 0），可以建在可达范围内任意一格家园地形上
     const left = d.spades - used;
     const keepWorkshop = d.freeWorkshop === true && !build;
     const { freeWorkshop: _free, ...base } = d;
@@ -291,6 +291,18 @@ export function applySpades(
         },
         events,
     };
+}
+
+/**
+ * 放弃免费铲子。蜥蜴那一次还没用铲子时，放弃的只是铲子：免费工坊留着，接着在家园地形上放（spades 为 0 的决策）；
+ * 别的情况和 applySkip 一样，整个决策移出队列
+ */
+export function applySkipSpades(state: GameState): Applied {
+    const d = state.pending[0];
+    if (d.kind === "spades" && d.freeWorkshop === true && d.spades > 0 && d.canBuild) {
+        return { state: { ...state, pending: [{ ...d, id: `${d.id}-rest`, spades: 0 }, ...state.pending.slice(1)] }, events: [] };
+    }
+    return applySkip(state);
 }
 
 /** 放弃这个决策（免费铲子、建桥、学科前进、中立建筑都能放弃）：移出队列，别的都不变 */

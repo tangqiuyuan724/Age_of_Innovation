@@ -62,14 +62,23 @@ describe("这一次改造并建造", () => {
         expect(state.players[plains].tools).toBe(p.tools - TOOLS_PER_SPADE[p.terraforming]);
         expect(state.players[plains].coins).toBe(p.coins);
     });
-    it("已经是家园地形：直接建（不花钱），免费铲子留给别的格子，那一格不能再建", () => {
+    it("铲子还没用：不能直接在家园地形上建工坊，要先用掉或者放弃铲子", () => {
         const s = at("plains");
         expect(validateMove(s, plains, use("D5", false))).toBe("invalid-choice");
-        const { state, events } = applyMove(s, plains, use("D5", true));
-        expect(state.hexes.D5.structure).toMatchObject({ owner: plains, type: "workshop" });
+        expect(validateMove(s, plains, use("D5", true))).toBe("invalid-choice");
+    });
+    it("放弃铲子：免费工坊还在，接着建在家园地形上（不花钱）；再放弃就什么都不要了", () => {
+        const s = at("plains");
+        const { state } = applyMove(s, plains, { t: "decide", id: "s", choice: { kind: "spades", skip: true } });
+        expect(state.pending).toEqual([{ id: "s-rest", seat: plains, kind: "spades", spades: 0, canBuild: true, freeWorkshop: true }]);
+        const build = { t: "decide", id: "s-rest", choice: { kind: "spades", hex: "D5", build: true } } as const;
+        const { state: after, events } = applyMove(state, plains, build);
+        expect(after.hexes.D5.structure).toMatchObject({ owner: plains, type: "workshop" });
         expect(events.some((e) => e.type === "terraformed")).toBe(false);
-        expect(state.players[plains]).toMatchObject({ coins: p.coins, tools: p.tools });
-        expect(state.pending).toEqual([{ id: "s-rest", seat: plains, kind: "spades", spades: 1, canBuild: false, built: true }]);
+        expect(after.players[plains]).toMatchObject({ coins: p.coins, tools: p.tools });
+        expect(after.pending).toEqual([]);
+        const skipped = applyMove(state, plains, { t: "decide", id: "s-rest", choice: { kind: "spades", skip: true } }).state;
+        expect(skipped.pending).toEqual([]);
     });
     it("先用铲子改造、不建：免费工坊留着，可以建在可达范围内任意一格家园地形上（不花钱）", () => {
         const s: GameState = { ...at(away(1)), hexes: { ...at(away(1)).hexes, D6: { ...game.hexes.D6, terrain: "plains" } } };
