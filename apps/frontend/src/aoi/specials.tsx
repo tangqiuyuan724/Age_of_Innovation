@@ -84,16 +84,23 @@ function useSpecialAction(p: PlayerState | undefined, kind: AssetKind, id: strin
     const source = sourceOf(kind, id);
     const moves = ctx.legal.filter((m) => m.t === "specialAction" && m.source === source);
     if (moves.length === 0) return null;
-    // 要选建筑的（宫殿板块 3、4）：点一下，再在地图上选那座建筑
+    // 要选建筑的（宫殿板块 3、4），而且现在有建筑能选：点一下，再在地图上选那座建筑
     if (moves.some((m) => m.t === "specialAction" && m.hex !== undefined)) {
         return { run: ctx.pickSpecialHex, title: "特殊行动：点一下，再在地图上点一座亮框的建筑" };
     }
-    // 宫殿板块 4 还有一条"不填格子"的写法：照样用掉这次特殊行动，却什么都不升。
-    // 走到这里说明没有建筑能选，这个特殊行动现在做不了，不让点，免得白白用掉一次主行动
-    if (needsBuilding(kind, id)) return null;
     const direct = moves.find((m) => m.t === "specialAction" && m.hex === undefined);
-    if (direct) return { run: () => send(direct), title: "特殊行动：点一下就做" };
-    return null;
+    if (direct === undefined) return null;
+    // 宫殿板块 4 的"不填格子"写法：没有能升级的工坊（行会用完了、或者没有自己的工坊）时，
+    // 照样能点、照样用掉这次主行动，但什么都不升。点之前问一下，免得误点浪费一个主行动
+    if (needsBuilding(kind, id)) {
+        return {
+            run: () => {
+                if (window.confirm("现在没有可以升级的工坊，做这个特殊行动会用掉一次主行动，但什么都不会升级。确定要做吗？")) send(direct);
+            },
+            title: "特殊行动：现在没有可以升级的工坊；点了会用掉一次主行动，什么都不升",
+        };
+    }
+    return { run: () => send(direct), title: "特殊行动：点一下就做" };
 }
 
 /** 这张图上的特殊行动要不要选一座建筑（宫殿板块 3：学校变回行会；4：工坊升行会） */
