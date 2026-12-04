@@ -15,7 +15,7 @@ const SWITCHES: { key: keyof FactionRules; name: string; text: string }[] = [
     {
         key: "diyBalance",
         name: "DIY 平衡",
-        text: "照开局工具里的 DIY 派系板：除了发明家、哲学家，10 个派系都改了（开局资源、能力），派系板也换成 DIY 版的图。和强化包一起开时，两边都改了的以 DIY 为准",
+        text: "照开局工具里的 DIY 派系板：除了发明家、哲学家，10 个派系都改了（开局资源、能力），派系板也换成 DIY 版的图；创新板块也用 DIY 版（11 块数值不同，不开时用基础版）。和强化包一起开时，两边都改了的以 DIY 为准",
     },
 ];
 
@@ -23,7 +23,7 @@ const SWITCHES: { key: keyof FactionRules; name: string; text: string }[] = [
 export function FactionRulesField({ value, onChange }: { value: FactionRules; onChange: (value: FactionRules) => void }) {
     return (
         <fieldset className="rules">
-            <legend>派系规则（不开就是官方规则书）</legend>
+            <legend>派系规则（不开就是官方规则书和基础版创新板块）</legend>
             {SWITCHES.map((s) => (
                 <label key={s.key} className="switch">
                     <input
