@@ -7,7 +7,8 @@
 //   #/codex                    组件图鉴（默认第一类）
 //   #/codex/palace             组件图鉴：宫殿板块
 //   #/codex/palace/7           组件图鉴：宫殿板块，打开 #7 的大图
-//   #/rules                    规则速查（还没做）
+//   #/rules                    规则速查（默认第一本：基础规则）
+//   #/rules/future-past-zh/3   规则速查：扩展规则中文版，翻到第 3 页
 //   #/preview                  界面预览（假数据）
 //
 // 以前的网址 #aoi-local、#aoi-preview 还认，自动换成新的。
@@ -19,7 +20,7 @@ export type Route =
     | { name: "room"; code: string }
     | { name: "local" }
     | { name: "codex"; category: string | null; item: string | null }
-    | { name: "rules" }
+    | { name: "rules"; book: string | null; page: number | null }
     | { name: "preview" }
     | { name: "notFound" };
 
@@ -36,7 +37,7 @@ export function parseRoute(hash: string): Route {
         case "room": return a ? { name: "room", code: a.toUpperCase() } : { name: "home" };
         case "local": return { name: "local" };
         case "codex": return { name: "codex", category: a ?? null, item: b ?? null };
-        case "rules": return { name: "rules" };
+        case "rules": return { name: "rules", book: a ?? null, page: b && /^\d+$/.test(b) ? Number(b) : null };
         case "preview": return { name: "preview" };
         default: return { name: "notFound" };
     }
@@ -49,7 +50,7 @@ export function href(route: Route): string {
         case "room": return `#/room/${route.code}`;
         case "local": return "#/local";
         case "codex": return "#/codex" + (route.category ? `/${route.category}` + (route.item ? `/${encodeURIComponent(route.item)}` : "") : "");
-        case "rules": return "#/rules";
+        case "rules": return "#/rules" + (route.book ? `/${route.book}` + (route.page ? `/${route.page}` : "") : "");
         case "preview": return "#/preview";
         case "notFound": return "#/";
     }

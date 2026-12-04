@@ -1,0 +1,52 @@
+/* 规则速查：页签照组件图鉴（暖棕、细铜边），左边一列页码跟着往下滚，右边规则书一页一页排下来 */
+.rules {
+    --card-line: #5a4338;
+    --card-muted: #b89f88;
+    --card-gold: #e8c27a;
+}
+
+.rules-head { margin-bottom: 14px; }
+.rules-head h1 { margin-top: 6px; font-size: 28px; }
+.rules-head h1 small { margin-left: 12px; font-size: 14px; font-weight: 500; color: var(--text-3); }
+
+.rules-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 18px; }
+.rules-tab {
+    display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 13px; border-radius: 8px;
+    border: 1px solid var(--card-line); background: #1d1717; color: #e6cdb5; font-weight: 700; font-size: 13px;
+    transition: background .15s, color .15s;
+}
+.rules-tab em { font-style: normal; font-weight: 500; font-size: 12px; color: var(--card-muted); }
+.rules-tab:hover { background: #3b2a25; color: #fff3db; }
+.rules-tab.on { background: #663b2c; border-color: #ac6548; color: #ffe0a6; }
+
+.rules-body { display: grid; grid-template-columns: 52px minmax(0, 900px); gap: 16px; justify-content: center; }
+
+.rules-pages {
+    position: sticky; top: calc(var(--nav-h) + 12px); align-self: start;
+    display: grid; gap: 4px; max-height: calc(100vh - var(--nav-h) - 24px); overflow-y: auto;
+}
+.rules-pages button {
+    height: 28px; border-radius: 6px; border: 1px solid transparent; background: none;
+    color: var(--text-2); font: 600 12px/1 var(--sans); cursor: pointer;
+}
+.rules-pages button:hover { color: var(--text); background: rgba(255, 255, 255, .06); }
+.rules-pages button.on { color: #ffe0a6; background: #663b2c; border-color: #ac6548; }
+
+.rules-sheets { display: grid; gap: 22px; }
+.rules-sheet { margin: 0; scroll-margin-top: calc(var(--nav-h) + 12px); }
+.rules-sheet img {
+    /* 宽高照 <img> 上写的 width/height 等比缩放：图片还没读好也先占好位置 */
+    display: block; width: 100%; height: auto;
+    border-radius: 6px; background: #efe5d2; box-shadow: 0 8px 26px rgba(0, 0, 0, .45);
+}
+.rules-sheet figcaption { display: flex; justify-content: space-between; margin-top: 6px; font-size: 12px; color: var(--text-3); }
+.rules-sheet figcaption a { color: var(--card-gold); }
+.rules-sheet figcaption a:hover { text-decoration: underline; }
+
+.rules-loading { padding: 60px 0; text-align: center; }
+
+@media (max-width: 720px) {
+    .rules-body { grid-template-columns: minmax(0, 1fr); }
+    .rules-pages { position: static; display: flex; flex-wrap: wrap; max-height: none; }
+    .rules-pages button { width: 32px; }
+}

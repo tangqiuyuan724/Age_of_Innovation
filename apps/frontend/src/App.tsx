@@ -7,6 +7,7 @@ import { CodexPage } from "./pages/codex/CodexPage.tsx";
 import { HomePage } from "./pages/HomePage.tsx";
 import { LocalPage } from "./pages/LocalPage.tsx";
 import { RoomPage } from "./pages/RoomPage.tsx";
+import { RulesPage } from "./pages/rules/RulesPage.tsx";
 
 /** 网址 # 后面是哪一页就显示哪一页（见 app/router.ts） */
 export function App() {
@@ -34,14 +35,14 @@ export function App() {
         case "room": return <RoomPage code={route.code} />;
         case "local": return <LocalPage />;
         case "codex": return <CodexPage category={route.category} item={route.item} />;
+        case "rules": return <RulesPage book={route.book} page={route.page} />;
         case "preview": return <AoiPreview />;
-        case "rules":
         case "notFound":
             return (
                 <Shell>
                     <section className="ui-panel empty-page">
-                        <h1>{route.name === "rules" ? "规则速查还没做" : "没有这一页"}</h1>
-                        <p className="muted">{route.name === "rules" ? "以后会放每一阶段的流程、行动和计分的速查表。" : "可能是网址打错了。"}</p>
+                        <h1>没有这一页</h1>
+                        <p className="muted">可能是网址打错了。</p>
                         <a className="ui-btn" href={href({ name: "home" })}>回首页</a>
                     </section>
                 </Shell>
