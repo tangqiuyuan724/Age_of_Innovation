@@ -29,9 +29,12 @@ interface Props {
     /** 不传就不显示人数 */
     playerCount?: number;
     onPlayerCount?: (n: number) => void;
+    /** 传了就在最下面显示"恢复默认"（设置和默认的一样时不显示按钮） */
+    onReset?: () => void;
+    isDefault?: boolean;
 }
 
-export function GameSetupForm({ mapId, onMap, mode, onMode, reverse, onReverse, rules, onRules, playerCount, onPlayerCount }: Props) {
+export function GameSetupForm({ mapId, onMap, mode, onMode, reverse, onReverse, rules, onRules, playerCount, onPlayerCount, onReset, isDefault }: Props) {
     return (
         <div className="setup-form">
             {playerCount !== undefined && onPlayerCount && (
@@ -83,6 +86,12 @@ export function GameSetupForm({ mapId, onMap, mode, onMode, reverse, onReverse, 
             <section>
                 <FactionRulesField value={rules} onChange={onRules} />
             </section>
+            {onReset && (
+                <p className="setup-prefs muted">
+                    <span>这些设置会记在这个浏览器里，下次打开还是这样</span>
+                    {!isDefault && <button type="button" className="ui-btn ui-btn-sm ui-btn-quiet" onClick={onReset}>恢复默认</button>}
+                </p>
+            )}
         </div>
     );
 }

@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { Shell } from "../app/Shell.tsx";
 import { requireName, useProfile } from "../app/profile.ts";
 import { href, navigate } from "../app/router.ts";
-import { OFFICIAL_RULES, type FactionRules } from "../aoi/FactionRulesField.tsx";
 import { OnlinePlay } from "../aoi/OnlinePlay.tsx";
 import {
     addBot, clearError, joinRoom, leaveRoom, recentSeats, rejoinRoom, removeBot, startGame, useOnline, type BotSpeed, type StartMode,
 } from "../net.ts";
-import { GameSetupForm, type MapChoice } from "../ui/GameSetupForm.tsx";
+import { GameSetupForm } from "../ui/GameSetupForm.tsx";
+import { isDefaultSetup, resetSetupPrefs, setSetupPrefs, useSetupPrefs } from "../ui/setupPrefs.ts";
 
 /** 一个房间最多几个人（和服务器 GameRoom 的 maxClients 一样） */
 const MAX_SEATS = 5;
@@ -94,11 +94,9 @@ function WaitingRoom() {
     const meta = useOnline((s) => s.meta)!;
     const error = useOnline((s) => s.error);
     const reconnecting = useOnline((s) => s.reconnecting);
-    const [mode, setMode] = useState<StartMode>("sets");
-    const [reverse, setReverse] = useState(false);
-    const [rules, setRules] = useState<FactionRules>(OFFICIAL_RULES);
-    const [botSpeed, setBotSpeed] = useState<BotSpeed>("normal");
-    const [mapId, setMapId] = useState<MapChoice>("aoi-base");
+    // 地图、开局方式、派系规则、电脑速度：上次选的（记在浏览器里，见 ui/setupPrefs.ts）
+    const prefs = useSetupPrefs();
+    const { mode, reverse, rules, botSpeed, mapId } = prefs;
     const [copied, setCopied] = useState<string | null>(null);
 
     const seats = Object.entries(meta.players).sort(([, a], [, b]) => a.seat - b.seat);
@@ -167,13 +165,17 @@ function WaitingRoom() {
                 {isHost ? (
                     <>
                         <h2 className="panel-heading">开局设置</h2>
-                        <GameSetupForm mapId={mapId} onMap={setMapId} mode={mode} onMode={setMode} reverse={reverse} onReverse={setReverse} rules={rules} onRules={setRules} />
+                        <GameSetupForm
+                            mapId={mapId} onMap={(v) => setSetupPrefs({ mapId: v })} mode={mode} onMode={(v) => setSetupPrefs({ mode: v })}
+                            reverse={reverse} onReverse={(v) => setSetupPrefs({ reverse: v })} rules={rules} onRules={(v) => setSetupPrefs({ rules: v })}
+                            onReset={resetSetupPrefs} isDefault={isDefaultSetup(prefs, ["mapId", "mode", "reverse", "rules", "botSpeed"])}
+                        />
                         {botCount > 0 && (
                             <section className="bot-speed">
                                 <h3 className="ui-kicker">电脑速度</h3>
                                 <div className="ui-seg" role="radiogroup" aria-label="电脑速度">
                                     {BOT_SPEEDS.map((s) => (
-                                        <button key={s.id} type="button" role="radio" aria-checked={botSpeed === s.id} className={botSpeed === s.id ? "on" : undefined} title={s.text} onClick={() => setBotSpeed(s.id)}>
+                                        <button key={s.id} type="button" role="radio" aria-checked={botSpeed === s.id} className={botSpeed === s.id ? "on" : undefined} title={s.text} onClick={() => setSetupPrefs({ botSpeed: s.id })}>
                                             {s.name}
                                         </button>
                                     ))}

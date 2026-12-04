@@ -268,6 +268,9 @@ body:has(.site) { margin: 0; max-width: none; padding: 0; background: #0B1018; }
 .setup-form { display: grid; gap: 18px; }
 .setup-form .ui-kicker { margin-bottom: 8px; }
 .setup-note { margin-top: 8px; font-size: 12.5px; }
+/* 开局设置最下面：会记住设置的提示、恢复默认 */
+.setup-prefs { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 12.5px; }
+.setup-prefs .ui-btn { margin-left: auto; }
 .mode-picks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 /* 轮抽的逆序选择开关：在开局方式下面 */
 .setup-form .reverse-switch { margin-top: 8px; }

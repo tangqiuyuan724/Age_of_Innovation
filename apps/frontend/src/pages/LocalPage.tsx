@@ -1,11 +1,11 @@
 import { useState } from "react";
 import type { SetupMode } from "@aoi/engine/aoi";
 import { Shell } from "../app/Shell.tsx";
-import { OFFICIAL_RULES, type FactionRules } from "../aoi/FactionRulesField.tsx";
 import { LocalPlay } from "../aoi/LocalPlay.tsx";
 import { clearNotice, hasSavedGame, resumeSavedGame, startFromMock, startLocalGame, useLocalGame } from "../aoi/localGame.ts";
 import type { StartMode } from "../net.ts";
-import { GameSetupForm, type MapChoice } from "../ui/GameSetupForm.tsx";
+import { GameSetupForm } from "../ui/GameSetupForm.tsx";
+import { isDefaultSetup, resetSetupPrefs, setSetupPrefs, useSetupPrefs } from "../ui/setupPrefs.ts";
 
 /** 三种开局方式在引擎里怎么写 */
 const SETUP_MODES: Record<StartMode, SetupMode> = {
@@ -23,14 +23,12 @@ export function LocalPage() {
 /** 本地试玩的开始页：左边开局设置，右边名字、种子和按钮 */
 function LocalStart() {
     const notice = useLocalGame((s) => s.notice);
-    const [playerCount, setPlayerCount] = useState(3);
-    const [mode, setMode] = useState<StartMode>("sets");
-    const [reverse, setReverse] = useState(false);
-    const [rules, setRules] = useState<FactionRules>(OFFICIAL_RULES);
+    // 人数、地图、开局方式、派系规则：上次选的（记在浏览器里，见 ui/setupPrefs.ts）
+    const prefs = useSetupPrefs();
+    const { playerCount, mapId, mode, reverse, rules } = prefs;
     // 种子决定这一局的随机结果（派系、板块怎么摆）。同一个种子开出来的局一模一样，方便重现问题
     const [seed, setSeed] = useState(() => `试玩-${Math.floor(Math.random() * 100000)}`);
     const [names, setNames] = useState(["", "", "", "", ""]);
-    const [mapId, setMapId] = useState<MapChoice>("aoi-base");
     const saved = hasSavedGame();
 
     const start = () => {
@@ -56,8 +54,10 @@ function LocalStart() {
                 <section className="ui-panel ui-pad">
                     <h2 className="panel-heading">开局设置</h2>
                     <GameSetupForm
-                        mapId={mapId} onMap={setMapId} mode={mode} onMode={setMode} reverse={reverse} onReverse={setReverse} rules={rules} onRules={setRules}
-                        playerCount={playerCount} onPlayerCount={setPlayerCount}
+                        mapId={mapId} onMap={(v) => setSetupPrefs({ mapId: v })} mode={mode} onMode={(v) => setSetupPrefs({ mode: v })}
+                        reverse={reverse} onReverse={(v) => setSetupPrefs({ reverse: v })} rules={rules} onRules={(v) => setSetupPrefs({ rules: v })}
+                        playerCount={playerCount} onPlayerCount={(v) => setSetupPrefs({ playerCount: v })}
+                        onReset={resetSetupPrefs} isDefault={isDefaultSetup(prefs, ["playerCount", "mapId", "mode", "reverse", "rules"])}
                     />
                 </section>
 

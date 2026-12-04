@@ -1,0 +1,75 @@
+// 开局设置的偏好：人数、地图、开局方式、逆序选择、派系规则、电脑速度。
+// 改了就记在这个浏览器里（localStorage），下次打开本地试玩或者当房主开局，还是上次选的；
+// 本地试玩和联机房间共用一份（人数只有本地试玩用，电脑速度只有联机房间用）。
+// "恢复默认"把它清回官方规则的默认值
+import { create } from "zustand";
+import { OFFICIAL_RULES, type FactionRules } from "../aoi/FactionRulesField.tsx";
+import type { BotSpeed, StartMode } from "../net.ts";
+import type { MapChoice } from "./GameSetupForm.tsx";
+
+export interface SetupPrefs {
+    playerCount: number;
+    mapId: MapChoice;
+    mode: StartMode;
+    reverse: boolean;
+    rules: FactionRules;
+    botSpeed: BotSpeed;
+}
+
+export const DEFAULT_SETUP_PREFS: SetupPrefs = {
+    playerCount: 3,
+    mapId: "aoi-base",
+    mode: "sets",
+    reverse: false,
+    rules: OFFICIAL_RULES,
+    botSpeed: "normal",
+};
+
+const KEY = "aoi.setupPrefs";
+
+const oneOf = <T>(value: unknown, allowed: readonly T[], fallback: T): T => (allowed.includes(value as T) ? (value as T) : fallback);
+
+/** 读存着的偏好。以后加了新选项、或者存的值已经不认了，那一项就用默认值 */
+function load(): SetupPrefs {
+    const d = DEFAULT_SETUP_PREFS;
+    let raw: Partial<SetupPrefs> | null = null;
+    try {
+        raw = JSON.parse(localStorage.getItem(KEY) ?? "null");
+    } catch { /* 读不了就用默认的 */ }
+    if (!raw || typeof raw !== "object") return d;
+    const rules = (raw.rules ?? {}) as Partial<FactionRules>;
+    return {
+        playerCount: oneOf(raw.playerCount, [2, 3, 4, 5], d.playerCount),
+        mapId: oneOf(raw.mapId, ["aoi-base", "aoi-small"] as const, d.mapId),
+        mode: oneOf(raw.mode, ["sets", "draft", "draftAll"] as const, d.mode),
+        reverse: raw.reverse === true,
+        rules: { enhanced: rules.enhanced === true, diyBalance: rules.diyBalance === true },
+        botSpeed: oneOf(raw.botSpeed, ["slow", "normal", "fast"] as const, d.botSpeed),
+    };
+}
+
+function save(prefs: SetupPrefs | null) {
+    try {
+        if (prefs === null) localStorage.removeItem(KEY);
+        else localStorage.setItem(KEY, JSON.stringify(prefs));
+    } catch { /* 存不了也没关系：只是下次要重新选 */ }
+}
+
+export const useSetupPrefs = create<SetupPrefs>(() => load());
+
+/** 改几项（改完马上记下来） */
+export function setSetupPrefs(patch: Partial<SetupPrefs>) {
+    useSetupPrefs.setState(patch);
+    save(useSetupPrefs.getState());
+}
+
+/** 恢复默认：清掉记着的偏好 */
+export function resetSetupPrefs() {
+    useSetupPrefs.setState(DEFAULT_SETUP_PREFS);
+    save(null);
+}
+
+/** 现在的设置是不是就是默认的（是的话"恢复默认"不用显示） */
+export function isDefaultSetup(p: SetupPrefs, fields: (keyof SetupPrefs)[]): boolean {
+    return fields.every((k) => JSON.stringify(p[k]) === JSON.stringify(DEFAULT_SETUP_PREFS[k]));
+}
