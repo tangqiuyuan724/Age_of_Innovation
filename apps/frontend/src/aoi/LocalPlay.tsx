@@ -1,5 +1,5 @@
 import "./aoi.css";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Seat } from "@aoi/engine/aoi";
 import { clearNotice, quitLocalGame, sendLocal, setAutoSpeed, startAuto, stopAuto, undoLocal, useLocalGame, type AutoGoal, type AutoSpeed } from "./localGame.ts";
 import { actingSeat } from "./options.ts";
@@ -31,7 +31,7 @@ export function LocalPlay() {
             onCloseNotice={clearNotice}
             tools={
                 <>
-                    {/* 正在随机走的时候，"停下"放在外面，不用打开菜单就能点 */}
+                    {/* 正在随机走的时候，"停下"和速度挪到撤销前面 */}
                     {auto !== null && <AutoPlay ended={state.phase === "ended"} />}
                     <button type="button" className="btn btn-icon" title="撤销一步" disabled={steps.length === 0 || auto !== null} onClick={undoLocal}>↶ 撤销</button>
                 </>
@@ -77,6 +77,19 @@ const AUTO_GOALS: { goal: AutoGoal; label: string }[] = [
 function AutoPlay({ ended }: { ended: boolean }) {
     const auto = useLocalGame((s) => s.auto);
     const [open, setOpen] = useState(false);
+    // 菜单打开时：点到菜单外面、按 Esc 就关上
+    const ref = useRef<HTMLSpanElement>(null);
+    useEffect(() => {
+        if (!open) return;
+        const onDown = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+        const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+        document.addEventListener("pointerdown", onDown);
+        document.addEventListener("keydown", onKey);
+        return () => {
+            document.removeEventListener("pointerdown", onDown);
+            document.removeEventListener("keydown", onKey);
+        };
+    }, [open]);
 
     if (auto !== null) {
         return (
@@ -89,7 +102,7 @@ function AutoPlay({ ended }: { ended: boolean }) {
         );
     }
     return (
-        <span className="autoplay">
+        <span className="autoplay" ref={ref}>
             <button
                 type="button" className="btn btn-quiet" disabled={ended} aria-expanded={open}
                 title="电脑替大家随机走，用来快速走到想看的局面" onClick={() => setOpen(!open)}

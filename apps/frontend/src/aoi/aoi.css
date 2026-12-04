@@ -189,13 +189,8 @@ body:has(.aoi-root.table) { overflow: hidden; }
 @keyframes breathe { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 241, 208, .55); } 50% { box-shadow: 0 0 0 6px rgba(255, 241, 208, 0); } }
 .topbar-tools { display: flex; align-items: center; gap: 6px; padding: 0 12px; }
 
-/* 「⋯」菜单 */
-.more { position: relative; }
-.more > .btn { font-size: 16px; letter-spacing: .1em; }
-.more-panel { position: absolute; right: 0; top: calc(100% + 8px); z-index: 50; display: grid; gap: 2px; min-width: 160px; padding: 6px !important; }
-.more-panel .btn { width: 100%; justify-content: flex-start; }
-.more-panel .autoplay { display: grid; }
-.more-panel .autoplay-panel { position: static; margin-top: 2px; padding: 4px 0 4px 12px; border: 0; border-left: 1px solid var(--line); border-radius: 0; background: none; box-shadow: none; }
+/* 顶栏最右边的按钮（随机走、结束试玩、离开房间、回首页）：直接平铺，前面一条竖线和撤销等隔开 */
+.topbar-more { display: flex; align-items: center; gap: 4px; margin-left: 4px; padding-left: 10px; border-left: 1px solid var(--line); white-space: nowrap; }
 
 .toasts { position: fixed; z-index: 40; top: 60px; left: 50%; transform: translateX(-50%); display: grid; gap: 8px; width: min(720px, 90vw); }
 .toast {
@@ -840,7 +835,7 @@ td.finalsheet-total { font: 800 28px/1 var(--sans); color: #FFFFFF; }
 @keyframes panel-in { from { opacity: 0; transform: translateY(6px); } }
 .drawer-body { animation: drawer-in .3s ease-out; }
 @keyframes drawer-in { from { opacity: 0; transform: translateY(14px); } }
-.more-panel, .hexpanel, .actions .bookform { animation: pop-in .18s ease-out; }
+.hexpanel, .actions .bookform { animation: pop-in .18s ease-out; }
 @keyframes pop-in { from { opacity: 0; scale: .96; } }
 /* 免费升行会第 2 步：一行提示 + 按钮，尽量少挡地图 */
 .bookform-pick { display: flex; align-items: center; gap: 6px; padding: 8px 10px; white-space: nowrap; }

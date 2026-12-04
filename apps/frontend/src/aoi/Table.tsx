@@ -12,7 +12,6 @@ import { GameLog, type LogEntry } from "./GameLog.tsx";
 import { HexPanel } from "./HexPanel.tsx";
 import { InnovationBoard } from "./InnovationBoard.tsx";
 import { MapBoard } from "./MapBoard.tsx";
-import { MoreMenu } from "./MoreMenu.tsx";
 import { NeutralPanel } from "./NeutralPanel.tsx";
 import { boardLabels, mapGeometry, reachableEmpty } from "./mapView.ts";
 import { decisionTargets, passChoices } from "./options.ts";
@@ -53,7 +52,7 @@ interface Props {
     onCloseNotice?: () => void;
     /** 顶栏右边一直露在外面的东西（撤销、房间码……） */
     tools?: ReactNode;
-    /** 顶栏最右「⋯」菜单里的按钮（随机走、结束试玩、离开房间……） */
+    /** 顶栏最右边、一条竖线后面的按钮（随机走、结束试玩、离开房间……），直接平铺 */
     more?: ReactNode;
     /** 玩家卡片上"我"的标签。默认：能操作时是"操作中"（本地试玩，大家轮流坐到电脑前），只读预览是"你" */
     meLabel?: string;
@@ -65,7 +64,7 @@ interface Props {
 
 /**
  * 整张桌面，一屏放下、不滚动（深色应用风）：
- *   顶栏：品牌 │ 第几轮 │ 现在轮到谁、做什么 │ 撤销等工具、「⋯」菜单
+ *   顶栏：品牌 │ 第几轮 │ 现在轮到谁、做什么 │ 撤销等工具 │ 随机走、离开等按钮
  *   左：玩家卡片、事件日志　中：地图（回合轨、书本行动、能量行动画在地图贴图上）
  *   右：公共版图，三块上下排着滚动，点页签滚到那一块
  *   下：抽屉（可以收起），规划板 │ 当前拥有 │ 供应区 │ 行动面板并排；标题和"收起"竖着放在最右边一窄条
@@ -236,10 +235,10 @@ export function Table({ state, name, me, actAs, send, sendSeq, log, notice, onCl
                 <div className="topbar-tools">
                     {tools}
                     {(more || lobbyLink) && (
-                        <MoreMenu>
+                        <span className="topbar-more">
                             {more}
                             {lobbyLink && <a className="btn btn-quiet" href="#/">回首页</a>}
-                        </MoreMenu>
+                        </span>
                     )}
                 </div>
             </header>
