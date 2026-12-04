@@ -193,6 +193,7 @@ MAX_SIZE: dict[str, tuple[int, int]] = {
     "innovationDiy": (332, 202),
     "brand": (840, 700),
     "planningCard": (300, 440),
+    "token": (400, 400),
 }
 
 
@@ -591,6 +592,84 @@ def make_diy_factions(save: Callable[[str, str, Image.Image], None], missing: li
         save("factionDiy", faction, img)
 
 
+# ---------- 过去与未来扩展 ----------
+# 派系板：素材/expansions/扩展种族.jpg，2 列 3 行，每块顶上带名字（和基础派系板一样）。
+# 蜻蜓人、未来人的专属板块：素材/expansions/大创扩高清：A3尺寸.png（官方扩展的整张配件图，白底）。
+# 其余（宫殿、创新、能力、回合奖励、书本行动、城市板块、时间旅行、解锁、白桥）：开局工具里"未来与过去"那一组的单张图。
+EXPANSION_DIR = ROOT / "素材" / "expansions"
+EXPANSION_FACTIONS = "扩展种族.jpg"
+EXPANSION_SHEET = "大创扩高清：A3尺寸.png"
+# 扩展种族.jpg 里的格子：列的左右边、行的上下边（中间是 3 像素左右的白缝）
+EXPANSION_FACTION_COLS = [(1, 1239), (1242, 2480)]
+EXPANSION_FACTION_ROWS = [(1, 842), (846, 1686), (1688, 2531)]
+EXPANSION_FACTION_GRID = [["aristocrats", "libellas"], ["riverguards", "mechas"], ["futurists", "urbaneers"]]
+# A3 配件图里的位置（x, y, 宽, 高）
+EXPANSION_SHEET_CROPS = {
+    "libellasToolCoins": (2604, 18, 384, 372),
+    "libellasToolUnlock": (2604, 396, 384, 366),
+    "libellasScholar": (2604, 774, 384, 366),
+    "libellasPowerBridge": (2604, 1152, 384, 366),
+    "futuristIncomeBooks": (2268, 2580, 336, 342),
+    "futuristIncomeUnlock": (2484, 2862, 342, 342),
+    "futuristIncomeTools": (2262, 3150, 336, 342),
+    "futuristProfit": (4452, 1596, 462, 900),
+}
+# 开局工具里的单张图 → (图片种类, 这边的 id)
+EXPANSION_TOOL_ART = {
+    "palace-art-sources": {"p18": ("palace", "18"), "p19": ("palace", "19"), "p20": ("palace", "20")},
+    "innovation-art-sources": {"ponte": ("innovation", "ponteVecchio"), "metropolis": ("innovation", "metropolis"), "constitution": ("innovation", "constitution")},
+    "fav-art-sources": {
+        "favlock": ("competency", "bookUnlock"), "favnewcity": ("competency", "cityVpBook"), "favprojection": ("competency", "timeTravelPowerTool"),
+        "favreach": ("competency", "sailingTool"), "favtp": ("competency", "actionGuildVpCoins"),
+    },
+    "bon-art-sources": {"bridgepass": ("bonus", "bridgePass"), "workpass": ("bonus", "workshopPass"), "projection": ("bonus", "timeTravelAction")},
+    "book-art-sources": {"bookscholar": ("bookAction", "scholar1"), "bookworkscore": ("bookAction", "workshopVp"), "bookfly": ("bookAction", "freeWorkshop")},
+    "supplement-art-sources": {
+        "townunlock": ("cityTile", "unlock"), "timemarker": ("token", "timeTravel"), "unlockmarker": ("token", "unlock"), "pontereward": ("token", "whiteBridge"),
+    },
+}
+
+
+def make_expansion(save: Callable[[str, str, Image.Image], None], missing: list[str]) -> None:
+    Image.MAX_IMAGE_PIXELS = None   # A3 配件图有 1700 多万像素，超过 Pillow 默认的警告线
+    path = EXPANSION_DIR / EXPANSION_FACTIONS
+    if path.is_file():
+        with Image.open(path) as sheet:
+            sheet = sheet.convert("RGBA")
+            for r, (top, bottom) in enumerate(EXPANSION_FACTION_ROWS):
+                for c, (left, right) in enumerate(EXPANSION_FACTION_COLS):
+                    save("faction", EXPANSION_FACTION_GRID[r][c], sheet.crop((left, top, right, bottom)))
+    else:
+        missing.append(f"素材/expansions/{EXPANSION_FACTIONS}：扩展派系板")
+
+    path = EXPANSION_DIR / EXPANSION_SHEET
+    if path.is_file():
+        with Image.open(path) as sheet:
+            sheet = sheet.convert("RGBA")
+            for asset_id, (x, y, w, h) in EXPANSION_SHEET_CROPS.items():
+                img = sheet.crop((x, y, x + w, y + h))
+                if asset_id.startswith("futuristIncome"):
+                    # 收入板块是圆的：四角的白底挖掉
+                    mask = Image.new("L", img.size, 0)
+                    ImageDraw.Draw(mask).ellipse((3, 3, img.width - 4, img.height - 4), fill=255)
+                    img.putalpha(mask)
+                save("token", asset_id, img)
+    else:
+        missing.append(f"素材/expansions/{EXPANSION_SHEET}：蜻蜓人、未来人的专属板块")
+
+    tool = find_tool_html()
+    if tool is None:
+        missing.append(f"{TOOL_HTML}：过去与未来扩展的宫殿、创新、能力等板块（开局工具）")
+        return
+    for art_id, items in EXPANSION_TOOL_ART.items():
+        art = read_tool_art(tool, art_id)
+        for key, (kind, asset_id) in items.items():
+            if key not in art:
+                missing.append(f"开局工具里的 {key}：扩展的 {kind}/{asset_id}")
+                continue
+            save(kind, asset_id, art[key])
+
+
 def main() -> int:
     if not SRC.is_dir():
         print(f"找不到 {SRC}，请把扫描图放在 素材/Images 文件夹里")
@@ -628,6 +707,7 @@ def main() -> int:
     make_diy_factions(save, missing)
     make_brand(save, missing)
     make_planning_cards(save, missing)
+    make_expansion(save, missing)
 
     print(f"生成了 {made} 张图，放在 {OUT.relative_to(ROOT)}")
     for m in missing:

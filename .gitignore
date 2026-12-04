@@ -15,3 +15,4 @@ tools/deploy/server.env
 backups/
 # 素材：官方美术、TTS 模型（Images 也挪到了这里面），只在自己电脑上用
 素材/
+__pycache__

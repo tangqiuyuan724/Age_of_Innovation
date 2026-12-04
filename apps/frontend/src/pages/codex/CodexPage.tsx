@@ -2,28 +2,40 @@ import "./codex.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Shell } from "../../app/Shell.tsx";
 import { href, navigate } from "../../app/router.ts";
-import { CATEGORIES, itemsOf, type CodexCategory, type CodexItem } from "./data.ts";
+import { categoriesOf, groupsOf, itemsOf, viewOf, type CodexCategory, type CodexItem } from "./data.ts";
+import { EDITIONS, setCodexEdition, useCodexEdition, type CodexEdition } from "./edition.ts";
 
 /**
  * #/codex/分类/组件：组件图鉴。上面是分类页签和搜索，下面是卡片网格；
- * 网址里带了组件就打开它的大图。卡片和大图的样式照开局工具（codex.css）
+ * 网址里带了组件就打开它的大图。卡片和大图的样式照开局工具（codex.css）。
+ * 标题右边切换"官方基础 / 强化包 / DIY 平衡 / 官方扩展"：卡片换成那一套的说明和图，"官方扩展"另外多出扩展的组件
  */
 export function CodexPage({ category, item }: { category: string | null; item: string | null }) {
-    const current = CATEGORIES.find((c) => c.id === category) ?? CATEGORIES[0];
+    const edition = useCodexEdition((s) => s.edition);
+    const categories = categoriesOf(edition);
+    const current = categories.find((c) => c.id === category) ?? categories[0];
     const [query, setQuery] = useState("");
     const q = query.trim();
 
-    // 搜索：所有分类里名字或说明里有这几个字的
+    // 搜索：这一套里所有分类，名字或说明里有这几个字的
     const results = useMemo(() => {
         if (q === "") return null;
-        return CATEGORIES
-            .map((c) => ({ category: c, items: itemsOf(c).filter((i) => i.name.includes(q) || i.lines.some((l) => l.includes(q))) }))
+        return categoriesOf(edition)
+            .map((c) => ({
+                category: c,
+                items: itemsOf(c, edition).filter((i) => {
+                    const v = viewOf(i, edition);
+                    return v.name.includes(q) || v.lines.some((l) => l.includes(q));
+                }),
+            }))
             .filter((r) => r.items.length > 0);
-    }, [q]);
+    }, [q, edition]);
 
     const open = (c: CodexCategory, i: CodexItem) => navigate({ name: "codex", category: c.id, item: i.id });
+    // 大图：在整类里找（包括这一套里看不到的扩展组件），分享出去的链接换了一套也能打开
     const openCategory = item === null ? null : current;
     const openItem = openCategory ? itemsOf(openCategory).find((i) => i.id === item) ?? null : null;
+    const groups = groupsOf(current, edition);
 
     return (
         <Shell>
@@ -33,6 +45,7 @@ export function CodexPage({ category, item }: { category: string | null; item: s
                         <span className="ui-kicker">组件图鉴</span>
                         <h1>{results ? `搜索「${q}」` : current.name}<small>{results ? `${results.reduce((n, r) => n + r.items.length, 0)} 件` : current.note}</small></h1>
                     </div>
+                    <EditionSwitch edition={edition} />
                     <label className="codex-search">
                         <span aria-hidden>⌕</span>
                         <input value={query} placeholder="搜索：铲、书、能量、学者……" onChange={(e) => setQuery(e.target.value)} aria-label="搜索组件" />
@@ -41,69 +54,93 @@ export function CodexPage({ category, item }: { category: string | null; item: s
                 </header>
 
                 <nav className="codex-tabs" aria-label="分类">
-                    {CATEGORIES.map((c) => (
+                    {categories.map((c) => (
                         <a
                             key={c.id} href={href({ name: "codex", category: c.id, item: null })}
                             className={!results && c.id === current.id ? "codex-tab on" : "codex-tab"}
                             onClick={() => setQuery("")}
                         >
-                            {c.name}<em>{itemsOf(c).length}</em>
+                            {c.name}<em>{itemsOf(c, edition).length}</em>
                         </a>
                     ))}
                 </nav>
 
                 {results ? (
                     results.length === 0 ? <p className="muted codex-empty">没有找到。换个词试试，比如"工具""学科"。</p> : results.map((r) => (
-                        <CardGroup key={r.category.id} category={r.category} title={r.category.name} items={r.items} onOpen={open} />
+                        <CardGroup key={r.category.id} category={r.category} title={r.category.name} items={r.items} edition={edition} onOpen={open} />
                     ))
                 ) : (
-                    current.groups.map((g, k) => (
-                        <CardGroup key={k} category={current} title={current.groups.length > 1 ? g.title : null} items={g.items} onOpen={open} />
+                    groups.map((g, k) => (
+                        <CardGroup key={k} category={current} title={groups.length > 1 ? g.title : null} items={g.items} edition={edition} onOpen={open} />
                     ))
                 )}
             </div>
-            {openCategory && openItem && <Detail category={openCategory} item={openItem} />}
+            {openCategory && openItem && <Detail category={openCategory} item={openItem} edition={edition} />}
         </Shell>
     );
 }
 
-function CardGroup({ category, title, items, onOpen }: {
-    category: CodexCategory; title: string | null; items: CodexItem[]; onOpen: (c: CodexCategory, i: CodexItem) => void;
+/** 官方基础 / 强化包 / DIY 平衡 / 官方扩展 */
+function EditionSwitch({ edition, only }: { edition: CodexEdition; only?: CodexEdition[] }) {
+    const list = only ? EDITIONS.filter((e) => only.includes(e.id)) : EDITIONS;
+    return (
+        <div className="codex-editions" role="radiogroup" aria-label="版本">
+            {list.map((e) => (
+                <button
+                    key={e.id} type="button" role="radio" aria-checked={e.id === edition} title={e.note}
+                    className={e.id === edition ? "on" : undefined} onClick={() => setCodexEdition(e.id)}
+                >
+                    {e.label}
+                </button>
+            ))}
+        </div>
+    );
+}
+
+function CardGroup({ category, title, items, edition, onOpen }: {
+    category: CodexCategory; title: string | null; items: CodexItem[]; edition: CodexEdition; onOpen: (c: CodexCategory, i: CodexItem) => void;
 }) {
     return (
         <section className="codex-group">
             {title && <h3>{title} · {items.length}</h3>}
             <div className="codex-grid" style={{ ["--cols" as string]: category.cols }}>
-                {items.map((i) => (
-                    <button key={i.id} type="button" className="ccard" onClick={() => onOpen(category, i)} aria-label={`查看 ${i.name} 的大图`}>
-                        <CardArt category={category} item={i} />
-                        <span className="ccard-text">
-                            <b>{i.color && <i className="ccard-dot" style={{ background: i.color }} aria-hidden />}{i.name}</b>
-                            <small>{i.note}</small>
-                        </span>
-                    </button>
-                ))}
+                {items.map((i) => {
+                    const v = viewOf(i, edition);
+                    return (
+                        <button key={i.id} type="button" className="ccard" onClick={() => onOpen(category, i)} aria-label={`查看 ${v.name} 的大图`}>
+                            <CardArt category={category} img={v.img} />
+                            <span className="ccard-text">
+                                <b>{i.color && <i className="ccard-dot" style={{ background: i.color }} aria-hidden />}{v.name}</b>
+                                <small>{v.note}</small>
+                            </span>
+                        </button>
+                    );
+                })}
             </div>
         </section>
     );
 }
 
-function CardArt({ category, item }: { category: CodexCategory; item: CodexItem }) {
+function CardArt({ category, img }: { category: CodexCategory; img: string }) {
     if (category.shape.kind === "portrait") {
-        return <span className="ccard-art ccard-portrait" style={{ backgroundImage: `url(${item.img})` }} aria-hidden />;
+        return <span className="ccard-art ccard-portrait" style={{ backgroundImage: `url(${img})` }} aria-hidden />;
     }
     return (
         <span className="ccard-art ccard-contain" style={{ aspectRatio: String(category.shape.ratio) }} aria-hidden>
-            <img src={item.img} alt="" loading="lazy" draggable={false} />
+            <img src={img} alt="" loading="lazy" draggable={false} />
         </span>
     );
 }
 
-/** 大图：开局工具那样的对话框。左右方向键、两边的箭头翻到同一类的上一个、下一个 */
-function Detail({ category, item }: { category: CodexCategory; item: CodexItem }) {
+/**
+ * 大图：开局工具那样的对话框。左右方向键、两边的箭头翻到同一类的上一个、下一个。
+ * 有几个版本的组件（派系、创新板块），上面可以直接切换，和图鉴页上的切换是同一个
+ */
+function Detail({ category, item, edition }: { category: CodexCategory; item: CodexItem; edition: CodexEdition }) {
     const dialog = useRef<HTMLDialogElement>(null);
-    const [variant, setVariant] = useState(0);
-    const items = itemsOf(category);
+    // 翻页在这一套能看到的组件里翻；打开的是这一套里看不到的（比如别人分享的扩展组件链接），就在整类里翻
+    const visible = itemsOf(category, edition);
+    const items = visible.some((i) => i.id === item.id) ? visible : itemsOf(category);
     const index = items.findIndex((i) => i.id === item.id);
     const close = () => navigate({ name: "codex", category: category.id, item: null }, true);
     const go = (step: number) => {
@@ -114,7 +151,6 @@ function Detail({ category, item }: { category: CodexCategory; item: CodexItem }
     useEffect(() => {
         if (dialog.current && !dialog.current.open) dialog.current.showModal();
     }, []);
-    useEffect(() => setVariant(0), [item.id]);
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
             if (e.key === "ArrowLeft") go(-1);
@@ -124,10 +160,9 @@ function Detail({ category, item }: { category: CodexCategory; item: CodexItem }
         return () => window.removeEventListener("keydown", onKey);
     });
 
-    const v = item.variants?.[variant];
-    const img = v?.img ?? item.img;
-    const lines = v?.lines ?? item.lines;
-    const title = v?.name ?? item.name;
+    const { img, lines, name: title } = viewOf(item, edition);
+    // 这个组件有哪几套不一样：官方基础，加上写了版本的那几套
+    const versions = item.versions ? (["base", ...Object.keys(item.versions)] as CodexEdition[]) : null;
     return (
         <dialog
             ref={dialog} className="cdetail"
@@ -141,11 +176,10 @@ function Detail({ category, item }: { category: CodexCategory; item: CodexItem }
                 <span className="cdetail-count">{index + 1} / {items.length}</span>
                 <button type="button" className="cbtn" onClick={close}>关闭</button>
             </header>
-            {item.variants && (
-                <div className="cdetail-variants" role="radiogroup" aria-label="版本">
-                    {item.variants.map((x, k) => (
-                        <button key={x.label} type="button" role="radio" aria-checked={k === variant} className={k === variant ? "on" : undefined} onClick={() => setVariant(k)}>{x.label}</button>
-                    ))}
+            {versions && (
+                <div className="cdetail-variants">
+                    {/* "官方扩展"里基础组件用的是官方基础那一版 */}
+                    <EditionSwitch edition={versions.includes(edition) ? edition : "base"} only={versions} />
                 </div>
             )}
             <div className="cdetail-art">
