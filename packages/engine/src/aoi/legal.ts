@@ -83,7 +83,7 @@ function decisionMoves(state: GameState, d: Decision): Move[] {
                 ...landHexes(state).flatMap((hex) => {
                     const hows = [
                         { build: false }, { build: true }, { build: false, toHome: true },
-                        ...Array.from({ length: d.spades - 1 }, (_, i) => ({ build: false, use: i + 1 })),
+                        ...Array.from({ length: Math.max(0, d.spades - 1) }, (_, i) => ({ build: false, use: i + 1 })),
                     ];
                     return hows.flatMap((how) => [
                         decide({ kind: "spades", hex, ...how }),

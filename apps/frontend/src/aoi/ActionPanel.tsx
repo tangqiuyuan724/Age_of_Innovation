@@ -157,7 +157,7 @@ function DecisionControls({ state, d, hexName, send }: {
                 </span>
             );
         case "spades":
-            return <span className="prompt-buttons">{hint(`在地图上点一个亮框格子${d.canBuild ? "，可以顺带建工坊" : ""}${d.spades > 1 ? "；每格可以只用几把，剩下的留给下一格" : ""}`)}{option("skip", { kind: "spades", skip: true }, "放弃")}</span>;
+            return <span className="prompt-buttons">{hint(d.spades === 0 ? "在地图上点一个亮框的家园地形格子，免费建工坊" : `在地图上点一个亮框格子${d.canBuild ? (d.freeWorkshop === true ? "，可以顺带建工坊（工坊不花钱，也可以铲子和工坊用在不同的格子上）" : "，可以顺带建工坊") : ""}${d.spades > 1 ? "；每格可以只用几把，剩下的留给下一格" : ""}`)}{option("skip", { kind: "spades", skip: true }, "放弃")}</span>;
         case "bridge": {
             // 能架的桥一般没几座，直接列成按钮；也可以在地图上点桥的一头
             const options = bridgeOptions(state, d.seat);

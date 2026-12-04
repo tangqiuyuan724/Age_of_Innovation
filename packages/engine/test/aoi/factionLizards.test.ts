@@ -62,13 +62,30 @@ describe("这一次改造并建造", () => {
         expect(state.players[plains].tools).toBe(p.tools - TOOLS_PER_SPADE[p.terraforming]);
         expect(state.players[plains].coins).toBe(p.coins);
     });
-    it("已经是家园地形：直接建，免费铲子作废（不留给下一格）", () => {
+    it("已经是家园地形：直接建（不花钱），免费铲子留给别的格子，那一格不能再建", () => {
         const s = at("plains");
         expect(validateMove(s, plains, use("D5", false))).toBe("invalid-choice");
         const { state, events } = applyMove(s, plains, use("D5", true));
         expect(state.hexes.D5.structure).toMatchObject({ owner: plains, type: "workshop" });
         expect(events.some((e) => e.type === "terraformed")).toBe(false);
-        expect(state.pending).toEqual([]);
+        expect(state.players[plains]).toMatchObject({ coins: p.coins, tools: p.tools });
+        expect(state.pending).toEqual([{ id: "s-rest", seat: plains, kind: "spades", spades: 1, canBuild: false, built: true }]);
+    });
+    it("先用铲子改造、不建：免费工坊留着，可以建在可达范围内任意一格家园地形上（不花钱）", () => {
+        const s: GameState = { ...at(away(1)), hexes: { ...at(away(1)).hexes, D6: { ...game.hexes.D6, terrain: "plains" } } };
+        const { state } = applyMove(s, plains, use("D5", false));
+        expect(state.hexes.D5.terrain).toBe("plains");
+        expect(state.pending).toEqual([{ id: "s-rest", seat: plains, kind: "spades", spades: 0, canBuild: true, freeWorkshop: true }]);
+        const again = (hex: HexId, build: boolean) => ({ t: "decide", id: "s-rest", choice: { kind: "spades", hex, build } }) as const;
+        expect(validateMove(state, plains, again("D6", true))).toBeNull();
+        expect(validateMove(state, plains, again("D5", true))).toBeNull();
+        expect(validateMove(state, plains, again("C5", true))).toBe("invalid-choice"); // 不是家园地形：铲子已经用掉了
+        expect(validateMove(state, plains, again("D6", false))).toBe("invalid-choice");
+        const { state: after } = applyMove(state, plains, again("D6", true));
+        expect(after.hexes.D6.structure).toMatchObject({ owner: plains, type: "workshop" });
+        expect(after.players[plains]).toMatchObject({ coins: p.coins, tools: p.tools });
+        expect(after.pending).toEqual([]);
+        expect(validateMove(state, plains, { t: "decide", id: "s-rest", choice: { kind: "spades", skip: true } })).toBeNull();
     });
     it("只改造不建也行；够不着的格子：not-in-reach；也可以放弃", () => {
         expect(validateMove(at(away(1)), plains, use("D5", false))).toBeNull();

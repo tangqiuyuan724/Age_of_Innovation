@@ -173,8 +173,9 @@ function spadeChoices(state: GameState, seat: Seat, hex: HexId, d: Extract<Decis
     const free = d.freeWorkshop === true; // 蜥蜴组成城市以后的那一次：建工坊不花钱
     if (distance === 0) {
         if (!free) return [choice(state, seat, "这里已经是家园地形，铲子用不上", move)];
-        return [choice(state, seat, "直接建工坊（不花钱，免费铲子作废）", { t: "decide", id, choice: { kind: "spades", hex, build: true } })];
+        return [choice(state, seat, `直接建工坊（不花钱${spades > 0 ? "，免费铲子留给别的格子" : ""}）`, { t: "decide", id, choice: { kind: "spades", hex, build: true } })];
     }
+    if (spades === 0) return []; // 蜥蜴的铲子已经用掉了，免费工坊只能建在家园地形上
     const most = Math.min(spades, distance);
     const leftText = (used: number) => (spades - used > 0 ? `，剩 ${spades - used} 把下一格用` : "");
     const rest = leftText(most);

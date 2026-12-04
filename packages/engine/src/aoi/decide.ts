@@ -184,8 +184,10 @@ export function validateSpades(
     if (h === undefined) return "bad-move";
     if (h.structure !== null) return "hex-occupied";
     const distance = terrainDistance(h.terrain, p.homeTerrain);
-    // 已经是家园地形，铲子没地方用；只有蜥蜴的那一次可以直接建工坊（免费铲子作废）
+    // 已经是家园地形，铲子没地方用；只有蜥蜴的那一次可以直接建工坊（免费铲子留给别的格子）
     if (distance === 0 && !(build && d.freeWorkshop === true)) return "invalid-choice";
+    // 蜥蜴的铲子已经用在别的格子上了，剩下的免费工坊只能建在家园地形上
+    if (d.spades === 0 && distance > 0) return "invalid-choice";
     if (flight && tunnel) return "bad-move";
     if (how.use !== undefined) {
         if (build || how.toHome === true) return "bad-move";
@@ -266,12 +268,16 @@ export function applySpades(
         rest = [...dug.decisions, ...rest];
     }
 
-    // 一格用不完的铲子留给下一格：这一格没建工坊的话下一格还能建，建过了就不能再建；
-    // 蜥蜴的那一次只有一格，用不上的作废
-    const left = d.freeWorkshop === true ? 0 : d.spades - used;
-    const pending: Decision[] = left > 0
+    // 一格用不完的铲子留给下一格：这一格没建工坊的话下一格还能建，建过了就不能再建。
+    // 蜥蜴的那一次：铲子和免费工坊可以分开用。先在家园地形上建了工坊，铲子留给别的格子；
+    // 先用铲子改造、没建，免费工坊留着（spades 为 0），可以建在可达范围内任意一格家园地形上
+    const left = d.spades - used;
+    const keepWorkshop = d.freeWorkshop === true && !build;
+    const { freeWorkshop: _free, ...base } = d;
+    const pending: Decision[] = left > 0 || keepWorkshop
         ? [{
-            ...d, id: `${d.id}-rest`, spades: left, canBuild: d.canBuild && !build,
+            ...base, id: `${d.id}-rest`, spades: left, canBuild: d.canBuild && !build,
+            ...(keepWorkshop ? { freeWorkshop: true } : {}),
             ...(build ? { built: true } : {}), ...(flight ? { flown: true } : {}), ...(tunnel ? { tunneled: true } : {}),
         }, ...rest]
         : rest;

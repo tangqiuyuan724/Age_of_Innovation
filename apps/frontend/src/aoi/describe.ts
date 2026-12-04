@@ -146,7 +146,9 @@ export function describeDecision(d: Decision, name: (seat: Seat) => string): str
         case "initialWorkshop": return "放置一个初始工坊";
         case "leech":
             return `${name(d.from)}在旁边建造：可以获得 ${d.power} 点能量，扣 ${d.vpCost} 分`;
-        case "spades": return `使用 ${d.spades} 把免费铲子${d.canBuild ? (d.freeWorkshop === true ? "，可以顺带建工坊（工坊不花钱）" : "，可以顺带建工坊") : ""}`;
+        case "spades":
+            if (d.spades === 0) return "免费建一座工坊（建在可达范围内的家园地形上，不花钱）";
+            return `使用 ${d.spades} 把免费铲子${d.canBuild ? (d.freeWorkshop === true ? "，可以顺带建工坊（工坊不花钱）" : "，可以顺带建工坊") : ""}`;
         case "bridge": return "选择桥的位置";
         case "scienceLevels": return `选择一门学科前进 ${d.levels} 级`;
         case "competency": return "选择一个能力板块";
