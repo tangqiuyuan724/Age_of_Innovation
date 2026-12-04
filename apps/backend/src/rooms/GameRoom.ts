@@ -289,6 +289,7 @@ export class GameRoom extends Room<{ state: RoomMeta }> {
             const placeholder = `saved-seat-${seat.seat}`;
             this.state.players.set(placeholder, player);
             this.tokens.set(seat.seatToken, placeholder);
+            if (seat.host === true) this.state.hostSessionId = placeholder;
         }
         this.state.phase = "playing";
         this.syncMeta();
@@ -368,7 +369,10 @@ export class GameRoom extends Room<{ state: RoomMeta }> {
         this.state.players.delete(oldSessionId);
         this.state.players.set(client.sessionId, player);
         this.tokens.set(seatToken, client.sessionId);
-        if (this.state.hostSessionId === oldSessionId) this.state.hostSessionId = client.sessionId;
+        // 房主回来了；或者房间是从以前的存档（没记房主是谁）重建的，还没有房主：第一个回来的人当房主
+        if (this.state.hostSessionId === oldSessionId || !this.state.players.has(this.state.hostSessionId)) {
+            this.state.hostSessionId = client.sessionId;
+        }
         // 旧的连接还开着（比如另一个标签页开着同一个座位）：请它离开
         this.clients.getById(oldSessionId)?.leave(SEAT_TAKEN);
         console.log(`${player.nickname} 凭令牌回到房间 ${this.roomId}，座位 ${player.seat}`);
@@ -378,7 +382,7 @@ export class GameRoom extends Room<{ state: RoomMeta }> {
     private savedSeats(): SavedSeat[] {
         const seats: SavedSeat[] = [...this.tokens].map(([seatToken, sessionId]) => {
             const player = this.state.players.get(sessionId)!;
-            return { seat: player.seat, nickname: player.nickname, seatToken };
+            return { seat: player.seat, nickname: player.nickname, seatToken, ...(sessionId === this.state.hostSessionId ? { host: true } : {}) };
         });
         for (const bot of this.bots()) seats.push({ seat: bot.seat, nickname: bot.nickname, seatToken: "", bot: true });
         return seats;
@@ -452,6 +456,12 @@ export class GameRoom extends Room<{ state: RoomMeta }> {
         return [...this.state.players.values()].filter((p) => p.bot);
     }
 
+    /** 这个人能不能替电脑摆放：他是房主，或者房主不在线 */
+    private canPlaceForBots(sessionId: string): boolean {
+        if (sessionId === this.state.hostSessionId) return true;
+        return this.state.players.get(this.state.hostSessionId)?.connected !== true;
+    }
+
     /** 坐在 seat 号座位上的电脑的键；那里不是电脑返回 undefined */
     private botKeyAt(seat: Seat): string | undefined {
         return [...this.state.players.entries()].find(([, p]) => p.bot && p.seat === seat)?.[0];
@@ -464,10 +474,11 @@ export class GameRoom extends Room<{ state: RoomMeta }> {
 
     /**
      * 人发来的指令替哪个座位走：
-     * 开局摆放（初始工坊、奥马尔的塔、僧侣的大学）轮到电脑时，由房主替电脑放；别的时候就是人自己的座位
+     * 开局摆放（初始工坊、奥马尔的塔、僧侣的大学）轮到电脑时，由房主替电脑放；别的时候就是人自己的座位。
+     * 房主不在线（断线、离开了）的时候，别的真人也能替电脑放，免得卡住
      */
     private seatFor(sessionId: string, seat: Seat): Seat {
-        if (sessionId !== this.state.hostSessionId || !this.game || !isSetupPlacement(this.game)) return seat;
+        if (!this.canPlaceForBots(sessionId) || !this.game || !isSetupPlacement(this.game)) return seat;
         const placing = this.game.pending[0].seat;
         return this.isBotSeat(placing) ? placing : seat;
     }

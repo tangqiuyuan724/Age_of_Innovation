@@ -21,11 +21,12 @@ export function OnlinePlay() {
 
     const seats = meta ? Object.values(meta.players) : [];
     const me = meta?.players[room.sessionId]?.seat ?? null;
-    // 轮到电脑的开局摆放（初始工坊等）时，由房主替电脑放
+    // 轮到电脑的开局摆放（初始工坊等）时，由房主替电脑放；房主不在线时谁都能替它放（服务器也是这么认的）
     const botSeats = seats.filter((p) => p.bot).map((p) => p.seat);
     const isHost = meta?.hostSessionId === room.sessionId;
+    const hostOnline = meta?.players[meta.hostSessionId]?.connected === true;
     const botPlacing = state !== null && isSetupPlacement(state) && botSeats.includes(state.pending[0].seat) ? state.pending[0].seat : null;
-    const placingForBot = botPlacing !== null && isHost;
+    const placingForBot = botPlacing !== null && (isHost || !hostOnline);
     const actAs = placingForBot ? botPlacing : me;
     const myTurn = state !== null && actAs !== null && state.phase !== "ended" && actingSeat(state) === actAs;
 
@@ -58,7 +59,7 @@ export function OnlinePlay() {
                 <>
                     {reconnecting && <span className="online-status" role="status">连接断了，正在重连…</span>}
                     {placingForBot && <span className="online-status online-auto" role="status">替{name(botPlacing)}放</span>}
-                    {botPlacing !== null && !isHost && <span className="online-status" role="status">等房主替{name(botPlacing)}放</span>}
+                    {botPlacing !== null && !placingForBot && <span className="online-status" role="status">等房主替{name(botPlacing)}放</span>}
                     <span className="online-code" title="房间码">房间 {room.roomId}</span>
                     {state.phase !== "ended" && (
                         <button

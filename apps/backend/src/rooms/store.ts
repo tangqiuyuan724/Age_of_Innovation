@@ -13,8 +13,10 @@ export interface SavedSeat {
     nickname: string;
     /** 电脑玩家没有令牌，是空字符串 */
     seatToken: string;
-    /** 电脑玩家（人机对战）；不写就是人 */
+    /** 电脑玩家；不写就是人 */
     bot?: boolean;
+    /** 房主（重建房间时房主还是他）；以前的存档没有这一项 */
+    host?: boolean;
 }
 
 /** 存下来的一局 */

@@ -227,7 +227,7 @@ describe("GameRoom", () => {
         const saved = store.load(room.roomId)!;
         expect(saved.seats).toHaveLength(2);
         expect(saved.seats).toEqual(expect.arrayContaining([
-            { seat: room.state.players.get(clients[0].sessionId)!.seat, nickname: "Alice", seatToken: token("Alice") },
+            { seat: room.state.players.get(clients[0].sessionId)!.seat, nickname: "Alice", seatToken: token("Alice"), host: true },
             { seat: room.state.players.get(clients[1].sessionId)!.seat, nickname: "Bob", seatToken: token("Bob") },
         ]));
         expect(saved.moves).toEqual([]);
@@ -574,6 +574,54 @@ describe("GameRoom", () => {
         const saved = store.load(room.roomId)!;
         for (const seat of botSeats) expect(saved.moves.filter((m) => m.seat === seat).length).toBeGreaterThan(20);
     }, 120000);
+
+    it("房间从存档建回来以后，房主回来还是房主，能替电脑放初始工坊；房主不在时别人也能替电脑放", async () => {
+        const { room, clients: [alice, bob] } = await roomWith("Alice", "Bob");
+        await alice.request("addBot");
+        await alice.request("start", { setupMode: "draftAll" });
+        const code = room.roomId;
+        expect(store.load(code)!.seats.find((s) => s.nickname === "Alice")).toMatchObject({ host: true });
+        const botSeat = botSeatOf(room);
+        const random = randomFrom(61);
+        const humans = new Map([[room.state.players.get(alice.sessionId)!.seat, alice], [room.state.players.get(bob.sessionId)!.seat, bob]]);
+        // 轮抽拿完，停在第一次轮到电脑放初始工坊
+        let state = await untilHuman(() => alice.request("sync"), botSeat);
+        while (!(isSetupPlacement(state) && actingSeat(state) === botSeat)) {
+            const seat = actingSeat(state);
+            await humans.get(seat)!.request("move", { move: pick(state, getLegalMoves(state, seat), random), version: state.version });
+            state = await untilHuman(() => alice.request("sync"), botSeat);
+        }
+        await alice.leave();
+        await bob.leave();
+        await waitUntilGone(code);
+
+        // Bob 先回来：房主 Alice 还没回来（不在线），Bob 可以替电脑放
+        const bob2 = await colyseus.sdk.create("game", { nickname: "Bob", seatToken: token("Bob"), resume: code });
+        const resumed = colyseus.getRoomById<GameRoom>(code);
+        expect(resumed.state.hostSessionId).not.toBe(bob2.sessionId);
+        await bob2.request("move", { move: getLegalMoves(state, botSeat)[0], version: state.version });
+        expect(store.load(code)!.moves.at(-1)!.seat).toBe(botSeat);
+
+        // Alice 回来：还是房主
+        const alice2 = await colyseus.connectTo(resumed, { nickname: "Alice", seatToken: token("Alice") });
+        expect(resumed.state.hostSessionId).toBe(alice2.sessionId);
+    });
+
+    it("以前的存档没记房主：第一个回来的人当房主", async () => {
+        const { room, clients: [alice] } = await roomWith("Alice");
+        await alice.request("addBot");
+        await alice.request("start", { setupMode: "sets" });
+        const code = room.roomId;
+        const saved = store.load(code)!;
+        expect(saved.seats.some((s) => s.host)).toBe(true);
+        await alice.leave();
+        await waitUntilGone(code);
+        // 把存档里的房主标记去掉，当作以前的存档
+        const db = (store as unknown as { db: { prepare(sql: string): { run(...args: unknown[]): unknown } } }).db;
+        db.prepare("UPDATE games SET seats = ? WHERE code = ?").run(JSON.stringify(saved.seats.map(({ host: _host, ...s }) => s)), code);
+        const back = await colyseus.sdk.create("game", { nickname: "Alice", seatToken: token("Alice"), resume: code });
+        expect(colyseus.getRoomById<GameRoom>(code).state.hostSessionId).toBe(back.sessionId);
+    });
 
     it("2 个电脑的房间：离开以后凭存档建回来，两个电脑都还在", async () => {
         const { room, clients: [alice] } = await roomWith("Alice");
