@@ -3,7 +3,7 @@
 // 每轮开始清空。下面是每张图上八边形的中心和大小（占图的宽度、高度的比例），在图上量的：
 // 用过了在这里盖叉；轮到自己、现在能做时，八边形上亮一圈亮边，直接点就做（SpecialHot）。
 import { createContext, useContext } from "react";
-import type { Move, PlayerState, RuleError, Seat } from "@aoi/engine/aoi";
+import { PALACE_TILES, type Move, type PalaceTileId, type PlayerState, type RuleError, type Seat } from "@aoi/engine/aoi";
 import { assetUrl, type AssetKind } from "./assets.ts";
 
 interface Spot {
@@ -84,9 +84,22 @@ function useSpecialAction(p: PlayerState | undefined, kind: AssetKind, id: strin
     const source = sourceOf(kind, id);
     const moves = ctx.legal.filter((m) => m.t === "specialAction" && m.source === source);
     if (moves.length === 0) return null;
+    // 要选建筑的（宫殿板块 3、4）：点一下，再在地图上选那座建筑
+    if (moves.some((m) => m.t === "specialAction" && m.hex !== undefined)) {
+        return { run: ctx.pickSpecialHex, title: "特殊行动：点一下，再在地图上点一座亮框的建筑" };
+    }
+    // 宫殿板块 4 还有一条"不填格子"的写法：照样用掉这次特殊行动，却什么都不升。
+    // 走到这里说明没有建筑能选，这个特殊行动现在做不了，不让点，免得白白用掉一次主行动
+    if (needsBuilding(kind, id)) return null;
     const direct = moves.find((m) => m.t === "specialAction" && m.hex === undefined);
     if (direct) return { run: () => send(direct), title: "特殊行动：点一下就做" };
-    return { run: ctx.pickSpecialHex, title: "特殊行动：点一下，再在地图上选一座自己的建筑" };
+    return null;
+}
+
+/** 这张图上的特殊行动要不要选一座建筑（宫殿板块 3：学校变回行会；4：工坊升行会） */
+function needsBuilding(kind: AssetKind, id: string | number): boolean {
+    if (kind !== "palace") return false;
+    return PALACE_TILES[Number(id) as PalaceTileId]?.special?.building !== undefined;
 }
 
 /** 这位玩家这一轮用过 kind/id 这张图上的特殊行动了吗 */
