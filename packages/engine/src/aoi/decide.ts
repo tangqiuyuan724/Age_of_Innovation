@@ -44,7 +44,7 @@ export function validateDecide(state: GameState, seat: Seat, id: string, choice:
         case "competency": return validateCompetency(state, seat, choice.tile);
         case "spades":
             if ("skip" in choice) return d.seat === seat ? null : "not-your-decision";
-            return validateSpades(state, seat, choice.hex, choice.build, choice.flight, choice.tunnel);
+            return validateSpades(state, seat, choice.hex, choice.build, choice.flight, choice.tunnel, spadesHow(choice));
         case "bridge":
             if ("skip" in choice) return d.seat === seat ? null : "not-your-decision";
             return validateBridge(state, seat, choice.a, choice.b);
@@ -87,7 +87,7 @@ export function applyDecide(state: GameState, seat: Seat, choice: DecisionChoice
         case "palaceTile": return applyPalaceTile(state, seat, choice.tile);
         case "scienceLevels": return "skip" in choice ? applySkip(state) : applyScienceLevels(state, seat, choice.discipline);
         case "competency": return applyCompetency(state, seat, choice.tile);
-        case "spades": return "skip" in choice ? applySkip(state) : applySpades(state, seat, choice.hex, choice.build, choice.flight, choice.tunnel)
+        case "spades": return "skip" in choice ? applySkip(state) : applySpades(state, seat, choice.hex, choice.build, choice.flight, choice.tunnel, spadesHow(choice))
         case "bridge": return "skip" in choice ? applySkip(state) : applyBridge(state, seat, choice.a, choice.b);
         case "cityTile": return applyCityTile(state, seat, choice.tile);
         case "neutralBuilding": return "skip" in choice ? applySkip(state) : applyNeutralBuilding(state, seat, choice.hex);
@@ -148,14 +148,32 @@ export function spadesBuildCost(p: PlayerState, free: number, distance: number, 
     return addBundles(spadeCost(p, Math.max(0, distance - free)), freeWorkshop ? {} : BUILD_WORKSHOP_COST);
 }
 
+/** 免费铲子回应里的 use / toHome（不填就是 {}） */
+export interface SpadesHow {
+    use?: number;
+    toHome?: boolean;
+}
+function spadesHow(choice: { use?: number; toHome?: boolean }): SpadesHow {
+    return { ...(choice.use === undefined ? {} : { use: choice.use }), ...(choice.toHome === undefined ? {} : { toHome: choice.toHome }) };
+}
+
+/** 这一格改几步：建工坊、付工具改到家园地形都是改到家园地形；填了 use 就改 use 步；都没有就把能用的免费铲子用完 */
+function spadesSteps(free: number, distance: number, build: boolean, how: SpadesHow): number {
+    if (build || how.toHome === true) return distance;
+    return how.use ?? Math.min(free, distance);
+}
+
 /**
- * 免费铲子用在哪一格。build 为真时，改成家园地形后顺带建一个工坊：
- * 免费铲子不够的部分用工具补。不建工坊时只用免费铲子，不能另外买铲子。
+ * 免费铲子用在哪一格。一格有三种用法：
+ *  - 只改造：use 把（不填就是能用的都用上），朝家园地形改几步，不付工具
+ *  - toHome：不建工坊，缺的铲子付工具，直接改成家园地形（只有行动阶段的免费铲子能这样）
+ *  - build：改成家园地形后顺带建一个工坊，缺的铲子付工具
+ * 一格用不完的免费铲子留给下一格；一次免费铲子只能建一座工坊。
  * flight 为真时飞过去（宫殿板块 9），这次改造并建造已经飞过的不能再飞；
  * tunnel 为真时挖隧道过去（鼹鼠），只有行动阶段拿到的铲子能挖，一次改造并建造只能挖一次
  */
 export function validateSpades(
-    state: GameState, seat: Seat, hex: HexId, build: boolean, flight = false, tunnel = false,
+    state: GameState, seat: Seat, hex: HexId, build: boolean, flight = false, tunnel = false, how: SpadesHow = {},
 ): RuleError | null {
     const d = state.pending[0];
     if (d === undefined || d.kind !== "spades") return "wrong-phase";
@@ -169,6 +187,15 @@ export function validateSpades(
     // 已经是家园地形，铲子没地方用；只有蜥蜴的那一次可以直接建工坊（免费铲子作废）
     if (distance === 0 && !(build && d.freeWorkshop === true)) return "invalid-choice";
     if (flight && tunnel) return "bad-move";
+    if (how.use !== undefined) {
+        if (build || how.toHome === true) return "bad-move";
+        if (!Number.isInteger(how.use) || how.use < 1 || how.use > Math.min(d.spades, distance)) return "invalid-choice";
+    }
+    if (how.toHome === true) {
+        if (build) return "bad-move";
+        // 开局、轮末学科奖励的铲子不能另外买铲子
+        if (!d.canBuild && d.built !== true) return "invalid-choice";
+    }
     if (tunnel) {
         if (state.phase !== "actions") return "invalid-choice"; // 开局、科学奖励的铲子不能挖隧道
         if (d.tunneled === true) return "invalid-choice";        // 剩下的铲子不能再挖
@@ -185,6 +212,8 @@ export function validateSpades(
     if (build) {
         if (p.buildingsLeft.workshop === 0) return "limit-reached";
         if (payResources(p, addBundles(spadesBuildCost(p, d.spades, distance, d.freeWorkshop === true), tools)) === null) return "insufficient-resources";
+    } else if (how.toHome === true) {
+        if (payResources(p, addBundles(spadeCost(p, Math.max(0, distance - d.spades)), tools)) === null) return "insufficient-resources";
     } else if (payResources(p, tools) === null) {
         return "insufficient-resources";
     }
@@ -195,14 +224,17 @@ export function validateSpades(
   * 在 hex 用免费铲子，build 为真时顺带建工坊，flight 为真时飞过去，tunnel 为真时挖隧道过去。
  * 一格用不完的铲子排成新的决策，留给下一格；下一格只能改造，不能再建工坊（飞过了不能再飞，挖过了不能再挖）。
  */
-export function applySpades(state: GameState, seat: Seat, hex: HexId, build: boolean, flight = false, tunnel = false): Applied {
+export function applySpades(
+    state: GameState, seat: Seat, hex: HexId, build: boolean, flight = false, tunnel = false, how: SpadesHow = {},
+): Applied {
     const d = state.pending[0];
     if (d.kind !== "spades") throw new Error("队列第一个不是免费铲子");
     const p = state.players[seat];
     const h = state.hexes[hex];
     const distance = terrainDistance(h.terrain, p.homeTerrain);
-    const used = build ? distance : Math.min(d.spades, distance); // 建工坊就一定改到家园地形
-    const terrain = terraformToward(h.terrain, p.homeTerrain, used);
+    const steps = spadesSteps(d.spades, distance, build, how);
+    const used = Math.min(d.spades, steps); // 用掉几把免费铲子；不够的（建工坊、toHome）付工具
+    const terrain = terraformToward(h.terrain, p.homeTerrain, steps);
     const events: GameEvent[] = terrain === h.terrain ? [] : [{ type: "terraformed", seat, hex, from: h.terrain, to: terrain }];
 
     let player = p;
@@ -216,6 +248,10 @@ export function applySpades(state: GameState, seat: Seat, hex: HexId, build: boo
         turn = { ...turn!, builtHexes: [...turn!.builtHexes, hex] };
         events.push({ type: "built", seat, hex, structure: "workshop" });
         events.push({ type: "resources", seat, delta: negateBundle(cost), reason: "build" });
+    } else if (how.toHome === true) {
+        const cost = spadeCost(p, steps - used);
+        player = payResources(p, cost)!;
+        if (steps > used) events.push({ type: "resources", seat, delta: negateBundle(cost), reason: "terraform" });
     }
     if (flight) {
         const flown = payFlight(player);
@@ -230,10 +266,14 @@ export function applySpades(state: GameState, seat: Seat, hex: HexId, build: boo
         rest = [...dug.decisions, ...rest];
     }
 
-    // 一格用不完的铲子留给下一格；蜥蜴的那一次只有一格，用不上的作废
-    const left = d.freeWorkshop === true ? 0 : Math.max(0, d.spades - distance);
+    // 一格用不完的铲子留给下一格：这一格没建工坊的话下一格还能建，建过了就不能再建；
+    // 蜥蜴的那一次只有一格，用不上的作废
+    const left = d.freeWorkshop === true ? 0 : d.spades - used;
     const pending: Decision[] = left > 0
-        ? [{ ...d, id: `${d.id}-rest`, spades: left, canBuild: false, ...(flight ? { flown: true } : {}), ...(tunnel ? { tunneled: true } : {}) }, ...rest]
+        ? [{
+            ...d, id: `${d.id}-rest`, spades: left, canBuild: d.canBuild && !build,
+            ...(build ? { built: true } : {}), ...(flight ? { flown: true } : {}), ...(tunnel ? { tunneled: true } : {}),
+        }, ...rest]
         : rest;
     return {
         state: {

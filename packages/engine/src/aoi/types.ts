@@ -5,7 +5,7 @@
 // 所有类型都必须能直接 JSON 序列化：不用 class、Map、Set、Date。
 // ============================================================
 
-export const CONTRACT_VERSION = 19;
+export const CONTRACT_VERSION = 20;
 
 // ---------- 基础 ----------
 
@@ -493,7 +493,8 @@ export type Decision =
  *      * tunneled：已经挖过一次隧道了（鼹鼠），剩下的铲子不能再挖；
      * freeWorkshop：建工坊不花钱，已经是家园地形的格子也能直接建（蜥蜴组成城市以后的那一次改造并建造）
      */
-    | (DecisionBase & { kind: "spades"; spades: number; canBuild: boolean; flown?: boolean; tunneled?: boolean; freeWorkshop?: boolean })
+    // built：这次免费铲子已经在前面一格建过工坊了（剩下的铲子不能再建，但还能付工具改到家园地形）
+    | (DecisionBase & { kind: "spades"; spades: number; canBuild: boolean; flown?: boolean; tunneled?: boolean; freeWorkshop?: boolean; built?: boolean })
     | (DecisionBase & { kind: "bridge" })   // 建桥
     | (DecisionBase & { kind: "scienceLevels"; levels: number })    // 选科学轨前进
     | (DecisionBase & { kind: "competency"; options: CompetencyId[] })  // 选能力板块
@@ -518,7 +519,10 @@ export type DecisionChoice =
     | { kind: "pickSet"; set: SetupSetId }
     | { kind: "initialWorkshop"; hex: HexId; tower?: boolean } // tower：奥马尔这次放置选放中立塔（占掉一次放置）
     | { kind: "leech"; accept: boolean }
-    | { kind: "spades"; hex: HexId; build: boolean; flight?: boolean; tunnel?: boolean } // flight：飞过去（宫殿板块 9）；tunnel：挖隧道（鼹鼠）
+    // flight：飞过去（宫殿板块 9）；tunnel：挖隧道（鼹鼠）。
+    // use：这一格只用几把免费铲子（朝家园地形改几步，剩下的留给下一格）；toHome：不建工坊，缺的铲子付工具，直接改成家园地形。
+    // 两个都不填：用"剩下的"和"还差几铲"里小的那个数（和以前一样）
+    | { kind: "spades"; hex: HexId; build: boolean; flight?: boolean; tunnel?: boolean; use?: number; toHome?: boolean }
     | { kind: "spades"; skip: true }
     | { kind: "bridge"; a: HexId; b: HexId }
     | { kind: "bridge"; skip: true } // 放弃建桥

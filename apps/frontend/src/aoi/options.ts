@@ -175,11 +175,22 @@ function spadeChoices(state: GameState, seat: Seat, hex: HexId, d: Extract<Decis
         if (!free) return [choice(state, seat, "这里已经是家园地形，铲子用不上", move)];
         return [choice(state, seat, "直接建工坊（不花钱，免费铲子作废）", { t: "decide", id, choice: { kind: "spades", hex, build: true } })];
     }
-    const used = Math.min(spades, distance);
-    const left = Math.max(0, spades - distance);
-    const after = terraformToward(h.terrain, p.homeTerrain, used);
-    const rest = left > 0 ? `，剩 ${left} 把下一格用` : "";
-    const result = [choice(state, seat, `只改造：变成${TERRAIN_NAME[after]}（用 ${used} 把${rest}）`, move)];
+    const most = Math.min(spades, distance);
+    const leftText = (used: number) => (spades - used > 0 ? `，剩 ${spades - used} 把下一格用` : "");
+    const rest = leftText(most);
+    // 只改造：用 1 把、2 把……最多用到"剩下的"和"还差的"里小的那个；用满的那一项就是不填 use 的写法
+    const result: Choice[] = [];
+    for (let k = 1; k <= most; k++) {
+        const after = terraformToward(h.terrain, p.homeTerrain, k);
+        const m: Move = k === most ? move : { t: "decide", id, choice: { kind: "spades", hex, build: false, use: k } };
+        result.push(choice(state, seat, `只改造 ${k} 铲：变成${TERRAIN_NAME[after]}${leftText(k)}`, m));
+    }
+    // 付工具直接改成家园地形、不建工坊：免费铲子不够时才有意义；开局、轮末学科奖励的铲子不行
+    if ((canBuild || d.built === true) && distance > spades) {
+        result.push(choice(state, seat, `付工具改成${TERRAIN_NAME[p.homeTerrain]}，不建工坊（另买 ${distance - spades} 铲）`,
+            { t: "decide", id, choice: { kind: "spades", hex, build: false, toHome: true } },
+            spadeCost(p, distance - spades)));
+    }
     if (canBuild) {
         const bought = Math.max(0, distance - spades);
         result.push(choice(state, seat,

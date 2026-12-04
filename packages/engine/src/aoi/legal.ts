@@ -78,15 +78,19 @@ function decisionMoves(state: GameState, d: Decision): Move[] {
         case "leech":
             return [decide({ kind: "leech", accept: true }), decide({ kind: "leech", accept: false })];
         case "spades":
+            // 每一格：只改造（用完能用的 / 只用 1、2…把）、付工具改到家园地形、改到家园地形并建工坊；各有走过去、飞过去、挖过去
             return [
-                ...landHexes(state).flatMap((hex) => [
-                    decide({ kind: "spades", hex, build: false }),
-                    decide({ kind: "spades", hex, build: true }),
-                    decide({ kind: "spades", hex, build: false, flight: true }),
-                    decide({ kind: "spades", hex, build: true, flight: true }),
-                    decide({ kind: "spades", hex, build: false, tunnel: true }),
-                    decide({ kind: "spades", hex, build: true, tunnel: true }),
-                ]),
+                ...landHexes(state).flatMap((hex) => {
+                    const hows = [
+                        { build: false }, { build: true }, { build: false, toHome: true },
+                        ...Array.from({ length: d.spades - 1 }, (_, i) => ({ build: false, use: i + 1 })),
+                    ];
+                    return hows.flatMap((how) => [
+                        decide({ kind: "spades", hex, ...how }),
+                        decide({ kind: "spades", hex, ...how, flight: true }),
+                        decide({ kind: "spades", hex, ...how, tunnel: true }),
+                    ]);
+                }),
                 decide({ kind: "spades", skip: true }),
             ];
         case "bridge":
