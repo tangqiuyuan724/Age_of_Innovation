@@ -8,6 +8,8 @@ import { factionName } from "../aoi/labels.ts";
 import { clearError, createRoom, joinRoom, recentSeats, rejoinRoom, useOnline, type SavedSeat } from "../net.ts";
 import { CODEX_TOTAL } from "./codex/data.ts";
 import { UPDATES } from "./updates.ts";
+// 二维码图片走 Vite 打包（不放 public/）：打包时重新写出一份带哈希的文件，换了图浏览器也不会用旧缓存
+import qqGroupQr from "./qq-group.png";
 
 /** 首页：大标题横幅，三种玩法，右边是"继续最近的房间"、图鉴入口、更新 */
 export function HomePage() {
@@ -141,11 +143,11 @@ function TestGroup() {
         <section className="ui-panel ui-pad qq-group">
             <h2 className="ui-kicker">加入测试群</h2>
             <div className="qq-group-body">
-                <img src="/community/qq-group.png" alt={`QQ 群「${QQ_GROUP.name}」的二维码`} width={112} height={112} />
+                <img src={qqGroupQr} alt={`QQ 群「${QQ_GROUP.name}」的二维码`} width={112} height={112} />
                 <div className="qq-group-info">
                     <b>{QQ_GROUP.name}</b>
                     <span className="qq-group-number">
-                        群号 <span className="num">{QQ_GROUP.number}</span>
+                        <span className="qq-group-label">群号</span><span className="num">{QQ_GROUP.number}</span>
                         <button type="button" className="ui-btn ui-btn-sm" onClick={() => void copy()}>{copied ? "已复制" : "复制"}</button>
                     </span>
                     <span className="muted">QQ 扫码加群；在手机上可以直接<a href={QQ_GROUP.link} target="_blank" rel="noreferrer">点这里加群</a>。遇到 bug、想要的功能都可以在群里说。</span>
