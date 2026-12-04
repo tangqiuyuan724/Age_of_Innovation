@@ -7,7 +7,7 @@ import { OnlinePlay } from "../aoi/OnlinePlay.tsx";
 import {
     addBot, clearError, joinRoom, leaveRoom, recentSeats, rejoinRoom, removeBot, startGame, useOnline, type BotSpeed, type StartMode,
 } from "../net.ts";
-import { GameSetupForm } from "../ui/GameSetupForm.tsx";
+import { GameSetupForm, type MapChoice } from "../ui/GameSetupForm.tsx";
 
 /** 一个房间最多几个人（和服务器 GameRoom 的 maxClients 一样） */
 const MAX_SEATS = 5;
@@ -98,6 +98,7 @@ function WaitingRoom() {
     const [reverse, setReverse] = useState(false);
     const [rules, setRules] = useState<FactionRules>(OFFICIAL_RULES);
     const [botSpeed, setBotSpeed] = useState<BotSpeed>("normal");
+    const [mapId, setMapId] = useState<MapChoice>("aoi-base");
     const [copied, setCopied] = useState<string | null>(null);
 
     const seats = Object.entries(meta.players).sort(([, a], [, b]) => a.seat - b.seat);
@@ -166,7 +167,7 @@ function WaitingRoom() {
                 {isHost ? (
                     <>
                         <h2 className="panel-heading">开局设置</h2>
-                        <GameSetupForm mode={mode} onMode={setMode} reverse={reverse} onReverse={setReverse} rules={rules} onRules={setRules} />
+                        <GameSetupForm mapId={mapId} onMap={setMapId} mode={mode} onMode={setMode} reverse={reverse} onReverse={setReverse} rules={rules} onRules={setRules} />
                         {botCount > 0 && (
                             <section className="bot-speed">
                                 <h3 className="ui-kicker">电脑速度</h3>
@@ -182,7 +183,7 @@ function WaitingRoom() {
                         )}
                         <button
                             type="button" className="ui-btn ui-btn-primary ui-btn-lg start-btn" disabled={seats.length < 2}
-                            onClick={() => void startGame(mode, rules, reverse, botSpeed)}
+                            onClick={() => void startGame(mode, rules, reverse, botSpeed, mapId)}
                         >
                             {seats.length < 2 ? "至少 2 个座位才能开始（可以加电脑）" : `开始游戏（${seats.length} 人${botCount > 0 ? `，其中 ${botCount} 个电脑` : ""}）`}
                         </button>

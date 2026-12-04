@@ -4,7 +4,7 @@ import {
 } from "@aoi/engine/aoi";
 import { describeBundle } from "./describe.ts";
 import { reasonText, STRUCTURE_NAME, TERRAIN_NAME } from "./labels.ts";
-import { BOARD, boardLabels, hexCenter } from "./mapView.ts";
+import { boardLabels, boardOf, hexCenter } from "./mapView.ts";
 import { hexChoices, terraformSteps } from "./options.ts";
 import { Art } from "./pieces.tsx";
 
@@ -35,6 +35,7 @@ export function HexPanel({ geo, state, hex, name, viewed, actor, send, onClose }
 
     // 格子中心在地图上的位置（百分比），卡片跟着它走
     const c = hexCenter(info.row, info.col);
+    const BOARD = boardOf(geo.id);
     const left = ((c.x - BOARD.x) / BOARD.w) * 100;
     const top = ((c.y - BOARD.y) / BOARD.h) * 100;
     const onRight = left < 58;

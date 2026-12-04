@@ -183,7 +183,7 @@ export type ConversionId =
 export type TerrainCode = "D" | "P" | "S" | "L" | "F" | "M" | "W";
 
 /**
- * 地图定义。rows 的每个字符是一格：地形代码，或 "~" 表示河流。
+ * 地图定义。rows 的每个字符是一格：地形代码，或 "~" 表示河流；"." 表示版图外（不是格子）。
  * 六边形尖头朝上（pointy-top），奇数行（第 2、4、6… 行，即 B、D、F…）整体向右错开半格。
  */
 export interface MapDef {

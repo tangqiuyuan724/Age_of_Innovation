@@ -1,7 +1,14 @@
-// 开局设置：人数（只有本地试玩要选，联机看房间里几个人）、开局方式（轮抽可以选逆序）、派系规则。
+// 开局设置：人数（只有本地试玩要选，联机看房间里几个人）、地图、开局方式（轮抽可以选逆序）、派系规则。
 // 联机房间的房主、本地试玩的开始页都用这一块
 import type { StartMode } from "../net.ts";
 import { FactionRulesField, type FactionRules } from "../aoi/FactionRulesField.tsx";
+
+/** 地图：版图的正反两面（编号和引擎 MAPS 里的一样） */
+export type MapChoice = "aoi-base" | "aoi-small";
+const MAP_CHOICES: { id: MapChoice; name: string; text: string }[] = [
+    { id: "aoi-base", name: "基础地图", text: "版图 3~5 人那一面，81 个陆地格" },
+    { id: "aoi-small", name: "小地图", text: "版图 1~3 人那一面，59 个陆地格，人少时更挤" },
+];
 
 const MODES: { id: StartMode; name: string; text: string }[] = [
     { id: "sets", name: "固定组合", text: "摆 7 组「规划板 + 派系 + 回合奖励板块」，行动顺序倒过来每人选一组" },
@@ -10,6 +17,8 @@ const MODES: { id: StartMode; name: string; text: string }[] = [
 ];
 
 interface Props {
+    mapId: MapChoice;
+    onMap: (mapId: MapChoice) => void;
     mode: StartMode;
     onMode: (mode: StartMode) => void;
     /** 逆序选择：轮抽时后手玩家先拿 */
@@ -22,7 +31,7 @@ interface Props {
     onPlayerCount?: (n: number) => void;
 }
 
-export function GameSetupForm({ mode, onMode, reverse, onReverse, rules, onRules, playerCount, onPlayerCount }: Props) {
+export function GameSetupForm({ mapId, onMap, mode, onMode, reverse, onReverse, rules, onRules, playerCount, onPlayerCount }: Props) {
     return (
         <div className="setup-form">
             {playerCount !== undefined && onPlayerCount && (
@@ -38,6 +47,17 @@ export function GameSetupForm({ mode, onMode, reverse, onReverse, rules, onRules
                     {playerCount === 2 && <p className="muted setup-note">双人局有一个中立派系，终局和你们一起排名区域和学科（它自己不得分）</p>}
                 </section>
             )}
+            <section>
+                <h3 className="ui-kicker">地图</h3>
+                <div className="mode-picks" role="radiogroup" aria-label="地图">
+                    {MAP_CHOICES.map((m) => (
+                        <button key={m.id} type="button" role="radio" aria-checked={mapId === m.id} className={mapId === m.id ? "mode-pick on" : "mode-pick"} onClick={() => onMap(m.id)}>
+                            <b>{m.name}</b>
+                            <span>{m.text}</span>
+                        </button>
+                    ))}
+                </div>
+            </section>
             <section>
                 <h3 className="ui-kicker">开局方式</h3>
                 <div className="mode-picks" role="radiogroup" aria-label="开局方式">

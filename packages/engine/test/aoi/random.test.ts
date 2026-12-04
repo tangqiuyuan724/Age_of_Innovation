@@ -81,8 +81,8 @@ function checkInvariants(state: GameState, label: string) {
 }
 
 /** 打一整局，返回最后的状态和走了几步 */
-function playOut(playerCount: number, setupMode: SetupMode, seed: number, diyBalance = false): { state: GameState; steps: number } {
-    let state = createGame({ playerCount, mapId: "aoi-base", setupMode, diyBalance }, `random-${seed}`);
+function playOut(playerCount: number, setupMode: SetupMode, seed: number, diyBalance = false, mapId = "aoi-base"): { state: GameState; steps: number } {
+    let state = createGame({ playerCount, mapId, setupMode, diyBalance }, `random-${seed}`);
     const random = randomFrom(seed);
     let steps = 0;
     while (state.phase !== "ended") {
@@ -128,6 +128,14 @@ describe("随机对局", () => {
                 }
             });
         });
+    // 小地图（版图 1~3 人那一面）也各打几局；人多一点也能打完
+    [[2, 301], [3, 302], [4, 303]].forEach(([playerCount, seed]) => {
+        it(`${playerCount} 人、小地图、种子 ${seed}：打到第 6 轮结束`, () => {
+            const { state } = playOut(playerCount, { kind: "draft", order: "snake" }, seed, false, "aoi-small");
+            expect(state.round).toBe(6);
+            expect(state.finalScores).toHaveLength(playerCount);
+        });
+    });
     // 开了 DIY 平衡（创新板块用 DIY 版）也各打几局
     [[3, 201], [4, 202], [5, 203]].forEach(([playerCount, seed]) => {
         it(`${playerCount} 人、DIY 平衡、种子 ${seed}：打到第 6 轮结束`, () => {

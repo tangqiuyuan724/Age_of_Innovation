@@ -64,6 +64,8 @@ const StartMessage = z.object({
     reverse: z.boolean().optional(),
     enhanced: z.boolean().optional(),
     diyBalance: z.boolean().optional(),
+    /** 地图：基础地图 aoi-base（版图 3~5 人那一面）/ 小地图 aoi-small（1~3 人那一面），不写是基础地图 */
+    mapId: z.enum(["aoi-base", "aoi-small"]).optional(),
     /** 电脑走得多快，不写是中速 */
     botSpeed: z.enum(["slow", "normal", "fast"]).optional(),
 });
@@ -160,7 +162,7 @@ export class GameRoom extends Room<{ state: RoomMeta }> {
 
             const base = SETUP_MODES[msg.setupMode];
             const setupMode: SetupMode = base.kind === "draft" && msg.reverse === true ? { ...base, order: "reverseSnake" } : base;
-            const options = { playerCount: this.state.players.size, mapId: MAP_ID, setupMode, enhanced: msg.enhanced === true, diyBalance: msg.diyBalance === true };
+            const options = { playerCount: this.state.players.size, mapId: msg.mapId ?? MAP_ID, setupMode, enhanced: msg.enhanced === true, diyBalance: msg.diyBalance === true };
             const seed = randomUUID();   // 种子随机生成，存进存档，重放时用同一个
             const game = createGame(options, seed);
             // 先存档，存成功了才算开局

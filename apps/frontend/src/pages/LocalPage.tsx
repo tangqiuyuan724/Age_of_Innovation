@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { MAPS, type SetupMode } from "@aoi/engine/aoi";
+import type { SetupMode } from "@aoi/engine/aoi";
 import { Shell } from "../app/Shell.tsx";
 import { OFFICIAL_RULES, type FactionRules } from "../aoi/FactionRulesField.tsx";
 import { LocalPlay } from "../aoi/LocalPlay.tsx";
 import { clearNotice, hasSavedGame, resumeSavedGame, startFromMock, startLocalGame, useLocalGame } from "../aoi/localGame.ts";
 import type { StartMode } from "../net.ts";
-import { GameSetupForm } from "../ui/GameSetupForm.tsx";
+import { GameSetupForm, type MapChoice } from "../ui/GameSetupForm.tsx";
 
 /** 三种开局方式在引擎里怎么写 */
 const SETUP_MODES: Record<StartMode, SetupMode> = {
@@ -30,7 +30,7 @@ function LocalStart() {
     // 种子决定这一局的随机结果（派系、板块怎么摆）。同一个种子开出来的局一模一样，方便重现问题
     const [seed, setSeed] = useState(() => `试玩-${Math.floor(Math.random() * 100000)}`);
     const [names, setNames] = useState(["", "", "", "", ""]);
-    const mapId = Object.keys(MAPS)[0];
+    const [mapId, setMapId] = useState<MapChoice>("aoi-base");
     const saved = hasSavedGame();
 
     const start = () => {
@@ -56,7 +56,7 @@ function LocalStart() {
                 <section className="ui-panel ui-pad">
                     <h2 className="panel-heading">开局设置</h2>
                     <GameSetupForm
-                        mode={mode} onMode={setMode} reverse={reverse} onReverse={setReverse} rules={rules} onRules={setRules}
+                        mapId={mapId} onMap={setMapId} mode={mode} onMode={setMode} reverse={reverse} onReverse={setReverse} rules={rules} onRules={setRules}
                         playerCount={playerCount} onPlayerCount={setPlayerCount}
                     />
                 </section>

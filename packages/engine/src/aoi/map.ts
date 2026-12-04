@@ -12,6 +12,7 @@ export function parseMap(def: MapDef): MapGeometry {
     def.rows.forEach((line, row) => {
         [...line].forEach((ch, col) => {
             const id = hexId(row, col);
+            if (ch === ".") return;   // 版图外：不是格子，也不算邻居
             if (ch === "~") {
                 hexes.push({ id, row, col, river: true, terrain: null });
             } else if (ch in TERRAIN_BY_CODE) {

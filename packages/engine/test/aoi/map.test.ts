@@ -29,6 +29,13 @@ describe("解析地图", () => {
         expect(geo.byId["B2"]).toEqual({ id: "B2", row: 1, col: 1, river: true, terrain: null });
     });
 
+    it("\".\" 是版图外：不是格子，也不算邻居", () => {
+        const g = parseMap({ id: "dot", name: "有缺口的地图", rows: [".P", "PP"] });
+        expect(g.byId.A1).toBeUndefined();
+        expect(g.hexes).toHaveLength(3);
+        expect(neighbors(g, "B1")).toEqual(["B2", "A2"]);
+    });
+
     it("不认识的字符报错", () => {
         expect(() => parseMap({ id: "bad", name: "坏地图", rows: ["PX"] })).toThrow();
     });

@@ -12,7 +12,7 @@ import { GameLog, type LogEntry } from "./GameLog.tsx";
 import { HexPanel } from "./HexPanel.tsx";
 import { InnovationBoard } from "./InnovationBoard.tsx";
 import { MapBoard } from "./MapBoard.tsx";
-import { NeutralPanel } from "./NeutralPanel.tsx";
+import { NeutralPanel, NeutralSlot } from "./NeutralPanel.tsx";
 import { boardLabels, mapGeometry, reachableEmpty } from "./mapView.ts";
 import { decisionTargets, passChoices } from "./options.ts";
 import { PlayerBoard } from "./PlayerBoard.tsx";
@@ -331,6 +331,7 @@ export function Table({ state, name, me, actAs, send, sendSeq, log, notice, onCl
                     />
                     {/* 回合轨和行动格叠在地图贴图对应的位置上 */}
                     <RoundTrack state={state} />
+                    <NeutralSlot state={state} />
                     <ActionRow
                         state={state} actor={canAct && !passing ? actor : null} hexName={namer.hex} send={send}
                         sendSeq={sendSeq ?? (send ? (moves) => moves.forEach(send) : undefined)}

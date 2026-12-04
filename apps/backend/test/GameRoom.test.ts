@@ -506,6 +506,19 @@ describe("GameRoom", () => {
         expect(after.some((m) => m.seat === botSeat)).toBe(true);
     });
 
+    it("开局时选地图：不选是基础地图，选了小地图就用小地图；不认识的地图拒绝", async () => {
+        const first = await roomWith("Alice", "Bob");
+        await first.clients[0].request("start", { setupMode: "sets" });
+        expect((await first.clients[0].request("sync")).state!.options.mapId).toBe("aoi-base");
+        const second = await roomWith("Carol", "Dave");
+        await expect(second.clients[0].request("start", { setupMode: "sets", mapId: "nope" as "aoi-small" })).rejects.toThrow();
+        await second.clients[0].request("start", { setupMode: "sets", mapId: "aoi-small" });
+        const state = (await second.clients[0].request("sync")).state!;
+        expect(state.options.mapId).toBe("aoi-small");
+        expect(Object.keys(state.hexes)).toHaveLength(59);
+        expect(store.load(second.room.roomId)!.options.mapId).toBe("aoi-small");
+    });
+
     it("房主加电脑、移走电脑：电脑 1、电脑 2……坐在空座位上；不是房主、开局以后、坐满了都不行", async () => {
         const { room, clients: [alice, bob] } = await roomWith("Alice", "Bob");
         await alice.request("addBot");

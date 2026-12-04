@@ -3,7 +3,7 @@ import { TERRAIN_COLOR } from "./colors.ts";
 import { assetUrl, reportMissing } from "./assets.ts";
 import { STRUCTURE_NAME, TERRAIN_NAME } from "./labels.ts";
 import "./boards.css";
-import { BOARD, HEX_R, HEX_W, LABEL_DY, boardLabels, facingCorner, hexCenter, hexPoints, outlinePath, type ReachableHex } from "./mapView.ts";
+import { HEX_R, HEX_W, boardLabels, boardOf, facingCorner, hexCenter, hexPoints, outlinePath, type ReachableHex } from "./mapView.ts";
 import { useChangedHexes } from "./anim.tsx";
 import { Annex, Piece } from "./pieces.tsx";
 
@@ -27,11 +27,13 @@ interface Props {
 }
 
 /**
- * 地图：底图是一整张地图贴图（地形、河流、格子编号都画在上面），BOARD 记的是它在 SVG 坐标里的位置。
+ * 地图：底图是一整张地图贴图（地形、河流、格子编号都画在上面），BOARD（boardOf）记的是它在 SVG 坐标里的位置。
  * 改造过的格子盖上新地形的图；上面再摆建筑、桥、城市轮廓，以及"能到哪里""现在能点哪里"的提示框
  */
 export function MapBoard({ geo, state, name, reach, targets, selected, onHexClick }: Props) {
     const labels = boardLabels(geo);
+    const BOARD = boardOf(geo.id);
+    const mapUrl = assetUrl("board", BOARD.image);
     const reachById = new Map(reach.map((r) => [r.id, r]));
     const land = geo.hexes.filter((h) => !h.river);
     const color = (seat: Seat) => TERRAIN_COLOR[state.players[seat].homeTerrain];
@@ -47,8 +49,8 @@ export function MapBoard({ geo, state, name, reach, targets, selected, onHexClic
         >
             {/* 第 1 层：底图。开局时的地形、河流、格子编号都在图上 */}
             <image
-                href={assetUrl("board", "map")} x={BOARD.x} y={BOARD.y} width={BOARD.w} height={BOARD.h}
-                preserveAspectRatio="none" onError={() => reportMissing(assetUrl("board", "map"))}
+                href={mapUrl} x={BOARD.x} y={BOARD.y} width={BOARD.w} height={BOARD.h}
+                preserveAspectRatio="none" onError={() => reportMissing(mapUrl)}
             />
 
             {/* 第 2 层：陆地格。改造过的格子盖上新地形的图（图上印的编号被盖住了，自己再写一遍）；
@@ -84,7 +86,7 @@ export function MapBoard({ geo, state, name, reach, targets, selected, onHexClic
                                         href={url} x={c.x - HEX_W / 2} y={c.y - TILE_H / 2} width={HEX_W} height={TILE_H}
                                         preserveAspectRatio="none" onError={() => reportMissing(url)}
                                     />
-                                    <text className="hex-label-board" x={c.x} y={c.y - LABEL_DY}>{labels[h.id]}</text>
+                                    <text className="hex-label-board" x={c.x} y={c.y - BOARD.labelDy}>{labels[h.id]}</text>
                                 </>
                             )}
                             <polygon className="hex-hit" points={hexPoints(c.x, c.y, HEX_R)} />

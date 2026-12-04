@@ -380,6 +380,7 @@ def make_crops(save: Callable[[str, str, Image.Image], None], missing: list[str]
 
 SKIN_DIR = SRC / "贴图"
 SKIN_MAP = "地图.png"        # 1570 × 972：左边是回合轨，下面一排是书本行动和能量行动，中间是地图
+SKIN_MAP_SMALL = "小地图.png"  # 版图背面（1~3 人那一面），也是 1570 × 972，排法和上面一样
 SKIN_SCIENCE = "学科板.png"  # 616 × 968
 SKIN_INNOVATION_DIR = SKIN_DIR / "创新"  # DIY 版创新板块，一块一张，文件名是引擎里的编号：census.png、palace.png……
 # 地图贴图连左边的回合轨、下面一排行动格一起用，只裁掉四周不属于版图的一小圈（最左边一条别的界面、上面一条细边）
@@ -425,6 +426,13 @@ def make_skins(save: Callable[[str, str, Image.Image], None], missing: list[str]
         with Image.open(path) as img:
             board = img.convert("RGBA")
         save("board", "map", board.crop(MAP_CROP))
+
+    path = SKIN_DIR / SKIN_MAP_SMALL
+    if not path.is_file():
+        missing.append(f"贴图/{SKIN_MAP_SMALL}：小地图")
+    else:
+        with Image.open(path) as img:
+            save("board", "mapSmall", img.convert("RGBA").resize((1570, 972), Image.Resampling.LANCZOS).crop(MAP_CROP))
         for terrain, (row, col) in SKIN_TERRAIN_HEXES.items():
             save("terrain", terrain, skin_terrain(board, row, col))
 

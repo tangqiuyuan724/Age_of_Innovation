@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
     BONUS_TILES, BONUS_TILE_IDS, BUILDINGS_TOTAL, FACTIONS, FACTION_IDS, MAPS, PALACE_TILE_IDS,
-    PALACE_TILE_INCOME, PLANNING_DISPLAYS, PLANNING_IDS, STARTING_POWER, TERRAIN_WHEEL, parseMap,
+    PALACE_TILE_INCOME, PLANNING_DISPLAYS, PLANNING_IDS, STARTING_POWER, TERRAIN_WHEEL, bridgeSpots, neighbors, parseMap,
     type BuildingType,
 } from "../../src/aoi/index.ts";
 
@@ -66,6 +66,30 @@ describe("地图", () => {
         const geo = parseMap(MAPS["aoi-base"]);
         expect(geo.rowCount).toBe(9);
         expect(geo.hexes.filter((h) => !h.river)).toHaveLength(81);
+    });
+    describe("aoi-small（版图 1~3 人那一面）", () => {
+        const geo = parseMap(MAPS["aoi-small"]);
+        const land = geo.hexes.filter((h) => !h.river);
+        it("9 行，59 个陆地格；每行陆地格数和版图上印的一样", () => {
+            expect(geo.rowCount).toBe(9);
+            expect(land).toHaveLength(59);
+            const perRow = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((r) => land.filter((h) => h.row === r).length);
+            expect(perRow).toEqual([8, 8, 5, 6, 6, 7, 2, 8, 9]);
+        });
+        it("森林、山脉、沙漠各 9 格，别的 4 种各 8 格", () => {
+            const count = (t: string) => land.filter((h) => h.terrain === t).length;
+            expect(["forest", "mountain", "desert"].map(count)).toEqual([9, 9, 9]);
+            expect(["plains", "lake", "swamp", "wasteland"].map(count)).toEqual([8, 8, 8, 8]);
+        });
+        it("版图外的两格（E1、G1）不是格子，也不算邻居", () => {
+            expect(geo.byId.E1).toBeUndefined();
+            expect(geo.byId.G1).toBeUndefined();
+            expect(neighbors(geo, "F1")).not.toContain("E1");
+        });
+        it("一共 17 处能架桥", () => {
+            const pairs = new Set(land.flatMap((h) => bridgeSpots(geo, h.id).map((o) => [h.id, o].sort().join("-"))));
+            expect(pairs.size).toBe(17);
+        });
     });
 });
 

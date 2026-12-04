@@ -19,7 +19,7 @@ export function mapGeometry(mapId: string): MapGeometry {
     return geo;
 }
 
-/** 现在只有这一张地图 */
+/** 基础地图（版图 3~5 人那一面） */
 export const AOI_BASE: MapGeometry = mapGeometry("aoi-base");
 
 /** 六边形外接圆半径（中心到顶点），单位是 SVG 坐标，不是像素 */
@@ -29,20 +29,47 @@ export const HEX_W = Math.sqrt(3) * HEX_R;
 const PAD = 8;                        // 地图四周留白
 
 /**
- * 底图（board/map：地图贴图只裁掉四周不属于版图的一小圈，1552 × 968 像素）在 SVG 坐标里的位置和大小。
- * 左边的回合轨、下面一排书本行动和能量行动都在图上；我们自己的回合计分板块、书本行动、按钮叠在它们上面（见 boardBox）。
- * 在图上量的：A1 的中心在 (245.5, 102)，左右相邻两格中心隔 99.9 像素，上下相邻两行隔 83.0 像素。
- * 图上的六边形比正六边形扁一点（高只有 96%），所以横竖用不同的比例，把图拉到正好对上 SVG 里的正六边形格子
+ * 底图（地图贴图只裁掉四周不属于版图的一小圈，1552 × 968 像素）的大小。两张地图（版图正反两面）一样大，
+ * 左边的回合轨、下面一排书本行动和能量行动在图上的位置也一样；我们自己的回合计分板块、书本行动、按钮叠在它们上面（见 boardBox）
  */
-export const BOARD_PX = { w: 1552, h: 968, a1x: 245.5, a1y: 102, col: 99.9, row: 83.0 };
-const BOARD_SX = HEX_W / BOARD_PX.col;
-const BOARD_SY = (1.5 * HEX_R) / BOARD_PX.row;
-export const BOARD = {
-    x: PAD + HEX_W / 2 - BOARD_PX.a1x * BOARD_SX,
-    y: PAD + HEX_R - BOARD_PX.a1y * BOARD_SY,
-    w: BOARD_PX.w * BOARD_SX,
-    h: BOARD_PX.h * BOARD_SY,
+export const BOARD_PX = { w: 1552, h: 968 };
+
+/**
+ * 每张地图的底图：图片编号（board/图片编号），以及在图上量的格子位置：
+ * 引擎 A1 格的中心 (a1x, a1y)，左右相邻两格中心隔 col 像素，上下相邻两行隔 row 像素，格子编号印在中心往上 label 像素。
+ * 图上的六边形比正六边形扁一点，所以横竖用不同的比例，把图拉到正好对上 SVG 里的正六边形格子
+ */
+const MAP_ART: Record<string, { image: string; a1x: number; a1y: number; col: number; row: number; label: number }> = {
+    "aoi-base": { image: "map", a1x: 245.5, a1y: 102, col: 99.9, row: 83.0, label: 38 },
+    "aoi-small": { image: "mapSmall", a1x: 368, a1y: 104.7, col: 101.6, row: 85.5, label: 39 },
 };
+
+export interface BoardLayout {
+    /** 底图的图片编号：assetUrl("board", image) */
+    image: string;
+    /** 底图在 SVG 坐标里的位置和大小 */
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    /** 格子上印的编号在格子中心往上多少（SVG 单位） */
+    labelDy: number;
+}
+
+/** 这张地图的底图摆在 SVG 坐标里的哪里 */
+export function boardOf(mapId: string): BoardLayout {
+    const art = MAP_ART[mapId] ?? MAP_ART["aoi-base"];
+    const sx = HEX_W / art.col;
+    const sy = (1.5 * HEX_R) / art.row;
+    return {
+        image: art.image,
+        x: PAD + HEX_W / 2 - art.a1x * sx,
+        y: PAD + HEX_R - art.a1y * sy,
+        w: BOARD_PX.w * sx,
+        h: BOARD_PX.h * sy,
+        labelDy: art.label * sy,
+    };
+}
 
 /**
  * 底图上的一块（单位是底图的像素）换成相对整张地图的百分比位置。
@@ -52,9 +79,6 @@ export function boardBox(x: number, y: number, w: number, h: number): CSSPropert
     const pct = (v: number, total: number) => `${(v / total) * 100}%`;
     return { left: pct(x, BOARD_PX.w), top: pct(y, BOARD_PX.h), width: pct(w, BOARD_PX.w), height: pct(h, BOARD_PX.h) };
 }
-
-/** 格子上印的编号在格子中心往上多少（SVG 单位）：图上是 38 像素 */
-export const LABEL_DY = 38 * BOARD_SY;
 
 /** 格子中心坐标。odd-r 排法：奇数行（B、D、F…）整体右移半格 */
 export function hexCenter(row: number, col: number): { x: number; y: number } {
