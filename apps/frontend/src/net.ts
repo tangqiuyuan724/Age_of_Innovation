@@ -119,7 +119,7 @@ function forget(code: string) {
 
 // ---------- 加入、离开 ----------
 
-/** 开一个房间。bot：人机对战，对手是服务器上随机走的电脑，别人进不来 */
+/** 开一个房间。bot：首页"和电脑打"，房间里先坐一个随机走的电脑（进去以后房主还能加、能移走，朋友也能进来） */
 export async function createRoom(nickname: string, bot = false) {
     const seat = { code: "", nickname, seatToken: newSeatToken() };
     await connect(seat, () => sdk.create("game", { nickname, seatToken: seat.seatToken, ...(bot ? { bot: true } : {}) }));
@@ -329,14 +329,32 @@ function onUndone({ state }: Undone) {
 /** 开局方式：固定组合 / 轮抽 / 全摆轮抽（和服务器 GameRoom.ts 的 StartMessage 一样） */
 export type StartMode = "sets" | "draft" | "draftAll";
 
-/** 房主开局：开局方式，两个派系规则开关（派系强化包、DIY 平衡），逆序选择（轮抽时后手先拿） */
-export async function startGame(setupMode: StartMode, rules: { enhanced: boolean; diyBalance: boolean }, reverse = false) {
+/** 电脑走得多快（和服务器 GameRoom.ts 的 StartMessage 一样） */
+export type BotSpeed = "slow" | "normal" | "fast";
+
+/** 房主开局：开局方式，两个派系规则开关（派系强化包、DIY 平衡），逆序选择（轮抽时后手先拿），电脑走得多快 */
+export async function startGame(setupMode: StartMode, rules: { enhanced: boolean; diyBalance: boolean }, reverse = false, botSpeed: BotSpeed = "normal") {
+    await request((room) => room.request("start", { setupMode, reverse, ...rules, botSpeed }));
+}
+
+/** 房主加一个电脑（坐到第一个空座位上） */
+export async function addBot() {
+    await request((room) => room.request("addBot", {}));
+}
+
+/** 房主移走坐在 seat 号座位上的电脑 */
+export async function removeBot(seat: number) {
+    await request((room) => room.request("removeBot", { seat }));
+}
+
+/** 开局前房主发的请求：出错了把原因写进 error */
+async function request(send: (room: NonNullable<Online["room"]>) => Promise<unknown>) {
     const { room, reconnecting } = get();
     if (!room) return;
     if (reconnecting) return set({ error: RECONNECTING_TEXT });
     set({ error: null });
     try {
-        await room.request("start", { setupMode, reverse, ...rules });
+        await send(room);
     } catch (e) {
         set({ error: requestErrorText(e) });
     }
@@ -395,7 +413,9 @@ export function clearError() {
 
 /** 房间自己的拒绝原因（引擎的拒绝原因在 labels.ts 的 RULE_ERROR_TEXT 里） */
 const ROOM_ERROR_TEXT: Record<string, string> = {
-    "not-host": "只有房主可以开始",
+    "not-host": "只有房主可以做",
+    "not-a-bot": "这个座位上不是电脑",
+    "room-full": "房间满了（最多 5 人）",
     "already-started": "游戏已经开始了",
     "need-2-players": "至少要 2 个人才能开始",
     "not-started": "游戏还没开始",
@@ -423,7 +443,6 @@ function requestErrorText(e: unknown): string {
 function joinErrorText(message: string): string {
     if (message.includes("game-started")) return "这一局已经开始了，新的人进不来。如果你原来就在这一局里，点下面的\"回到房间\"";
     if (message.includes("room-full")) return "房间满了（最多 5 人）";
-    if (message.includes("bot-room")) return "这是别人的人机对战房间，进不来";
     if (message.includes("not found")) return "没有这个房间：房间码输错了，或者大家都离开以后房间已经关了";
     if (message.includes("not-found")) return "这个房间已经关了：还没开局的房间，所有人离开以后就没有了";
     if (message.includes("ECONNREFUSED") || message.includes("Failed to fetch") || message.includes("NetworkError")) {

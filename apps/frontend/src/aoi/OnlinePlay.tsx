@@ -8,7 +8,7 @@ import { Table } from "./Table.tsx";
 
 /**
  * 联机：开局以后的整张桌面（开局前的等人房间在 pages/RoomPage.tsx）。和本地试玩是同一个 Table，只是指令发给服务器，我只能操作自己的座位
- *    （人机对战时还有一个例外：电脑的初始工坊由我来放，那时我替电脑的座位操作）
+ *    （有电脑时还有一个例外：电脑的初始工坊由房主来放，那时房主替电脑的座位操作）
  */
 export function OnlinePlay() {
     const room = useOnline((s) => s.room)!;
@@ -21,10 +21,12 @@ export function OnlinePlay() {
 
     const seats = meta ? Object.values(meta.players) : [];
     const me = meta?.players[room.sessionId]?.seat ?? null;
-    // 人机对战：轮到电脑的开局摆放（初始工坊等）时，我替电脑放
-    const botSeat = seats.find((p) => p.bot)?.seat ?? null;
-    const placingForBot = state !== null && botSeat !== null && isSetupPlacement(state) && state.pending[0].seat === botSeat;
-    const actAs = placingForBot ? botSeat : me;
+    // 轮到电脑的开局摆放（初始工坊等）时，由房主替电脑放
+    const botSeats = seats.filter((p) => p.bot).map((p) => p.seat);
+    const isHost = meta?.hostSessionId === room.sessionId;
+    const botPlacing = state !== null && isSetupPlacement(state) && botSeats.includes(state.pending[0].seat) ? state.pending[0].seat : null;
+    const placingForBot = botPlacing !== null && isHost;
+    const actAs = placingForBot ? botPlacing : me;
     const myTurn = state !== null && actAs !== null && state.phase !== "ended" && actingSeat(state) === actAs;
 
     useTurnTitle(myTurn);
@@ -55,7 +57,8 @@ export function OnlinePlay() {
             tools={
                 <>
                     {reconnecting && <span className="online-status" role="status">连接断了，正在重连…</span>}
-                    {placingForBot && <span className="online-status online-auto" role="status">替电脑放</span>}
+                    {placingForBot && <span className="online-status online-auto" role="status">替{name(botPlacing)}放</span>}
+                    {botPlacing !== null && !isHost && <span className="online-status" role="status">等房主替{name(botPlacing)}放</span>}
                     <span className="online-code" title="房间码">房间 {room.roomId}</span>
                     {state.phase !== "ended" && (
                         <button

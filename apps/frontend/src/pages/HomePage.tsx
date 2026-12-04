@@ -66,7 +66,7 @@ export function HomePage() {
                         <article className="mode" style={{ ["--art" as string]: `url(${assetUrl("faction", "illusionists")})`, ["--pos" as string]: "62% 95%", ["--size" as string]: "300%" }}>
                             <span className="ui-kicker">一个人</span>
                             <h2>和电脑打</h2>
-                            <p>对手随机走，它的初始工坊由你来放</p>
+                            <p>先坐一个随机走的电脑；进了房间还能多加几个，也能叫朋友来</p>
                             <div className="mode-row">
                                 <button type="button" className="ui-btn" disabled={joining} onClick={() => requireName((n) => void createRoom(n, true))}>开始</button>
                             </div>

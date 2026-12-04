@@ -4,11 +4,20 @@ import { requireName, useProfile } from "../app/profile.ts";
 import { href, navigate } from "../app/router.ts";
 import { OFFICIAL_RULES, type FactionRules } from "../aoi/FactionRulesField.tsx";
 import { OnlinePlay } from "../aoi/OnlinePlay.tsx";
-import { clearError, joinRoom, leaveRoom, recentSeats, rejoinRoom, startGame, useOnline, type StartMode } from "../net.ts";
+import {
+    addBot, clearError, joinRoom, leaveRoom, recentSeats, rejoinRoom, removeBot, startGame, useOnline, type BotSpeed, type StartMode,
+} from "../net.ts";
 import { GameSetupForm } from "../ui/GameSetupForm.tsx";
 
 /** 一个房间最多几个人（和服务器 GameRoom 的 maxClients 一样） */
 const MAX_SEATS = 5;
+
+/** 电脑走得多快：慢 / 中 / 快（服务器上每步停 1.5 / 0.8 / 0.2 秒） */
+const BOT_SPEEDS: { id: BotSpeed; name: string; text: string }[] = [
+    { id: "slow", name: "慢", text: "每步停 1.5 秒，看得清电脑走了什么" },
+    { id: "normal", name: "中", text: "每步停 0.8 秒" },
+    { id: "fast", name: "快", text: "每步停 0.2 秒，几个电脑连着走时不用等太久" },
+];
 
 /**
  * #/room/房间码 这一页：
@@ -88,11 +97,12 @@ function WaitingRoom() {
     const [mode, setMode] = useState<StartMode>("sets");
     const [reverse, setReverse] = useState(false);
     const [rules, setRules] = useState<FactionRules>(OFFICIAL_RULES);
+    const [botSpeed, setBotSpeed] = useState<BotSpeed>("normal");
     const [copied, setCopied] = useState<string | null>(null);
 
     const seats = Object.entries(meta.players).sort(([, a], [, b]) => a.seat - b.seat);
     const isHost = meta.hostSessionId === room.sessionId;
-    const vsBot = seats.some(([, p]) => p.bot);
+    const botCount = seats.filter(([, p]) => p.bot).length;
     const link = `${location.origin}${location.pathname}${href({ name: "room", code: room.roomId })}`;
 
     const copy = async () => {
@@ -111,21 +121,17 @@ function WaitingRoom() {
     return (
         <div className="waitroom">
             <section className="ui-panel ui-pad waitroom-left">
-                <span className="ui-kicker">{vsBot ? "人机对战" : "房间"}</span>
+                <span className="ui-kicker">房间</span>
                 <h1 className="room-code">{room.roomId}</h1>
-                {vsBot ? (
-                    <p className="muted">对手是随机走的电脑：它自己选派系、做决定、行动；只有开局放初始工坊时由你替它放。</p>
-                ) : (
-                    <div className="invite">
-                        <input className="field-input" readOnly value={link} onFocus={(e) => e.currentTarget.select()} aria-label="邀请链接" />
-                        <button type="button" className="ui-btn" onClick={() => void copy()}>复制邀请</button>
-                        <p className="muted">{copied ?? "朋友点开链接、起个名字就能进来；也可以在首页输入房间码。"}</p>
-                    </div>
-                )}
+                <div className="invite">
+                    <input className="field-input" readOnly value={link} onFocus={(e) => e.currentTarget.select()} aria-label="邀请链接" />
+                    <button type="button" className="ui-btn" onClick={() => void copy()}>复制邀请</button>
+                    <p className="muted">{copied ?? "朋友点开链接、起个名字就能进来；也可以在首页输入房间码。"}</p>
+                </div>
 
                 <h2 className="ui-kicker seats-title">座位 {seats.length} / {MAX_SEATS}</h2>
                 <ol className="seats">
-                    {Array.from({ length: vsBot ? 2 : MAX_SEATS }, (_, i) => {
+                    {Array.from({ length: MAX_SEATS }, (_, i) => {
                         const entry = seats[i];
                         if (entry === undefined) return <li key={i} className="seat seat-empty"><i>{i + 1}</i>等待加入…</li>;
                         const [id, p] = entry;
@@ -134,6 +140,9 @@ function WaitingRoom() {
                                 <i>{i + 1}</i>
                                 <b>{p.nickname}</b>
                                 {p.bot && <span className="ui-tag">随机走</span>}
+                                {p.bot && isHost && (
+                                    <button type="button" className="ui-btn ui-btn-quiet seat-remove" onClick={() => void removeBot(p.seat)} title={`把${p.nickname}移走`}>移走</button>
+                                )}
                                 {id === meta.hostSessionId && <span className="ui-tag ui-tag-gold">房主</span>}
                                 {id === room.sessionId && <span className="ui-tag ui-tag-accent">你</span>}
                                 {!p.connected && <span className="ui-tag">离线</span>}
@@ -141,7 +150,13 @@ function WaitingRoom() {
                         );
                     })}
                 </ol>
-                <p className="muted waitroom-note">{vsBot ? "" : "开局以后新的人就进不来了。"}刷新页面不会丢座位；关掉了也能在首页"回到房间"。</p>
+                {isHost && seats.length < MAX_SEATS && (
+                    <button type="button" className="ui-btn add-bot" onClick={() => void addBot()}>＋ 加一个电脑</button>
+                )}
+                <p className="muted waitroom-note">
+                    {botCount > 0 ? "电脑随机走：自己选派系、做决定、行动；开局放初始工坊时由房主替它放。" : ""}
+                    开局以后新的人就进不来了。刷新页面不会丢座位；关掉了也能在首页"回到房间"。
+                </p>
                 <button type="button" className="ui-btn ui-btn-quiet" onClick={leave}>离开房间</button>
             </section>
 
@@ -152,11 +167,24 @@ function WaitingRoom() {
                     <>
                         <h2 className="panel-heading">开局设置</h2>
                         <GameSetupForm mode={mode} onMode={setMode} reverse={reverse} onReverse={setReverse} rules={rules} onRules={setRules} />
+                        {botCount > 0 && (
+                            <section className="bot-speed">
+                                <h3 className="ui-kicker">电脑速度</h3>
+                                <div className="ui-seg" role="radiogroup" aria-label="电脑速度">
+                                    {BOT_SPEEDS.map((s) => (
+                                        <button key={s.id} type="button" role="radio" aria-checked={botSpeed === s.id} className={botSpeed === s.id ? "on" : undefined} title={s.text} onClick={() => setBotSpeed(s.id)}>
+                                            {s.name}
+                                        </button>
+                                    ))}
+                                </div>
+                                <p className="muted setup-note">{BOT_SPEEDS.find((s) => s.id === botSpeed)!.text}</p>
+                            </section>
+                        )}
                         <button
                             type="button" className="ui-btn ui-btn-primary ui-btn-lg start-btn" disabled={seats.length < 2}
-                            onClick={() => void startGame(mode, rules, reverse)}
+                            onClick={() => void startGame(mode, rules, reverse, botSpeed)}
                         >
-                            {seats.length < 2 ? "至少 2 个人才能开始" : `开始游戏（${seats.length} 人）`}
+                            {seats.length < 2 ? "至少 2 个座位才能开始（可以加电脑）" : `开始游戏（${seats.length} 人${botCount > 0 ? `，其中 ${botCount} 个电脑` : ""}）`}
                         </button>
                     </>
                 ) : (

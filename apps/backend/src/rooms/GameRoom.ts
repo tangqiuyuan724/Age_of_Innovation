@@ -23,10 +23,16 @@ const RECONNECT_SECONDS = 60;
  * 前端看到它就知道"不是断线，是座位在别的窗口打开了"，不要自动重连（不然两个窗口会来回抢）
  */
 export const SEAT_TAKEN = 4100;
-/** 电脑玩家在 RoomMeta.players 里的键（人的键是 sessionId，不会和它重复） */
-const BOT_ID = "bot";
-/** 电脑玩家的名字 */
+/**
+ * 电脑玩家在 RoomMeta.players 里的键：bot-编号（人的键是 sessionId，不会和它重复）。
+ * 以前一个房间只有一个电脑，键是 "bot"，以前的存档重建时照样认（resume 里按座位重新起键）
+ */
+const BOT_KEY = "bot-";
+/** 电脑玩家的名字：电脑 1、电脑 2…… */
 const BOT_NAME = "电脑";
+/** 电脑每一步之前等多少毫秒：慢 / 中 / 快 */
+const BOT_DELAY: Record<BotSpeed, number> = { slow: 1500, normal: 800, fast: 200 };
+type BotSpeed = "slow" | "normal" | "fast";
 
 /** 这个服务器上现在开着的房间的房间码。同一时间、同一个房间码只能有一个房间 */
 const liveCodes = new Set<string>();
@@ -34,7 +40,7 @@ const liveCodes = new Set<string>();
 /**
  * 创建房间时的参数：
  * resume 是要重建的房间码（服务器重启、所有人都离开以后，凭存档把这一局建回来）；
- * bot 是人机对战：房间里只有创建的人和一个随机走的电脑，别人进不来
+ * bot 是首页"和电脑打"：建好房间先坐一个电脑（以后房主还能加、能移走，别人也能进来）
  */
 const CreateOptions = z.object({
     resume: z.string().regex(/^[A-Z2-9]{5}$/).optional(),
@@ -58,6 +64,16 @@ const StartMessage = z.object({
     reverse: z.boolean().optional(),
     enhanced: z.boolean().optional(),
     diyBalance: z.boolean().optional(),
+    /** 电脑走得多快，不写是中速 */
+    botSpeed: z.enum(["slow", "normal", "fast"]).optional(),
+});
+
+/** 房主加一个电脑：不用带什么 */
+const AddBotMessage = z.object({}).optional();
+
+/** 房主移走一个电脑：它坐的座位号 */
+const RemoveBotMessage = z.object({
+    seat: z.number().int().min(0),
 });
 
 /** 开局消息里的开局方式 → 引擎的 SetupMode */
@@ -114,8 +130,8 @@ function makeRoomCode(): string {
 }
 
 export class GameRoom extends Room<{ state: RoomMeta }> {
-    /** 电脑每一步之前等多少毫秒（太快了人看不清它走了什么）。测试里改成 0 */
-    static botDelayMs = 800;
+    /** 测试用：不是 null 时电脑每一步都等这么多毫秒，不看房主选的速度。测试里改成 0 */
+    static botDelayMs: number | null = null;
     // 5 个座位，再给断线的人留 5 个名额：断线的人在等重连的时候也占一个名额，
     // 房间满了会被自动锁上，锁上以后谁都加不进来，带令牌的人也不行
     maxClients = MAX_PLAYERS * 2;
@@ -135,6 +151,7 @@ export class GameRoom extends Room<{ state: RoomMeta }> {
             if (client.sessionId !== this.state.hostSessionId) return ctx.reject("not-host");
             if (this.state.phase !== "waiting") return ctx.reject("already-started");
             if (this.state.players.size < 2) return ctx.reject("need-2-players");
+            this.state.botSpeed = msg.botSpeed ?? "normal";
 
             // 等人的时候有人走了，座位号会有空当（比如 0、2）。引擎要求座位号是 0、1、2……，重新排一遍
             [...this.state.players.values()]
@@ -161,6 +178,25 @@ export class GameRoom extends Room<{ state: RoomMeta }> {
             return { ok: true };
         }),
 
+        // 房主加一个电脑：坐在第一个空座位上。只能在开局前
+        addBot: validate(AddBotMessage, (client, _msg, ctx) => {
+            if (client.sessionId !== this.state.hostSessionId) return ctx.reject("not-host");
+            if (this.state.phase !== "waiting") return ctx.reject("already-started");
+            if (this.state.players.size >= MAX_PLAYERS) return ctx.reject("room-full");
+            this.addBot(this.nextFreeSeat());
+            return { ok: true };
+        }),
+
+        // 房主移走一个电脑。只能在开局前
+        removeBot: validate(RemoveBotMessage, (client, msg, ctx) => {
+            if (client.sessionId !== this.state.hostSessionId) return ctx.reject("not-host");
+            if (this.state.phase !== "waiting") return ctx.reject("already-started");
+            const key = this.botKeyAt(msg.seat);
+            if (key === undefined) return ctx.reject("not-a-bot");
+            this.state.players.delete(key);
+            return { ok: true };
+        }),
+
         // 玩家的指令。validate() 先用 zod 检查格式，格式不对直接拒绝，不会进到这里
         move: validate(MoveMessage, (client, msg, ctx) => {
             if (!this.game) return ctx.reject("not-started");
@@ -171,7 +207,7 @@ export class GameRoom extends Room<{ state: RoomMeta }> {
             // 版本号对不上：客户端是照着旧局面点的（比如手快点了两下）
             if (msg.version !== this.game.version) return ctx.reject("stale-version");
 
-            const error = this.play(this.seatFor(player.seat), msg.move);
+            const error = this.play(this.seatFor(client.sessionId, player.seat), msg.move);
             if (error) return ctx.reject(error);
             return { version: this.game.version };
         }),
@@ -217,7 +253,7 @@ export class GameRoom extends Room<{ state: RoomMeta }> {
             this.resume(resume);
         } else {
             this.roomId = makeRoomCode();
-            // 人机对战：电脑先坐在 1 号座位，创建的人进来坐 0 号
+            // 和电脑打：电脑先坐在 1 号座位，创建的人进来坐 0 号
             if (bot === true) this.addBot(1);
         }
         liveCodes.add(this.roomId);
@@ -241,7 +277,7 @@ export class GameRoom extends Room<{ state: RoomMeta }> {
         this.steps = steps;
         for (const seat of saved.seats) {
             if (seat.bot === true) {
-                this.addBot(seat.seat);
+                this.addBot(seat.seat, seat.nickname);
                 continue;
             }
             const player = new PlayerMeta();
@@ -271,8 +307,6 @@ export class GameRoom extends Room<{ state: RoomMeta }> {
         // 新来的人只能在开局前坐下。抛出的错误信息前端会收到
         if (this.state.phase !== "waiting") throw new Error("game-started");
         if (this.state.players.size >= MAX_PLAYERS) throw new Error("room-full");
-        // 人机对战的房间只能进一个人
-        if (this.hasBot() && this.state.players.size >= 2) throw new Error("bot-room");
 
         const player = new PlayerMeta();
         player.nickname = nickname;
@@ -313,7 +347,7 @@ export class GameRoom extends Room<{ state: RoomMeta }> {
             }
             if (this.state.hostSessionId === client.sessionId) {
                 // 房主走了，把房主交给剩下的第一个人（电脑不能当房主）
-                const first = [...this.state.players.keys()].find((id) => id !== BOT_ID);
+                const first = [...this.state.players.keys()].find((id) => !id.startsWith(BOT_KEY));
                 this.state.hostSessionId = first ?? "";
             }
         } else {
@@ -344,8 +378,7 @@ export class GameRoom extends Room<{ state: RoomMeta }> {
             const player = this.state.players.get(sessionId)!;
             return { seat: player.seat, nickname: player.nickname, seatToken };
         });
-        const bot = this.state.players.get(BOT_ID);
-        if (bot) seats.push({ seat: bot.seat, nickname: bot.nickname, seatToken: "", bot: true });
+        for (const bot of this.bots()) seats.push({ seat: bot.seat, nickname: bot.nickname, seatToken: "", bot: true });
         return seats;
     }
 
@@ -393,42 +426,63 @@ export class GameRoom extends Room<{ state: RoomMeta }> {
         return null;
     }
 
-    // ---------- 电脑玩家（人机对战） ----------
+    // ---------- 电脑玩家（房主加的，随机走） ----------
 
-    /** 电脑坐到 seat 号座位上。电脑一直算在线，没有令牌 */
-    private addBot(seat: Seat) {
+    /**
+     * 电脑坐到 seat 号座位上。电脑一直算在线，没有令牌。
+     * 名字不给的话起"电脑 N"，N 是还没被别的电脑用掉的最小编号
+     */
+    private addBot(seat: Seat, nickname?: string) {
+        const names = new Set(this.bots().map((b) => b.nickname));
+        let n = 1;
+        while (names.has(`${BOT_NAME} ${n}`)) n++;
+        let k = 0;
+        while (this.state.players.has(`${BOT_KEY}${k}`)) k++;
         const bot = new PlayerMeta();
-        bot.nickname = BOT_NAME;
+        bot.nickname = nickname ?? `${BOT_NAME} ${n}`;
         bot.seat = seat;
         bot.bot = true;
-        this.state.players.set(BOT_ID, bot);
+        this.state.players.set(`${BOT_KEY}${k}`, bot);
     }
 
-    private hasBot(): boolean {
-        return this.state.players.has(BOT_ID);
+    /** 房间里所有的电脑 */
+    private bots(): PlayerMeta[] {
+        return [...this.state.players.values()].filter((p) => p.bot);
+    }
+
+    /** 坐在 seat 号座位上的电脑的键；那里不是电脑返回 undefined */
+    private botKeyAt(seat: Seat): string | undefined {
+        return [...this.state.players.entries()].find(([, p]) => p.bot && p.seat === seat)?.[0];
+    }
+
+    /** seat 号座位上是不是电脑 */
+    private isBotSeat(seat: Seat): boolean {
+        return this.botKeyAt(seat) !== undefined;
     }
 
     /**
      * 人发来的指令替哪个座位走：
-     * 开局摆放（初始工坊、奥马尔的塔、僧侣的大学）轮到电脑时，由人替电脑放；别的时候就是人自己的座位
+     * 开局摆放（初始工坊、奥马尔的塔、僧侣的大学）轮到电脑时，由房主替电脑放；别的时候就是人自己的座位
      */
-    private seatFor(seat: Seat): Seat {
-        const bot = this.state.players.get(BOT_ID);
-        if (bot && this.game && isSetupPlacement(this.game) && this.game.pending[0].seat === bot.seat) return bot.seat;
-        return seat;
+    private seatFor(sessionId: string, seat: Seat): Seat {
+        if (sessionId !== this.state.hostSessionId || !this.game || !isSetupPlacement(this.game)) return seat;
+        const placing = this.game.pending[0].seat;
+        return this.isBotSeat(placing) ? placing : seat;
     }
 
     /**
-     * 局面变了以后调用：现在轮到电脑（而且不是要人替它摆放的决定），就过一会儿让电脑走一步。
+     * 局面变了以后调用：现在轮到电脑（而且不是要房主替它摆放的决定），就过一会儿让电脑走一步。
+     * 几个电脑连着轮到时，一个走完 play 里又调用这里，下一个接着走。
      * 先取消还没走的那一步：撤销以后局面变了，要重新看轮到谁
      */
     private scheduleBot() {
         this.botTimer?.clear();
         this.botTimer = null;
-        const bot = this.state.players.get(BOT_ID);
-        if (!bot || !this.game || this.game.phase === "ended") return;
-        if (this.state.activeSeat !== bot.seat || isSetupPlacement(this.game)) return;
-        this.botTimer = this.clock.setTimeout(() => this.botMove(bot.seat), GameRoom.botDelayMs);
+        if (!this.game || this.game.phase === "ended") return;
+        const seat = this.state.activeSeat;
+        if (seat < 0 || !this.isBotSeat(seat) || isSetupPlacement(this.game)) return;
+        const delay = GameRoom.botDelayMs ?? BOT_DELAY[this.state.botSpeed as BotSpeed] ?? BOT_DELAY.normal;
+        this.botTimer = this.clock.setTimeout(() => this.botMove(seat), delay);
     }
 
     /** 电脑走一步：从能走的指令里随机挑一条（引擎的 pickRandomMove） */

@@ -263,6 +263,9 @@ body:has(.site) { margin: 0; max-width: none; padding: 0; background: #0B1018; }
 .seat-offline { opacity: .6; }
 @keyframes seat-in { from { opacity: 0; transform: translateX(-8px); } }
 .waitroom-note { font-size: 12.5px; }
+.seat-remove { margin-left: auto; height: 26px; padding: 0 10px; font-size: 12px; }
+.waitroom-left > .add-bot { justify-self: start; }
+.bot-speed { margin-top: 14px; display: grid; gap: 6px; }
 .waitroom-left > .ui-btn-quiet { justify-self: start; }
 .waitroom-guest { display: grid; justify-items: center; gap: 10px; padding: 60px 20px; text-align: center; }
 .start-btn { width: 100%; margin-top: 18px; }
