@@ -41,7 +41,7 @@ export const BOARD_PX = { w: 1552, h: 968 };
  */
 const MAP_ART: Record<string, { image: string; a1x: number; a1y: number; col: number; row: number; label: number }> = {
     "aoi-base": { image: "map", a1x: 245.5, a1y: 102, col: 99.9, row: 83.0, label: 38 },
-    "aoi-small": { image: "mapSmall", a1x: 368, a1y: 104.7, col: 101.6, row: 85.5, label: 39 },
+    "aoi-small": { image: "mapSmall", a1x: 368, a1y: 104.7, col: 101.6, row: 84.8, label: 39 },
 };
 
 export interface BoardLayout {
