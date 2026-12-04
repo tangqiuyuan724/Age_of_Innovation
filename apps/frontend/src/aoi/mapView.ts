@@ -41,7 +41,8 @@ export const BOARD_PX = { w: 1552, h: 968 };
  */
 const MAP_ART: Record<string, { image: string; a1x: number; a1y: number; col: number; row: number; label: number }> = {
     "aoi-base": { image: "map", a1x: 245.5, a1y: 102, col: 99.9, row: 83.0, label: 38 },
-    "aoi-small": { image: "mapSmall", a1x: 368, a1y: 104.7, col: 101.6, row: 84.8, label: 39 },
+    // 小地图的数字是拿版图上白色格线拟合出来的（让画出的六边形边和格线重合得最多）
+    "aoi-small": { image: "mapSmall", a1x: 368, a1y: 103, col: 100.9, row: 84.9, label: 37 },
 };
 
 export interface BoardLayout {
