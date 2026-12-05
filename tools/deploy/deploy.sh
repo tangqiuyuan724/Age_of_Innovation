@@ -25,8 +25,8 @@ npm test --silent
 step "打包网页"
 npm run build -w apps/frontend
 
-step "部署前先备份一下服务器上的存档"
-remote "test -f $AOI_ROOT/current/tools/deploy/server-backup.sh && bash $AOI_ROOT/current/tools/deploy/server-backup.sh || echo 第一次部署，没有要备份的"
+step "部署前先把服务器上的存档备份到这台 Mac 的 backups/"
+backup_to_mac
 
 step "上传代码和网页 → $AOI_ROOT/releases/$release"
 remote "mkdir -p $AOI_ROOT/releases/$release/web"

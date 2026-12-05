@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # 在服务器上运行：把存档复制一份到 /srv/aoi/backups/，只留最近 30 份。
-# 每天凌晨 4 点自动跑一次；deploy.sh、restore.sh 动存档之前也会先跑一次。
+# 每 3 天凌晨 4 点自动跑一次（定时任务在 server-setup.sh 里设的）；restore.sh 换存档之前也会先跑一次。
+# deploy.sh 部署前的备份不走这里：直接下载到你 Mac 的 backups/，服务器上不留（见 common.sh 的 backup_to_mac）。
 set -euo pipefail
 
 DB=/srv/aoi/data/aoi.sqlite

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 在服务器上运行（setup-server.sh 会把它传上去，用 sudo 运行）。
-# 把一台新装的 Ubuntu 准备好：装 Node、pm2、Caddy、sqlite3，开防火墙，建目录，设每天备份。
+# 把一台新装的 Ubuntu 准备好：装 Node、pm2、Caddy、sqlite3，开防火墙，建目录，设定时备份（每 3 天一次）。
 # 重复运行也没关系：已经做过的步骤会跳过。
 set -euo pipefail
 
@@ -84,8 +84,9 @@ chmod 755 "$AOI_ROOT" "$AOI_ROOT/releases"          # Caddy 要能读到网页�
 chmod 750 "$AOI_ROOT/data" "$AOI_ROOT/backups"      # 存档只有自己能看
 ls -l "$AOI_ROOT"
 
-step "每天凌晨 4 点备份一次存档"
-cron_line="0 4 * * * bash $AOI_ROOT/current/tools/deploy/server-backup.sh >> $AOI_ROOT/backups/backup.log 2>&1"
+# 第三格 */3：每个月的 1、4、7 … 28、31 号。月底到下个月 1 号会隔得短一点（多备份一次，没坏处）
+step "每 3 天凌晨 4 点备份一次存档"
+cron_line="0 4 */3 * * bash $AOI_ROOT/current/tools/deploy/server-backup.sh >> $AOI_ROOT/backups/backup.log 2>&1"
 ( crontab -u "$AOI_USER" -l 2>/dev/null | grep -v 'server-backup.sh' || true; echo "$cron_line" ) | crontab -u "$AOI_USER" -
 crontab -u "$AOI_USER" -l
 
