@@ -99,7 +99,8 @@ export function CityAndPalaceTiles({ state, choosingCity, choosingPalace, send }
         <section className="supply" aria-label="城市板块和宫殿板块">
             <h3 className="supply-title">城市板块{choosingCity && <span className="supply-hint">点一种拿走</span>}</h3>
             <ul className="city-row">
-                {CITY_TILES_IN_ORDER.map((id) => {
+                {/* 开了过去与未来扩展才有"6 分 + 1 解锁"那一叠（没开扩展时引擎里没记它） */}
+                {[...CITY_TILES_IN_ORDER, ...(left.unlock !== undefined ? ["unlock" as const] : [])].map((id) => {
                     const count = left[id];
                     const can = choosingCity !== null && send !== undefined && choosingCity.options.includes(id);
                     const text = `${CITY_TILE_LABEL[id]}，再拿 1 把钥匙${count === undefined ? "" : `。还剩 ${count} 张`}`;

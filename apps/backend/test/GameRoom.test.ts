@@ -110,6 +110,19 @@ describe("GameRoom", () => {
         expect([off.enhanced, off.diyBalance]).toEqual([false, false]);
     });
 
+    it("开局可以选用过去与未来扩展；不选就是不用", async () => {
+        const first = await roomWith("Alice", "Bob");
+        await first.clients[0].request("start", { setupMode: "sets", expansion: true });
+        const on = (await first.clients[0].request("sync")).state!;
+        expect(on.options.expansion).toBe(true);
+        expect(on.board.cityTilesLeft.unlock).toBe(3);
+        const second = await roomWith("Carol", "Dave");
+        await second.clients[0].request("start", { setupMode: "sets" });
+        const off = (await second.clients[0].request("sync")).state!;
+        expect(off.options.expansion).toBe(false);
+        expect(off.board.competenciesOut).toEqual([]);
+    });
+
     it("只有一个人不能开局", async () => {
         const { clients: [alice] } = await roomWith("Alice");
         await expect(alice.request("start", { setupMode: "sets" })).rejects.toMatchObject({ reason: "need-2-players" });

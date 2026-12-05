@@ -1,5 +1,5 @@
 import { CITY_MIN_BUILDINGS, CITY_MIN_POWER, DISCIPLINES, STRUCTURE_POWER } from "./constants.js";
-import { CITY_TILES, CITY_TILE_IDS } from "./content/cityTiles.js";
+import { ALL_CITY_TILE_IDS, CITY_TILES } from "./content/cityTiles.js";
 import { PALACE_TILES } from "./content/palaceTiles.js";
 import { activePalace } from "./palace.js";
 import { groupHexes, isAdjacent, neighbors } from "./map.js";
@@ -140,7 +140,7 @@ function joinCity(hexes: Record<HexId, HexState>, ids: HexId[], cityId: number):
 
 /** 新城市选城市板块的决策。城市板块被拿光的那种不能选；全部拿光了返回 null（21 张，实际上拿不完） */
 function cityTileDecision(state: GameState, seat: Seat, cityId: number): Decision | null {
-    const options = CITY_TILE_IDS.filter((t) => state.board.cityTilesLeft[t] > 0);
+    const options = ALL_CITY_TILE_IDS.filter((t) => (state.board.cityTilesLeft[t] ?? 0) > 0);
     return options.length === 0 ? null : { id: `city-${cityId}`, seat, kind: "cityTile", cityId, options };
 }
 
@@ -190,7 +190,7 @@ export function validateCityTile(state: GameState, seat: Seat, tile: CityTileId)
     if (d === undefined || d.kind !== "cityTile") return "wrong-phase";
     if (d.seat !== seat) return "not-your-decision";
     if (!d.options.includes(tile)) return "invalid-choice";
-    if (state.board.cityTilesLeft[tile] <= 0) return "tile-unavailable";
+    if ((state.board.cityTilesLeft[tile] ?? 0) <= 0) return "tile-unavailable";
     return null;
 }
 
@@ -214,7 +214,7 @@ export function applyCityTile(state: GameState, seat: Seat, tile: CityTileId): A
         ...state,
         players: state.players.map((q) => (q.seat === seat ? after : q)),
         cities: state.cities.map((c) => (c.id === d.cityId ? { ...c, tile } : c)),
-        board: { ...state.board, cityTilesLeft: { ...left, [tile]: left[tile] - 1 } },
+        board: { ...state.board, cityTilesLeft: { ...left, [tile]: (left[tile] ?? 0) - 1 } },
         pending: [...extra, ...state.pending.slice(1)],
     };
     const events: GameEvent[] = [

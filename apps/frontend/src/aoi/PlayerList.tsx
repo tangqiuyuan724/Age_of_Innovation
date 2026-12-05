@@ -5,7 +5,7 @@ import {
 import { AnimatedNumber } from "./anim.tsx";
 import { describeBundle } from "./describe.ts";
 import { TERRAIN_COLOR } from "./colors.ts";
-import { BookIcon, CoinIcon, KeyIcon, PowerIcon, ToolIcon } from "./icons.tsx";
+import { BookIcon, CoinIcon, KeyIcon, PowerIcon, ToolIcon, UnlockIcon } from "./icons.tsx";
 import { BOOK_NAME, DISCIPLINE_NAME, TERRAIN_NAME, factionName } from "./labels.ts";
 import { BridgeIcon, FactionToken, ScholarIcon } from "./pieces.tsx";
 
@@ -117,6 +117,10 @@ function Holdings({ p, color, status, on, area, base, note, bonus }: {
                 <span title="工具" className="pcard-tools"><ToolIcon size={16} /><b className="num"><AnimatedNumber value={p.tools} /></b></span>
                 <span title="金币"><CoinIcon size={16} /><b className="num"><AnimatedNumber value={p.coins} /></b></span>
                 <span title="手上的学者"><ScholarIcon color={color} size={16} /><b className="num"><AnimatedNumber value={p.scholars} /></b></span>
+                {/* 解锁（过去与未来扩展）：有才显示 */}
+                {p.unlocks > 0 && (
+                    <span title="手上的解锁：主行动之前可以用 1 个，拿掉一个行动格上的叉"><UnlockIcon size={16} /><b className="num"><AnimatedNumber value={p.unlocks} /></b></span>
+                )}
             </span>
 
             <span className="pcard-books">

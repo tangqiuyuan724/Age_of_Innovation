@@ -50,6 +50,10 @@ export const STARTING_POWER: Record<Terrain, PowerBowls> = {
 export const STARTING_VP = 20;
 export const SCHOLARS_TOTAL = 7;
 export const BRIDGES_TOTAL = 3;
+/** 过去与未来扩展：解锁的公共储备一共几个 */
+export const UNLOCKS_TOTAL = 9;
+/** 过去与未来扩展：能力板块展示区摆几种（17 种里随机拿掉 5 种） */
+export const COMPETENCY_SLOTS = 12;
 /** 每人最多研发 3 块创新板块（规划板右边只有 3 格）；还没建宫殿的人研发时另付 5 金币。来源：规则书"研发创新" */
 export const MAX_INNOVATIONS = 3;
 export const INNOVATION_COINS_WITHOUT_PALACE = 5;

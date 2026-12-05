@@ -1,6 +1,6 @@
 // 开局：摆版图、选规划板和派系（固定组合或轮抽两种方式）、放初始工坊。
 import {
-    AREA_SCORE_TILES, BRIDGES_TOTAL, BUILDINGS_TOTAL, COMPETENCY_COPIES, DISCIPLINES, DRAFT_EXTRA, DRAFT_PLANNING, SCHOLARS_TOTAL, STARTING_POWER,
+    AREA_SCORE_TILES, BRIDGES_TOTAL, BUILDINGS_TOTAL, COMPETENCY_COPIES, COMPETENCY_SLOTS, DISCIPLINES, DRAFT_EXTRA, DRAFT_PLANNING, SCHOLARS_TOTAL, STARTING_POWER,
     STARTING_VP,
 } from "./constants.js";
 import { BONUS_TILE_IDS } from "./content/bonusTiles.js";
@@ -10,8 +10,8 @@ import { PALACE_TILE_ALWAYS, PALACE_TILE_IDS } from "./content/palaceTiles.js";
 import { PLANNING_DISPLAYS, PLANNING_IDS } from "./content/planning.js";
 import { BOOK_ACTION_IDS } from "./content/tiles.js";
 import { FINAL_ROUND_SCORE_IDS, ROUND_SCORE_IDS, pickFinalRoundScore, pickRoundScores } from "./content/roundScores.js";
-import { CITY_TILE_COPIES, CITY_TILE_IDS } from "./content/cityTiles.js";
-import { COMPETENCY_IDS, layCompetencies } from "./content/competencies.js";
+import { ALL_CITY_TILE_IDS, CITY_TILE_COPIES, CITY_TILE_IDS } from "./content/cityTiles.js";
+import { COMPETENCY_IDS, EXPANSION_COMPETENCY_IDS, layCompetencies } from "./content/competencies.js";
 import { INNOVATION_IDS, layInnovations } from "./content/innovations.js";
 import { competencyOptions } from "./competency.js";
 import { factionOf } from "./faction.js";
@@ -87,7 +87,11 @@ export function createGame(options: SetupOptions, seed: string): GameState {
     const roundScores = pickRoundScores(take(ROUND_SCORE_IDS));
     // 终局回合计分板块不能和第 6 轮的回合计分板块是同一种建筑
     const finalRoundScore = pickFinalRoundScore(take(FINAL_ROUND_SCORE_IDS), roundScores[5]);
-    const competencyGrid = layCompetencies(take(COMPETENCY_IDS));
+    // 能力板块：没开扩展时洗基础的 12 种（和以前一样）；开了扩展时连扩展的一起洗，取前 12 种，剩下的这局不用
+    const expansion = options.expansion === true;
+    const competencyOrder = take(expansion ? [...COMPETENCY_IDS, ...EXPANSION_COMPETENCY_IDS] : COMPETENCY_IDS);
+    const competencyGrid = layCompetencies(competencyOrder);
+    const competenciesOut = competencyOrder.slice(COMPETENCY_SLOTS);
     // 创新板块最后洗：放在别的东西后面，同一个种子开出来的局别的地方都和以前一样
     const innovationDisplay = layInnovations(take(INNOVATION_IDS), n);
     // 双人局再抽一块区域计分板块，摆好中立派系（twoPlayer.ts）。放在最后抽，3~5 人局开出来的和以前一样
@@ -121,9 +125,16 @@ export function createGame(options: SetupOptions, seed: string): GameState {
             bonusTiles: bonusOnBoard.map((id) => ({ id, coins: 1 })),
             innovationDisplay,
             competencyGrid,
-            competenciesLeft: Object.fromEntries(COMPETENCY_IDS.map((id) => [id, COMPETENCY_COPIES])) as Record<CompetencyId, number>,
+            // 只记这局洗进来的那几种（没开扩展时和以前一样是基础的 12 种）；拿掉的 5 种是 0
+            competenciesLeft: Object.fromEntries(
+                competencyOrder.map((id) => [id, competenciesOut.includes(id) ? 0 : COMPETENCY_COPIES]),
+            ) as Partial<Record<CompetencyId, number>>,
+            competenciesOut,
             palaceTilesAvailable: palaceTiles,
-            cityTilesLeft: Object.fromEntries(CITY_TILE_IDS.map((id) => [id, CITY_TILE_COPIES])) as Record<CityTileId, number>,
+            // 开了扩展才有扩展的城市板块（没开扩展时和以前一样只有基础的 7 种）
+            cityTilesLeft: Object.fromEntries(
+                (expansion ? ALL_CITY_TILE_IDS : CITY_TILE_IDS).map((id) => [id, CITY_TILE_COPIES]),
+            ) as Partial<Record<CityTileId, number>>,
             neutral,
         },
         finalScores: null,
@@ -325,6 +336,7 @@ export function createPlayer(seat: Seat, choice: SetupChoice, rules: FactionRule
         bonusTile: choice.bonusTile,
         specialsUsed: [],
         annexes: faction.startAnnexes,
+        unlocks: 0,
         passed: false,
     };
     // 任选颜色的书（荒地）在这里先不加，放完工坊后再让玩家选

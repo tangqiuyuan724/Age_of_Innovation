@@ -6,7 +6,7 @@ import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatedNumber, usePrevious } from "./anim.tsx";
 import { PlayContext, SpecialHot, SpecialHotSvg, UsedX, UsedXSvg, specialUsed } from "./specials.tsx";
 import { TERRAIN_COLOR } from "./colors.ts";
-import { assetUrl, innovationArt, reportMissing } from "./assets.ts";
+import { assetUrl, factionArt, innovationArt, reportMissing } from "./assets.ts";
 import { describeBundle, factionTitle, innovationTitle, palaceTitle } from "./describe.ts";
 import { AnyBookIcon, BookIcon, CoinIcon, KeyIcon, PowerIcon, ToolIcon } from "./icons.tsx";
 import { BONUS_TILE_LABEL, BOOK_NAME, CITY_TILE_LABEL, COMPETENCY_LABEL, STRUCTURE_NAME, TERRAIN_NAME, factionName, reasonText } from "./labels.ts";
@@ -120,10 +120,10 @@ export function PlayerBoard({ p, name, isMe, options, income, incomeNote, bonus 
 
                 <g>
                     <title>{factionTitle(p.faction, options)}</title>
-                    <image href={assetUrl(options.diyBalance === true ? "factionDiy" : "faction", p.faction)} {...xywh(FACTION_AREA)} preserveAspectRatio="xMidYMid meet" className="pboard-faction" />
-                    {specialUsed(p, options.diyBalance === true ? "factionDiy" : "faction", p.faction)
-                        && <UsedXSvg kind={options.diyBalance === true ? "factionDiy" : "faction"} id={p.faction} box={FACTION_AREA} />}
-                    <SpecialHotSvg p={p} kind={options.diyBalance === true ? "factionDiy" : "faction"} id={p.faction} box={FACTION_AREA} />
+                    <image href={assetUrl(factionArt(options, p.faction), p.faction)} {...xywh(FACTION_AREA)} preserveAspectRatio="xMidYMid meet" className="pboard-faction" />
+                    {specialUsed(p, factionArt(options, p.faction), p.faction)
+                        && <UsedXSvg kind={factionArt(options, p.faction)} id={p.faction} box={FACTION_AREA} />}
+                    <SpecialHotSvg p={p} kind={factionArt(options, p.faction)} id={p.faction} box={FACTION_AREA} />
                 </g>
 
                 {/* 两条轨道上的标记：放在每级左边那一格（升到这一级拿的奖励）上。能推进时，下一格亮亮圈，点一下就推进 */}
@@ -276,7 +276,7 @@ function Owned({ p, color }: { p: PlayerState; color: string }) {
                     ))}
                 </div>
             </div>
-            {(p.competencies.length > 0 || p.cityTiles.length > 0 || p.annexes > 0) && (
+            {(p.competencies.length > 0 || p.cityTiles.length > 0 || p.annexes > 0 || p.unlocks > 0) && (
                 <ul className="owned-tiles" aria-label="能力板块、城市板块和附楼">
                     {p.competencies.map((c) => (
                         <li key={c} className="special-host owned-comp">
@@ -293,6 +293,16 @@ function Owned({ p, color }: { p: PlayerState; color: string }) {
                     {p.annexes > 0 && (
                         <li className="pboard-pile owned-annex" title={`手上的附楼：${p.annexes} 个。点地图上自己的建筑放附楼（用一次主行动）`} aria-label={`手上的附楼 ${p.annexes} 个`}>
                             {Array.from({ length: p.annexes }, (_, i) => <AnnexIcon key={i} size={34} />)}
+                        </li>
+                    )}
+                    {/* 解锁（过去与未来扩展）：一个一个摆出来 */}
+                    {p.unlocks > 0 && (
+                        <li
+                            className="pboard-pile owned-unlock"
+                            title={`手上的解锁：${p.unlocks} 个。轮到自己、做主行动之前，可以用 1 个拿掉一个行动格上的叉（盖着叉的行动格会亮）`}
+                            aria-label={`手上的解锁 ${p.unlocks} 个`}
+                        >
+                            {Array.from({ length: p.unlocks }, (_, i) => <Art key={i} kind="token" id="unlock" alt="" className="owned-unlock-token" />)}
                         </li>
                     )}
                 </ul>

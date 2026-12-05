@@ -20,9 +20,15 @@ export const CITY_TILES: Record<CityTileId, CityTileDef> = {
     levels: { id: "levels", gain: { vp: 7 }, levels: 1 },
     power: { id: "power", gain: { vp: 8, power: 8 } },
     scholar: { id: "scholar", gain: { vp: 8, scholars: 1 } },
+    unlock: { id: "unlock", gain: { vp: 6, unlocks: 1 } },
 };
 
-export const CITY_TILE_IDS = Object.keys(CITY_TILES) as CityTileId[];
+/** 基础游戏的 7 种 */
+export const CITY_TILE_IDS: readonly CityTileId[] = ["tools", "spades", "books", "coins", "levels", "power", "scholar"];
+/** 过去与未来扩展的城市板块（开了扩展才有，也是每种 3 张） */
+export const EXPANSION_CITY_TILE_IDS: readonly CityTileId[] = ["unlock"];
+/** 所有城市板块（基础 + 扩展）。选城市板块时按这个顺序列出还有剩的 */
+export const ALL_CITY_TILE_IDS: readonly CityTileId[] = [...CITY_TILE_IDS, ...EXPANSION_CITY_TILE_IDS];
 
 /** 每种城市板块有几张 */
 export const CITY_TILE_COPIES = 3;

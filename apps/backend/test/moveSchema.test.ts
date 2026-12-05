@@ -68,6 +68,23 @@ describe("MoveSchema：指令的格式检查", () => {
         }
     });
 
+    it("用解锁（过去与未来扩展）", () => {
+        const good: Move[] = [
+            { t: "unlock", space: { kind: "power", id: "coins7" } },
+            { t: "unlock", space: { kind: "book", id: "power5" } },
+            { t: "unlock", space: { kind: "special", source: "faction" } },
+            { t: "decide", id: "c", choice: { kind: "competency", tile: "bookUnlock" } },
+            { t: "decide", id: "c", choice: { kind: "cityTile", tile: "unlock" } },
+        ];
+        for (const move of good) expect(MoveSchema.parse(move)).toEqual(move);
+        const bad: unknown[] = [
+            { t: "unlock" },
+            { t: "unlock", space: { kind: "power", id: "magic" } },
+            { t: "unlock", space: { kind: "palace", source: "palace:1" } },
+        ];
+        for (const move of bad) expect(MoveSchema.safeParse(move).success, JSON.stringify(move)).toBe(false);
+    });
+
     it("放附楼、放中立建筑（或者不放）", () => {
         const good: Move[] = [
             { t: "placeAnnex", hex: "C6" },

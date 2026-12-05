@@ -20,6 +20,7 @@ import { applySendScholar, validateSendScholar } from "./scholar.js";
 import { applySpecialAction, validateSpecialAction } from "./specialActions.js";
 import { applyAdvanceTrack, validateAdvanceTrack } from "./tracks.js";
 import { checkFreeAction, type Applied } from "./turn.js";
+import { applyUnlock, limitUnlocks, validateUnlock } from "./unlock.js";
 import { applyUpgrade, validateUpgrade } from "./upgrade.js";
 import type { GameEvent, GameState, Move, RuleError, Seat } from "./types.js";
 
@@ -42,6 +43,7 @@ export function validateMove(state: GameState, seat: Seat, original: Move): Rule
         case "convert": return validateConvert(state, seat, move);
         case "sacrificePower": return validateSacrifice(state, seat, move.times);
         case "riverCity": return validateRiverCity(state, seat, move.river);
+        case "unlock": return validateUnlock(state, seat, move.space);
         case "terraformAndBuild": return validateTerraformAndBuild(state, seat, move.hex, move.spades, move.build, move.flight, move.tunnel);
         case "upgrade": return validateUpgrade(state, seat, move.hex, move.to);
         case "endTurn": return validateEndTurn(state, seat);
@@ -68,6 +70,7 @@ export function validateMove(state: GameState, seat: Seat, original: Move): Rule
  *  2. 派系能力：看这一步发生了哪些事，给派系的奖励（faction.ts）
  *  3. 按这一步发生的事件加行动分（回合计分板块、回合奖励板块）
  *  4. 自动推进（开始第 1 轮、一轮结束、进入下一轮……）
+ *  5. 解锁的公共储备只有 9 个：这一步拿超了的还回去（unlock.ts）
  * 最后把 version 加 1
  */
 export function applyMove(state: GameState, seat: Seat, original: Move): Applied {
@@ -77,9 +80,10 @@ export function applyMove(state: GameState, seat: Seat, original: Move): Applied
     const faction = factionTriggers(cities.state, [...result.events, ...cities.events]);
     const points = actionPoints(faction.state, [...result.events, ...cities.events]);
     const next = autoAdvance(points.state);
+    const supply = limitUnlocks(state, next.state);
     return {
-        state: { ...next.state, version: state.version + 1 },
-        events: [...result.events, ...cities.events, ...faction.events, ...points.events, ...next.events],
+        state: { ...supply.state, version: state.version + 1 },
+        events: [...result.events, ...cities.events, ...faction.events, ...points.events, ...next.events, ...supply.events],
 
     };
 }
@@ -105,6 +109,7 @@ function dispatch(state: GameState, seat: Seat, move: Move): Applied {
         case "convert": return applyConvert(state, seat, move);
         case "sacrificePower": return applySacrifice(state, seat, move.times);
         case "riverCity": return applyRiverCity(state, seat, move.river);
+        case "unlock": return applyUnlock(state, seat, move.space);
         case "terraformAndBuild": return applyTerraformAndBuild(state, seat, move.hex, move.spades, move.build, move.flight, move.tunnel);
         case "upgrade": return applyUpgrade(state, seat, move.hex, move.to);
         case "endTurn": return applyEndTurn(state, seat);

@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
     BOOK_ACTION_COST, DISCIPLINES, POWER_ACTION_COST, powerActionCost, validateMove,
-    type BookActionId, type Discipline, type GameState, type HexId, type Move, type PowerActionId, type Seat,
+    type ActionSpace, type BookActionId, type Discipline, type GameState, type HexId, type Move, type PowerActionId, type Seat,
 } from "@aoi/engine/aoi";
 import { BOOK_ACTION_LABEL, BOOK_NAME, POWER_ACTION_LABEL, reasonText } from "./labels.ts";
 import { POWER_ACTIONS, autoBooks, bookActionChoices, powerActionChoices, withSacrifice, type Choice } from "./options.ts";
@@ -49,6 +49,12 @@ export function ActionRow({ state, actor, hexName, send, sendSeq }: Props) {
     const bookChoices = actor !== null ? bookActionChoices(state, actor) : [];
     const [paying, setPaying] = useState<BookActionId | null>(null);
     useEffect(() => setPaying(null), [state.version]);
+    /** 盖着叉、能用解锁拿掉的格（过去与未来扩展）：点了就用 1 个解锁拿掉叉，这回合就能做 */
+    const unlockOf = (space: ActionSpace): (() => void) | undefined => {
+        if (actor === null || send === undefined) return undefined;
+        const move: Move = { t: "unlock", space };
+        return validateMove(state, actor, move) === null ? () => send(move) : undefined;
+    };
 
     return (
         <div className="actionrow">
@@ -63,6 +69,7 @@ export function ActionRow({ state, actor, hexName, send, sendSeq }: Props) {
                         picked={paying === id}
                         hint={`付 ${BOOK_ACTION_COST[id]} 本书：${BOOK_ACTION_LABEL[id]}（点了以后选付哪几本）`}
                         onClick={() => setPaying(paying === id ? null : id)}
+                        unlock={unlockOf({ kind: "book", id })}
                     />
                 ))}
             </ul>
@@ -86,6 +93,7 @@ export function ActionRow({ state, actor, hexName, send, sendSeq }: Props) {
                                 : hint}
                             badge={times > 0 ? `−${times}` : undefined}
                             onClick={() => (times > 0 && plan !== null ? sendSeq!(plan) : send!(c!.move))}
+                            unlock={unlockOf({ kind: "power", id })}
                         />
                     );
                 })}
@@ -117,10 +125,20 @@ interface SlotProps {
     /** 角上的小标签（"−2"：要先牺牲 2 次能量才能做） */
     badge?: string;
     onClick: () => void;
+    /** 盖着叉、现在能用解锁拿掉时：点了就拿掉叉（过去与未来扩展） */
+    unlock?: () => void;
 }
 
-function Slot({ box, art, label, used, choice, picked = false, hint, badge, onClick }: SlotProps) {
+function Slot({ box, art, label, used, choice, picked = false, hint, badge, onClick, unlock }: SlotProps) {
     const marker = used && <Art kind="marker" id="x" alt="本轮已用" className="slot-x" />;
+    if (used && unlock !== undefined) {
+        const title = `用 1 个解锁拿掉叉（这回合就能做）：${hint}`;
+        return (
+            <li className="slot slot-unlock" style={box}>
+                <button type="button" title={title} aria-label={title} onClick={unlock}>{art}{marker}</button>
+            </li>
+        );
+    }
     if (choice === undefined) {
         return <li className="slot" style={box} title={hint} aria-label={label}>{art}{marker}</li>;
     }

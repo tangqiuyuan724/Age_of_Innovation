@@ -22,7 +22,7 @@ export function competencyPosition(state: GameState, tile: CompetencyId): { disc
 export function competencyOptions(state: GameState, seat: Seat): CompetencyId[] {
     const owned = state.players[seat].competencies;
     return DISCIPLINES.flatMap((d) => state.board.competencyGrid[d])
-        .filter((id) => state.board.competenciesLeft[id] > 0 && !owned.includes(id));
+        .filter((id) => (state.board.competenciesLeft[id] ?? 0) > 0 && !owned.includes(id));
 }
 
 // ---------- 决策：选能力板块 ----------
@@ -50,7 +50,7 @@ export function applyCompetency(state: GameState, seat: Seat, tile: CompetencyId
         players: state.players.map((q) => (q.seat === seat ? player : q)),
         board: {
             ...state.board,
-            competenciesLeft: { ...state.board.competenciesLeft, [tile]: state.board.competenciesLeft[tile] - 1 },
+            competenciesLeft: { ...state.board.competenciesLeft, [tile]: (state.board.competenciesLeft[tile] ?? 0) - 1 },
         },
         pending: state.pending.slice(1),
     };
@@ -74,8 +74,11 @@ function competencyBonus(state: GameState, seat: Seat, tile: CompetencyId): Appl
     const { spades, ...gain } = def.bonus ?? {};
     let player = state.players[seat];
     const events: GameEvent[] = [];
+    let bookChoices = 0;
     if (Object.keys(gain).length > 0) {
-        player = gainResources(player, gain).player;
+        const gained = gainResources(player, gain);
+        player = gained.player;
+        bookChoices = gained.bookChoices; // 任选颜色的书（扩展的"书和解锁"）
         events.push({ type: "resources", seat, delta: gain, reason: "competencyBonus" });
     }
     if (def.annexes !== undefined) player = { ...player, annexes: player.annexes + def.annexes };
@@ -84,6 +87,7 @@ function competencyBonus(state: GameState, seat: Seat, tile: CompetencyId): Appl
     // 开局（发明家、僧侣）拿到的铲子马上用，不能顺带建工坊
     if (spades !== undefined) next.push({ id: `${tile}-${state.version}`, seat, kind: "spades", spades, canBuild: state.phase === "actions" });
     if (def.neutral !== undefined) next.push({ id: `${tile}-${state.version}`, seat, kind: "neutralBuilding", structure: def.neutral });
+    if (bookChoices > 0) next.push({ id: `${tile}-${state.version}-books`, seat, kind: "bookColor", count: bookChoices });
     return {
         state: {
             ...state,

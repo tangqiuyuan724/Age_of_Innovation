@@ -115,6 +115,8 @@ export const COMPETENCY_LABEL: Record<CompetencyId, { short: string; text: strin
     actionPower4: { short: "4 能量", text: "特殊行动：获得 4 能量" },
     scholarVp: { short: "学者得分", text: "派学者（含退回学者）得 2 分" },
     annexes: { short: "附楼", text: "立即：2 个中立附楼。每放一个用一次主行动：放在自己没有附楼的建筑上，能量值 +1，组城时算 2 座" },
+    // 过去与未来扩展
+    bookUnlock: { short: "书和解锁", text: "立即：1 本任选颜色的书、1 解锁" },
 };
 
 /** 17 个宫殿板块的效果（收入另外从引擎的 PALACE_TILE_INCOME 算）。宫殿建好以后才生效 */
@@ -263,6 +265,7 @@ export const CITY_TILE_LABEL: Record<string, string> = {
     levels: "7 分 + 每门学科前进 1 级",
     power: "8 分 + 8 能量",
     scholar: "8 分 + 1 个学者",
+    unlock: "6 分 + 1 解锁",
 };
 
 /** 7 种城市板块，按分数从低到高摆 */

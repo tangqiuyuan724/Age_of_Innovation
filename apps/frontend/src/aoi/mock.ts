@@ -21,7 +21,7 @@ function player(p: Partial<PlayerState> & Pick<PlayerState, "seat" | "faction" |
         keys: 0,
         buildingsLeft: { workshop: 9, guild: 4, school: 3, university: 1, palace: 1 },
         palaceTile: null, innovations: [], competencies: [], cityTiles: [], bonusTile: null,
-        specialsUsed: [], annexes: 0, passed: false,
+        specialsUsed: [], annexes: 0, unlocks: 0, passed: false,
         ...p,
     };
 }
@@ -143,6 +143,7 @@ export const MOCK_STATE: GameState = {
             bonusSpades: 4, tower: 4, incomeVpCoins: 3, passCityVp: 4,
             borderWorkshopVp: 4, actionPower4: 4, scholarVp: 4, annexes: 4,
         },
+        competenciesOut: [],
         palaceTilesAvailable: [3, 12, 17],
         cityTilesLeft: { tools: 3, spades: 3, books: 3, coins: 3, levels: 3, power: 2, scholar: 3 },
         neutral: null,

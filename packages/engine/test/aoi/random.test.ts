@@ -2,8 +2,8 @@
 // 每一步之后检查"不变量"——不管怎么走都必须成立的事。哪一步出了问题，测试会说是第几局第几步。
 import { describe, it, expect } from "vitest";
 import {
-    BRIDGES_TOTAL, BUILDINGS_TOTAL, DISCIPLINES, SCHOLARS_TOTAL, SCIENCE_MAX,
-    applyMove, createGame, getLegalMoves,
+    BRIDGES_TOTAL, BUILDINGS_TOTAL, DISCIPLINES, SCHOLARS_TOTAL, SCIENCE_MAX, UNLOCKS_TOTAL,
+    applyMove, createGame, getLegalMoves, unlocksLeft,
     type BuildingType, type GameState, type Move, type PlayerState, type SetupMode,
 } from "../../src/aoi/index.ts";
 
@@ -74,6 +74,9 @@ function checkInvariants(state: GameState, label: string) {
         const bridges = state.bridges.filter((b) => b.owner === p.seat).length;
         expect(p.bridges + bridges, `${who} 的桥数不对`).toBe(BRIDGES_TOTAL);
     }
+    // 解锁（扩展）：大家手上的加起来不超过 9 个，谁手上都不是负数
+    expect(unlocksLeft(state), `${label} 解锁超过 ${UNLOCKS_TOTAL} 个`).toBeGreaterThanOrEqual(0);
+    for (const p of state.players) expect(p.unlocks, `${label} 座位 ${p.seat} 的解锁是负数`).toBeGreaterThanOrEqual(0);
     // 每门学科 12 级最多一个人
     for (const d of DISCIPLINES) {
         expect(state.players.filter((p) => p.science[d] === SCIENCE_MAX).length, `${label} ${d} 有两个人 12 级`).toBeLessThanOrEqual(1);
@@ -81,8 +84,11 @@ function checkInvariants(state: GameState, label: string) {
 }
 
 /** 打一整局，返回最后的状态和走了几步 */
-function playOut(playerCount: number, setupMode: SetupMode, seed: number, diyBalance = false, mapId = "aoi-base"): { state: GameState; steps: number } {
-    let state = createGame({ playerCount, mapId, setupMode, diyBalance }, `random-${seed}`);
+function playOut(
+    playerCount: number, setupMode: SetupMode, seed: number, diyBalance = false, mapId = "aoi-base", expansion = false,
+): { state: GameState; steps: number } {
+    // 没开扩展时不写 expansion：和以前开出来的局一样
+    let state = createGame({ playerCount, mapId, setupMode, diyBalance, ...(expansion ? { expansion } : {}) }, `random-${seed}`);
     const random = randomFrom(seed);
     let steps = 0;
     while (state.phase !== "ended") {
@@ -134,6 +140,14 @@ describe("随机对局", () => {
             const { state } = playOut(playerCount, { kind: "draft", order: "snake" }, seed, false, "aoi-small");
             expect(state.round).toBe(6);
             expect(state.finalScores).toHaveLength(playerCount);
+        });
+    });
+    // 开了过去与未来扩展也各打几局（M6-1：扩展的能力板块、城市板块、解锁）
+    [[2, 601, false], [3, 602, false], [4, 603, true], [5, 604, false]].forEach(([playerCount, seed, diy]) => {
+        it(`${playerCount} 人、过去与未来扩展${diy ? "、DIY 平衡" : ""}、种子 ${seed}：打到第 6 轮结束`, () => {
+            const { state } = playOut(playerCount as number, { kind: "sets" }, seed as number, diy as boolean, "aoi-base", true);
+            expect(state.round).toBe(6);
+            expect(state.finalScores).toHaveLength(playerCount as number);
         });
     });
     // 开了 DIY 平衡（创新板块用 DIY 版）也各打几局

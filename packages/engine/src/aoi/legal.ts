@@ -228,6 +228,12 @@ function turnMoves(state: GameState, seat: Seat): Move[] {
     }
     moves.push({ t: "sacrificePower", times: 1 });
     for (const river of riverCityOptions(state, seat)) moves.push({ t: "riverCity", river });
+    // 解锁（过去与未来扩展）：盖着叉的能量行动、书本行动、自己用过的特殊行动
+    if (p.unlocks > 0) {
+        for (const id of state.board.powerActionsUsed) moves.push({ t: "unlock", space: { kind: "power", id } });
+        for (const id of state.board.bookActionsUsed) moves.push({ t: "unlock", space: { kind: "book", id } });
+        for (const source of p.specialsUsed) moves.push({ t: "unlock", space: { kind: "special", source } });
+    }
     return moves;
 }
 

@@ -57,7 +57,7 @@ const SOURCE_PREFIX: Partial<Record<AssetKind, string>> = {
 
 /** 引擎里这个特殊行动的来源（specialAction 指令的 source） */
 function sourceOf(kind: AssetKind, id: string | number): string {
-    return kind === "faction" || kind === "factionDiy" ? "faction" : `${SOURCE_PREFIX[kind]}:${id}`;
+    return kind === "faction" || kind === "factionDiy" || kind === "factionEnhanced" ? "faction" : `${SOURCE_PREFIX[kind]}:${id}`;
 }
 
 /**
@@ -94,6 +94,9 @@ function useSpecialAction(p: PlayerState | undefined, kind: AssetKind, id: strin
     const send = ctx.send;
     if (p === undefined || send === undefined || ctx.seat !== p.seat || SPOTS[kind]?.[String(id)] === undefined) return null;
     const source = sourceOf(kind, id);
+    // 用过了（盖着叉）、手上有解锁、还没做主行动（过去与未来扩展）：点一下用 1 个解锁拿掉叉
+    const unlock = ctx.legal.find((m) => m.t === "unlock" && m.space.kind === "special" && m.space.source === source);
+    if (unlock !== undefined) return { run: () => send(unlock), title: "用 1 个解锁拿掉这个特殊行动上的叉（这回合就能再做）" };
     const moves = ctx.legal.filter((m) => m.t === "specialAction" && m.source === source);
     if (moves.length === 0 && source === "faction") {
         // 魔术师（DIY）的派系特殊行动在引擎里不是 specialAction，是"能量行动 + occupied"：做一格这轮已经有人做过的能量行动。

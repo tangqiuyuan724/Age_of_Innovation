@@ -18,12 +18,13 @@ export type MenuKind =
     | "special"      // 特殊行动
     | "toolBridge"   // 付 1 工具建桥（鼹鼠）
     | "pass"         // pass
-    | "riverCity";   // 隔河组城（自由行动，宫殿板块 14）
+    | "riverCity"    // 隔河组城（自由行动，宫殿板块 14）
+    | "unlock";      // 用解锁拿掉一个行动格上的叉（自由行动，过去与未来扩展；主行动之前）
 // 资源转换、牺牲能量不在行动列表里：在抽屉"当前拥有"里的小按钮上做（PlayerBoard.tsx 的 ConvChip）
 
 /** 行动列表上按钮的顺序 */
 export const MENU_ORDER: MenuKind[] = [
-    "build", "upgrade", "annex", "scholar", "sailing", "terraforming", "power", "book", "innovation", "special", "toolBridge", "pass", "riverCity",
+    "build", "upgrade", "annex", "scholar", "sailing", "terraforming", "power", "book", "innovation", "special", "toolBridge", "pass", "riverCity", "unlock",
 ];
 
 export const MENU_LABEL: Record<MenuKind, string> = {
@@ -40,10 +41,11 @@ export const MENU_LABEL: Record<MenuKind, string> = {
     toolBridge: "付工具建桥",
     pass: "pass",
     riverCity: "隔河组城",
+    unlock: "用解锁…",
 };
 
 /** 自由行动：主行动前后都能做 */
-export const FREE_KINDS: MenuKind[] = ["riverCity"];
+export const FREE_KINDS: MenuKind[] = ["riverCity", "unlock"];
 
 /** 这几种要先在地图上选一格（隔河组城选的是河流格） */
 export const HEX_KINDS: MenuKind[] = ["build", "upgrade", "annex", "special", "toolBridge", "riverCity"];
@@ -73,6 +75,7 @@ export function menuKind(m: Move): MenuKind | null {
         case "toolBridge": return "toolBridge";
         case "pass": return "pass";
         case "riverCity": return "riverCity";
+        case "unlock": return "unlock";
         default: return null;
     }
 }

@@ -325,6 +325,9 @@ body:has(.aoi-root.table) { overflow: hidden; }
 .slot-ready > button { box-shadow: 0 0 0 2px var(--pick), 0 0 18px var(--pick-glow); animation: pick-pulse 1.8s ease-in-out infinite; }
 .slot-ready > button:hover { transform: translateY(-2px); }
 .slot-picked > button { box-shadow: 0 0 0 3px #FFFFFF, 0 0 12px rgba(255,255,255,.45); }
+/* 盖着叉、能用解锁拿掉的格（过去与未来扩展）：金色虚线框，和"能做"的实线亮框区分开 */
+.slot-unlock > button { outline: 2px dashed #E2B84C; outline-offset: 1px; box-shadow: 0 0 14px rgba(226, 184, 76, .45); }
+.slot-unlock > button:hover { transform: translateY(-2px); outline-style: solid; }
 /* 要先牺牲能量才能做的能量行动：右上角一个紫色小圆标"−n"（牺牲 n 次） */
 .slot-badge {
     position: absolute; top: -5px; right: -4px; min-width: 16px; padding: 0 3px; border-radius: 999px; white-space: nowrap;
@@ -447,6 +450,7 @@ body:has(.aoi-root.table) { overflow: hidden; }
 .display-stack { display: grid; gap: 0; filter: drop-shadow(0 10px 20px rgba(0,0,0,.5)); }
 .display-stack > .display { filter: none; }
 .display-svg { display: block; width: 100%; height: auto; }
+.display-out { margin: 4px 2px 0; font-size: 11px; line-height: 1.4; color: var(--text-2); }
 .comp-can { cursor: pointer; }
 .comp-can:hover image { filter: brightness(1.12); }
 .comp-ring { fill: none; stroke: var(--pick); stroke-width: 18; }
@@ -633,6 +637,8 @@ body.dragging-y, body.dragging-y * { cursor: ns-resize !important; user-select: 
 .owned-comp { width: 44px; filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); }
 .owned-city { width: 34px; filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); }
 .owned-annex { align-items: center; gap: 0; }
+.owned-unlock { align-items: center; gap: 2px; }
+.owned-unlock .owned-unlock-token { width: 30px; height: 30px; object-fit: contain; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .45)); }
 .pboard-pile { display: inline-flex; flex-wrap: wrap; align-items: flex-end; gap: 4px; }
 
 /* 行动面板（ActionPanel.tsx）：轮到你时亮边；主行动按组一行一组，pass 在最下面 */

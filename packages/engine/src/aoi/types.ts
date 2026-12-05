@@ -5,7 +5,7 @@
 // 所有类型都必须能直接 JSON 序列化：不用 class、Map、Set、Date。
 // ============================================================
 
-export const CONTRACT_VERSION = 20;
+export const CONTRACT_VERSION = 21;
 
 // ---------- 基础 ----------
 
@@ -47,6 +47,8 @@ export interface ResourceBundle {
     power?: number;
     books?: Partial<Record<BookColor, number>>;   // 书
     spades?: number; // 铲子
+    /** 解锁（过去与未来扩展）：从公共储备拿，储备只有 9 个，拿完就没有了 */
+    unlocks?: number;
 }
 
 // ---------- 内容 ID ----------
@@ -101,7 +103,9 @@ export type CompetencyId =
     | "borderWorkshopVp"  // #9 在版图边缘的格子上建工坊得 3 分
     | "actionPower4"      // #10 特殊行动：获得 4 能量
     | "scholarVp"         // #11 派学者（含退回学者）得 2 分
-    | "annexes";          // #12 立即：2 个中立附楼，每放一个要用一次主行动
+    | "annexes"           // #12 立即：2 个中立附楼，每放一个要用一次主行动
+    // ---- 过去与未来扩展 ----
+    | "bookUnlock";       // 立即：1 本任选颜色的书、1 解锁
 /** 7 种城市板块（每种 3 张）。每张都给 1 把钥匙，再加上这里写的分数和奖励 */
 export type CityTileId =
     | "tools"    // 4 分、3 工具
@@ -110,7 +114,9 @@ export type CityTileId =
     | "coins"    // 6 分、6 金币
     | "levels"   // 7 分、每门学科前进 1 级
     | "power"    // 8 分、8 能量
-    | "scholar"; // 8 分、1 学者
+    | "scholar"  // 8 分、1 学者
+    // ---- 过去与未来扩展 ----
+    | "unlock";  // 6 分、1 解锁
 /** 10 个回合奖励板块 */
 export type BonusTileId =
     | "riverWorkshop"    // 行动：在河边建工坊得 2 分；航行范围 +1
@@ -292,6 +298,8 @@ export interface PlayerState {
     specialsUsed: string[];
     /** 手上还没放出去的中立附楼（能力板块"附楼"给 2 个） */
     annexes: number;
+    /** 手上的解锁（过去与未来扩展）。主行动之前可以用 1 个，拿掉一个行动格上的叉 */
+    unlocks: number;
     /** 派系"一局一次"的奖励已经拿过了（僧侣 DIY：工坊第一次都建出去时拿一块能力板块）。不写就是还没拿 */
     factionBonusUsed?: boolean;
     passed: boolean;
@@ -399,9 +407,13 @@ export interface BoardState {
      * 从第 1、2、3 行拿，分别得到这一列学科的 3 级 / 2 级 + 1 本书 / 1 级 + 2 本书
      */
     competencyGrid: Record<Discipline, CompetencyId[]>;
-    competenciesLeft: Record<CompetencyId, number>; // 剩余的能力板块（开局各 4 张）
+    /** 剩余的能力板块（开局各 4 张）。只记这局洗进来的那几种：没开扩展时是基础的 12 种；开了扩展时拿掉的 5 种是 0。没记的当 0 */
+    competenciesLeft: Partial<Record<CompetencyId, number>>;
+    /** 过去与未来扩展：17 种里随机拿掉、这局不用的 5 种（没开扩展是空的） */
+    competenciesOut: CompetencyId[];
     palaceTilesAvailable: PalaceTileId[];   // 可选的宫殿板块
-    cityTilesLeft: Record<CityTileId, number>;  // 剩余的城市板块
+    /** 剩余的城市板块。没开扩展时只记基础的 7 种（扩展的没记，当 0） */
+    cityTilesLeft: Partial<Record<CityTileId, number>>;
     /** 双人局的中立派系；3~5 人局是 null */
     neutral: NeutralFaction | null;
 }
@@ -416,6 +428,8 @@ export interface TurnInfo {
     mainActionDone: boolean;
     /** 本回合新建或升级了建筑的格子。回合结束时，从这些格子向邻居发起吸能 */
     builtHexes: HexId[];
+    /** 本回合已经用过解锁了（每回合最多 1 个）。不写就是没用过 */
+    unlockUsed?: boolean;
 }
 
 /**
@@ -444,6 +458,8 @@ export interface SetupOptions {
     enhanced?: boolean;
     /** 派系用"DIY 平衡"版（开局工具里的派系板）；不写或 false 不用 */
     diyBalance?: boolean;
+    /** 过去与未来扩展（Future & Past）；不写或 false 不用 */
+    expansion?: boolean;
 }
 
 export interface FinalScore {
@@ -543,6 +559,16 @@ export type DecisionChoice =
 
 // ---------- 指令（客户端发给服务器的 move） ----------
 
+/**
+ * 解锁能拿掉叉的行动格（过去与未来扩展）：
+ *  - power：公共的能量行动格；book：这局翻开的书本行动格
+ *  - special：自己的特殊行动八边形，source 和 specialAction 的写法一样（"bonus:…"、"competency:…"、"palace:…"、"innovation:…"、"faction"）
+ */
+export type ActionSpace =
+    | { kind: "power"; id: PowerActionId }
+    | { kind: "book"; id: BookActionId }
+    | { kind: "special"; source: string };
+
 /** 付书时写清楚每种颜色各付几本 */
 export type BookPayment = Partial<Record<Discipline, number>>;
 
@@ -550,6 +576,8 @@ export type Move =
     // 自由行动：自己回合内，主行动前后都能做
     | { t: "convert"; conversion: ConversionId; times: number; color?: Discipline } // 资源转换
     | { t: "sacrificePower"; times: number }    // 爆能
+    /** 用 1 个解锁拿掉 space 上的叉（过去与未来扩展）。自由行动，只能在主行动之前、每回合最多 1 次 */
+    | { t: "unlock"; space: ActionSpace }
     /** 隔着一格河组成城市（宫殿板块 14）。自由行动：自己的回合里，主行动前后都能做 */
     | { t: "riverCity"; river: HexId }
     // 主行动：每回合一个
@@ -600,6 +628,7 @@ export type GameEvent =
     | { type: "towerSwapped"; seat: Seat; tower: HexId; guild: HexId }  // 奥马尔（DIY）：tower 格上的塔和 guild 格上的行会对调了
     | { type: "downgraded"; seat: Seat; hex: HexId; from: BuildingType; to: BuildingType }  // 建筑降级（宫殿板块 3：学校变回行会）
     | { type: "areaTileRevealed"; area: number }  // 双人局第 6 轮开始时翻开区域计分板块
+    | { type: "unlockUsed"; seat: Seat; space: ActionSpace }  // 用解锁拿掉了一个行动格上的叉（过去与未来扩展）
     | { type: "gameEnded"; scores: FinalScore[] };  // 游戏结束
 
 // ---------- 违规原因（服务器 ctx.reject 的 reason） ----------

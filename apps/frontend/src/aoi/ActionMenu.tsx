@@ -9,7 +9,7 @@ import {
     FREE_KINDS, MENU_LABEL, NO_MENU, innovationTiles, menuKind, menuKinds, menuTargets, movesOf, onlyByFlight, onlyByTunnel,
     type MenuKind, type MenuState,
 } from "./actionMenu.ts";
-import { describeBundle, innovationBooksText, innovationCostText, innovationTitle } from "./describe.ts";
+import { actionSpaceName, describeBundle, innovationBooksText, innovationCostText, innovationTitle } from "./describe.ts";
 import {
     BOOK_ACTION_LABEL, DISCIPLINE_NAME, POWER_ACTION_LABEL, STRUCTURE_NAME, TERRAIN_NAME, innovationLabel,
     reasonText,
@@ -158,7 +158,7 @@ const ACTION_GROUPS: { id: string; label: string; kinds: MenuKind[] }[] = [
     { id: "map", label: "地图", kinds: ["build", "upgrade", "annex", "toolBridge"] },
     { id: "board", label: "版图", kinds: ["scholar", "innovation", "power", "book", "special"] },
     { id: "track", label: "轨道", kinds: ["sailing", "terraforming"] },
-    { id: "free", label: "自由行动", kinds: ["riverCity"] },
+    { id: "free", label: "自由行动", kinds: ["riverCity", "unlock"] },
     { id: "pass", label: "", kinds: ["pass"] },
 ];
 
@@ -177,6 +177,7 @@ const KIND_HINT: Record<MenuKind, string> = {
     toolBridge: "选桥的一头（地图上描了亮框），再选另一头；桥可以跨过陆地格",
     pass: "",
     riverCity: "选隔着哪一格河：点地图上亮框的河流格，或者点下面的按钮",
+    unlock: "花 1 个解锁拿掉哪个行动格上的叉（每回合 1 个，主行动之前）；桌面上盖着叉、亮起来的格也能直接点",
 };
 
 /**
@@ -328,6 +329,16 @@ function KindOptions({ state, me, hexName, send, sendSeq, legal, kind, onMenu }:
                 <>
                     {movesOf(legal, kind).map((m) => m.t === "riverCity" && (
                         <button key={m.river} type="button" className="btn btn-small" onClick={() => send(m)}>隔着 {hexName(m.river)}</button>
+                    ))}
+                </>
+            );
+        case "unlock":
+            return (
+                <>
+                    {movesOf(legal, kind).map((m) => m.t === "unlock" && (
+                        <button key={JSON.stringify(m.space)} type="button" className="btn btn-small" onClick={() => send(m)}>
+                            {actionSpaceName(m.space, state.options.diyBalance === true)}
+                        </button>
                     ))}
                 </>
             );

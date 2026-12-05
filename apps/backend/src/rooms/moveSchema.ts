@@ -6,7 +6,7 @@
 // 先用 zod 把形状不对的挡在外面，引擎就只会看到真正的 Move。
 import z from "zod";
 import {
-    BONUS_TILE_IDS, BOOK_ACTION_IDS, CITY_TILE_IDS, COMPETENCY_IDS, CONVERSIONS, DISCIPLINES, FACTION_IDS,
+    ALL_CITY_TILE_IDS, ALL_COMPETENCY_IDS, BONUS_TILE_IDS, BOOK_ACTION_IDS, CONVERSIONS, DISCIPLINES, FACTION_IDS,
     INNOVATION_IDS, POWER_ACTION_COST, TERRAIN_WHEEL, UPGRADE_FROM,
     type ConversionId, type Move, type PowerActionId,
 } from "@aoi/engine/aoi";
@@ -49,9 +49,9 @@ const DecisionChoice = z.union([
     z.object({ kind: z.literal("scienceLevels"), skip: z.literal(true) }),
     z.object({ kind: z.literal("bookColor"), books: Books }),
     z.object({ kind: z.literal("draftPick"), item: DraftItem }),
-    z.object({ kind: z.literal("competency"), tile: z.enum(COMPETENCY_IDS) }),
+    z.object({ kind: z.literal("competency"), tile: z.enum(ALL_COMPETENCY_IDS) }),
     z.object({ kind: z.literal("palaceTile"), tile: z.number().int() }),
-    z.object({ kind: z.literal("cityTile"), tile: z.enum(CITY_TILE_IDS) }),
+    z.object({ kind: z.literal("cityTile"), tile: z.enum(ALL_CITY_TILE_IDS) }),
     z.object({ kind: z.literal("neutralBuilding"), hex: HexId }),
     z.object({ kind: z.literal("neutralBuilding"), skip: z.literal(true) }),
     z.object({ kind: z.literal("placeBuilding"), hex: HexId }),
@@ -61,8 +61,16 @@ const DecisionChoice = z.union([
     z.object({ kind: z.literal("swapTower"), skip: z.literal(true) }),
 ]);
 
-/** 一条指令。按 t 分成 16 种，和接口里的 Move 一一对应 */
+/** 解锁能拿掉叉的行动格（过去与未来扩展） */
+const ActionSpace = z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("power"), id: z.enum(POWER_ACTION_IDS) }),
+    z.object({ kind: z.literal("book"), id: z.enum(BOOK_ACTION_IDS) }),
+    z.object({ kind: z.literal("special"), source: z.string().max(40) }),
+]);
+
+/** 一条指令。按 t 分成 17 种，和接口里的 Move 一一对应 */
 export const MoveSchema = z.discriminatedUnion("t", [
+    z.object({ t: z.literal("unlock"), space: ActionSpace }),
     z.object({ t: z.literal("convert"), conversion: z.enum(CONVERSION_IDS), times: Times, color: Discipline.optional() }),
     z.object({ t: z.literal("sacrificePower"), times: Times }),
     z.object({ t: z.literal("riverCity"), river: HexId }),

@@ -39,6 +39,21 @@ export function KeyIcon({ size = 18 }: { size?: number }) {
     );
 }
 
+/** 解锁（过去与未来扩展）：金色八边形上一个锁孔 */
+export function UnlockIcon({ size = 18 }: { size?: number }) {
+    const pts = Array.from({ length: 8 }, (_, k) => {
+        const a = (Math.PI / 4) * k + Math.PI / 8;
+        return `${(10 + 8.6 * Math.cos(a)).toFixed(2)},${(10 + 8.6 * Math.sin(a)).toFixed(2)}`;
+    }).join(" ");
+    return (
+        <svg {...BOX} width={size} height={size} className="icon">
+            <polygon points={pts} fill="#E2B84C" stroke="#7A5512" strokeWidth="1.4" />
+            <circle cx="10" cy="8" r="2.4" fill="#3A2408" />
+            <path d="M8.9 9.5h2.2l.9 5h-4z" fill="#3A2408" />
+        </svg>
+    );
+}
+
 export function PowerIcon({ size = 18 }: { size?: number }) {
     return (
         <svg {...BOX} width={size} height={size} className="icon">

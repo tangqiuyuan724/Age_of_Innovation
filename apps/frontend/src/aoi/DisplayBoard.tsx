@@ -38,7 +38,7 @@ export function DisplayBoard({ state, name, choosing, send }: Props) {
                     const [x1, x2] = COLUMN[col], [y1, y2] = ROW[row];
                     const h = (y2 - y1) * 0.9, w = h * TILE_RATIO;
                     const x = x1 + (x2 - x1) * 0.615 - w / 2, y = y1 + (y2 - y1) * 0.05;
-                    const left = competenciesLeft[tile];
+                    const left = competenciesLeft[tile] ?? 0;
                     const reward = COMPETENCY_ROW_REWARD[row];
                     const text = `${COMPETENCY_LABEL[tile].text}。拿这一格：${DISCIPLINE_NAME[d]} +${reward.levels} 级${reward.books > 0 ? `、+${reward.books} 本书` : ""}。还剩 ${left} 张`;
                     const owners = state.players.filter((p) => p.competencies.includes(tile));
@@ -78,6 +78,12 @@ export function DisplayBoard({ state, name, choosing, send }: Props) {
                     );
                 }))}
             </svg>
+            {/* 过去与未来扩展：17 种里随机拿掉的那几种，这局没有 */}
+            {(state.board.competenciesOut ?? []).length > 0 && (
+                <p className="display-out" title="开了过去与未来扩展：能力板块随机拿掉了这几种，这局不用">
+                    这局没有：{(state.board.competenciesOut ?? []).map((c) => `「${COMPETENCY_LABEL[c].short}」`).join("")}
+                </p>
+            )}
         </section>
     );
 }

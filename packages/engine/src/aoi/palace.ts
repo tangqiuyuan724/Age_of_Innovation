@@ -3,7 +3,7 @@
 //  - 建宫殿时的奖励：palaceBonus。固定组合开局是"升级宫殿 → 选宫殿板块"时给，轮抽开局是升级宫殿时给
 //  - 两种新决策：placeBuilding（宫殿板块 16 放行会）、rewardOrder（宫殿板块 15 三份奖励的顺序）
 // 特殊行动在 specialActions.ts，pass 在 pass.ts，行动得分在 roundScore.ts，组城条件在 city.ts。
-import { CITY_TILE_IDS } from "./content/cityTiles.js";
+import { ALL_CITY_TILE_IDS } from "./content/cityTiles.js";
 import { PALACE_TILES } from "./content/palaceTiles.js";
 import { competencyOptions } from "./competency.js";
 import { factionCityRewards } from "./faction.js";
@@ -42,7 +42,7 @@ export function palaceBonus(state: GameState, seat: Seat): Applied {
         if (options.length > 0) next.push({ id, seat, kind: "competency", options });
     }
     if (def.bonusExtra === "cityTile") {
-        const options = CITY_TILE_IDS.filter((t) => state.board.cityTilesLeft[t] > 0);
+        const options = ALL_CITY_TILE_IDS.filter((t) => (state.board.cityTilesLeft[t] ?? 0) > 0);
         if (options.length > 0) next.push({ id, seat, kind: "cityTile", cityId: -1, options });
     }
     if (def.bonusExtra === "guildAnywhere") next.push({ id, seat, kind: "placeBuilding", structure: "guild" });

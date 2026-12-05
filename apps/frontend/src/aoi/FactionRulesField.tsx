@@ -1,12 +1,21 @@
-// 开局设置里的两个开关：派系强化包、DIY 平衡（都默认关）。本地试玩和联机房间的开局设置都用这一块
+// 开局设置里的开关：过去与未来扩展；派系强化包、DIY 平衡（都默认关）。本地试玩和联机房间的开局设置都用这一块
 import type { SetupOptions } from "@aoi/engine/aoi";
 
-/** 两个开关的值 */
-export type FactionRules = Required<Pick<SetupOptions, "enhanced" | "diyBalance">>;
+/** 几个开关的值 */
+export type FactionRules = Required<Pick<SetupOptions, "enhanced" | "diyBalance" | "expansion">>;
 
-export const OFFICIAL_RULES: FactionRules = { enhanced: false, diyBalance: false };
+export const OFFICIAL_RULES: FactionRules = { enhanced: false, diyBalance: false, expansion: false };
 
-const SWITCHES: { key: keyof FactionRules; name: string; text: string }[] = [
+type Switch = { key: keyof FactionRules; name: string; text: string };
+
+/** 扩展：现在做好了哪些写在说明里，后面几课做完一样就加进去 */
+const EXPANSION: Switch = {
+    key: "expansion",
+    name: "过去与未来扩展",
+    text: "Future & Past。现在能用：解锁（主行动前花 1 个，拿掉一个行动格上的叉）、能力板块「书和解锁」（能力板块从 13 种里随机拿掉 1 种）、城市板块「6 分 + 1 解锁」。时间旅行、新派系、新板块后面几课陆续加",
+};
+
+const SWITCHES: Switch[] = [
     {
         key: "enhanced",
         name: "派系强化包",
@@ -19,24 +28,31 @@ const SWITCHES: { key: keyof FactionRules; name: string; text: string }[] = [
     },
 ];
 
-/** 两个按钮开关。点一下开、再点一下关 */
+/** 按钮开关：上面是扩展，下面是两个派系规则。点一下开、再点一下关 */
 export function FactionRulesField({ value, onChange }: { value: FactionRules; onChange: (value: FactionRules) => void }) {
+    const one = (s: Switch) => (
+        <label key={s.key} className="switch">
+            <input
+                type="checkbox" role="switch" checked={value[s.key]}
+                onChange={(e) => onChange({ ...value, [s.key]: e.target.checked })}
+            />
+            <span className="switch-track" aria-hidden />
+            <span className="switch-text">
+                <strong>{s.name}</strong>
+                <small>{s.text}</small>
+            </span>
+        </label>
+    );
     return (
-        <fieldset className="rules">
-            <legend>派系规则（不开就是官方规则书和基础版创新板块）</legend>
-            {SWITCHES.map((s) => (
-                <label key={s.key} className="switch">
-                    <input
-                        type="checkbox" role="switch" checked={value[s.key]}
-                        onChange={(e) => onChange({ ...value, [s.key]: e.target.checked })}
-                    />
-                    <span className="switch-track" aria-hidden />
-                    <span className="switch-text">
-                        <strong>{s.name}</strong>
-                        <small>{s.text}</small>
-                    </span>
-                </label>
-            ))}
-        </fieldset>
+        <>
+            <fieldset className="rules">
+                <legend>扩展</legend>
+                {one(EXPANSION)}
+            </fieldset>
+            <fieldset className="rules">
+                <legend>派系规则（不开就是官方规则书和基础版创新板块）</legend>
+                {SWITCHES.map(one)}
+            </fieldset>
+        </>
     );
 }

@@ -11,7 +11,16 @@ export const COMPETENCY_IDS: readonly CompetencyId[] = [
     "borderWorkshopVp", "actionPower4", "scholarVp", "annexes",
 ];
 
-/** 开局摆放：把打乱后的 12 种板块按顺序放进 4 列，每列从上到下 3 格 */
+/**
+ * 过去与未来扩展的能力板块。开了扩展时和上面 12 种混在一起洗，取前 12 种摆上展示区，剩下的这局不用。
+ * 一课一课往里加：效果做好了的才放进来（M6-1 只有"书和解锁"）
+ */
+export const EXPANSION_COMPETENCY_IDS: readonly CompetencyId[] = ["bookUnlock"];
+
+/** 所有能力板块（基础 + 扩展），给格式检查、找板块效果用 */
+export const ALL_COMPETENCY_IDS: readonly CompetencyId[] = [...COMPETENCY_IDS, ...EXPANSION_COMPETENCY_IDS];
+
+/** 开局摆放：把打乱后的板块按顺序放进 4 列，每列从上到下 3 格（多出来的不摆） */
 export function layCompetencies(order: readonly CompetencyId[]): Record<Discipline, CompetencyId[]> {
     return {
         banking: order.slice(0, 3),
@@ -55,4 +64,5 @@ export const COMPETENCIES: Record<CompetencyId, CompetencyDef> = {
     actionPower4: { id: "actionPower4", special: { power: 4 } },
     scholarVp: { id: "scholarVp", action: { action: "scholar", vp: 2 } },
     annexes: { id: "annexes", annexes: 2 },
+    bookUnlock: { id: "bookUnlock", bonus: { books: { gray: 1 }, unlocks: 1 } },
 };

@@ -332,9 +332,9 @@ export type StartMode = "sets" | "draft" | "draftAll";
 /** 电脑走得多快（和服务器 GameRoom.ts 的 StartMessage 一样） */
 export type BotSpeed = "slow" | "normal" | "fast";
 
-/** 房主开局：开局方式，两个派系规则开关（派系强化包、DIY 平衡），逆序选择（轮抽时后手先拿），电脑走得多快，地图 */
+/** 房主开局：开局方式，规则开关（派系强化包、DIY 平衡、过去与未来扩展），逆序选择（轮抽时后手先拿），电脑走得多快，地图 */
 export async function startGame(
-    setupMode: StartMode, rules: { enhanced: boolean; diyBalance: boolean }, reverse = false, botSpeed: BotSpeed = "normal",
+    setupMode: StartMode, rules: { enhanced: boolean; diyBalance: boolean; expansion: boolean }, reverse = false, botSpeed: BotSpeed = "normal",
     mapId: "aoi-base" | "aoi-small" = "aoi-base",
 ) {
     await request((room) => room.request("start", { setupMode, reverse, ...rules, botSpeed, mapId }));

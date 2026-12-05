@@ -286,6 +286,7 @@ body:has(.site) { margin: 0; max-width: none; padding: 0; background: #0B1018; }
 .mode-pick.on b::before { content: "✓ "; color: var(--pick); }
 /* 派系规则的两个开关（aoi/FactionRulesField.tsx） */
 .setup-form fieldset.rules { margin: 0; padding: 0; border: 0; display: grid; gap: 10px; }
+.setup-form fieldset.rules + fieldset.rules { margin-top: 18px; }
 .setup-form fieldset.rules legend { margin-bottom: 8px; padding: 0; font: 700 11px/1.2 var(--sans); letter-spacing: .18em; color: var(--text-3); }
 .setup-form .switch { position: relative; display: grid; grid-template-columns: auto 1fr; align-items: start; gap: 12px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255, 255, 255, .03); cursor: pointer; }
 .setup-form .switch input { position: absolute; left: 12px; top: 12px; width: 38px; height: 22px; margin: 0; opacity: 0; cursor: pointer; }

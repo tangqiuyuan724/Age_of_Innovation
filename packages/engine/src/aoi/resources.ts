@@ -1,8 +1,8 @@
 import { gainPower, spendPower } from "./power.js";
 import type { BookColor, PlayerState, ResourceBundle } from "./types.js";
 
-/** 书以外的 6 种数量 */
-const AMOUNT_KEYS = ["coins", "tools", "scholars", "vp", "power", "spades"] as const;
+/** 书以外的 7 种数量 */
+const AMOUNT_KEYS = ["coins", "tools", "scholars", "vp", "power", "spades", "unlocks"] as const;
 
 /** 两组资源相加。书按颜色分别相加；结果里不保留 0 */
 export function addBundles(a: ResourceBundle, b: ResourceBundle): ResourceBundle {
@@ -54,6 +54,8 @@ export function gainResources(
             vp: p.vp + (bundle.vp ?? 0),
             scholars: p.scholars + scholars,
             scholarsInSupply: p.scholarsInSupply - scholars,
+            // 解锁的公共储备只有 9 个：这里先照加，applyMove 最后把超出储备的扣回去（unlock.ts 的 limitUnlocks）
+            unlocks: p.unlocks + (bundle.unlocks ?? 0),
             power: gainPower(p.power, bundle.power ?? 0).bowls,
             books,
         },
@@ -73,7 +75,8 @@ export function payResources(p: PlayerState, bundle: ResourceBundle): PlayerStat
     const tools = p.tools - (bundle.tools ?? 0);
     const vp = p.vp - (bundle.vp ?? 0);
     const scholars = p.scholars - (bundle.scholars ?? 0);
-    if (coins < 0 || tools < 0 || vp < 0 || scholars < 0) return null;
+    const unlocks = p.unlocks - (bundle.unlocks ?? 0);
+    if (coins < 0 || tools < 0 || vp < 0 || scholars < 0 || unlocks < 0) return null;
 
     const power = spendPower(p.power, bundle.power ?? 0);
     if (power === null) return null;
@@ -87,7 +90,7 @@ export function payResources(p: PlayerState, bundle: ResourceBundle): PlayerStat
 
     return {
         ...p,
-        coins, tools, vp, scholars, power, books,
+        coins, tools, vp, scholars, unlocks, power, books,
         scholarsInSupply: p.scholarsInSupply + (bundle.scholars ?? 0),
     };
 }

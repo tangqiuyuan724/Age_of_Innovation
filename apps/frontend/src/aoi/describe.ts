@@ -3,7 +3,7 @@
 import {
     DISCIPLINES, INNOVATION_COINS_WITHOUT_PALACE,
     PALACE_TILE_INCOME, factionDef,
-    type FactionId, type SetupOptions,
+    type ActionSpace, type FactionId, type SetupOptions,
     type BonusTileId, type BookColor, type CompetencyId, type Decision, type DraftItem, type GameEvent, type HexId,
     type InnovationId, type Move, type PalaceTileId, type ResourceBundle, type Seat,
 } from "@aoi/engine/aoi";
@@ -35,6 +35,7 @@ export function describeBundle(b: ResourceBundle): string {
     add(b.vp, "分");
     add(b.power, "能量");
     add(b.spades, "铲");
+    add(b.unlocks, "解锁");
     for (const color of BOOK_ORDER) {
         const n = b.books?.[color];
         if (n) parts.push(color === "gray" ? `${n} 本任选颜色的书` : `${n} 本${BOOK_NAME[color]}书`);
@@ -86,7 +87,18 @@ const REASON: Record<string, string> = {
     faction: "派系能力",
     tunnel: "挖隧道",
     toolBridge: "付工具建桥",
+    unlock: "用解锁",
+    unlockSupply: "解锁的公共储备不够，还回去",
 };
+
+/** 解锁拿掉叉的那一格写成人看的名字 */
+export function actionSpaceName(space: ActionSpace, diy: boolean): string {
+    switch (space.kind) {
+        case "power": return `能量行动「${POWER_ACTION_LABEL[space.id]}」`;
+        case "book": return `书本行动「${BOOK_ACTION_LABEL[space.id]}」`;
+        case "special": return `特殊行动：${specialSourceName(space.source, diy)}`;
+    }
+}
 
 /** 特殊行动的来源 "bonus:板块编号"、"competency:板块编号" 写成人看的名字；以后别的来源在这里加 */
 function specialSourceName(source: string, diy: boolean): string {
@@ -178,6 +190,7 @@ export function describeMove(m: Move, n: Namer): string {
             return `转换 ${CONVERSION_LABEL[m.conversion]}${m.times > 1 ? ` ×${m.times}` : ""}${m.color ? `（${BOOK_NAME[m.color]}）` : ""}`;
         case "sacrificePower": return `牺牲能量 ×${m.times}`;
         case "riverCity": return `隔着 ${n.hex(m.river)}组成城市`;
+        case "unlock": return `用解锁拿掉${actionSpaceName(m.space, n.diy === true)}的叉`;
         case "terraformAndBuild": {
             const fly = m.flight ? "飞过去，" : m.tunnel ? "挖隧道过去，" : "";
             if (m.spades === 0) return `${fly}在 ${n.hex(m.hex)} 建工坊`;
@@ -232,6 +245,7 @@ export function describeEvent(e: GameEvent, n: Namer): string {
     switch (e.type) {
         case "phase": return `第 ${e.round} 轮：${PHASE_NAME[e.phase]}`;
         case "areaTileRevealed": return `翻开区域计分板块：中立派系的最大区域算 ${e.area} 座`;
+        case "unlockUsed": return `${n.name(e.seat)}用解锁拿掉了${actionSpaceName(e.space, n.diy === true)}的叉`;
         case "turn": return `轮到${n.name(e.seat)}`;
         case "resources": return `${n.name(e.seat)} ${describeDelta(e.delta)}（${REASON[e.reason] ?? e.reason}）`;
         case "terraformed": return `${n.hex(e.hex)}：${TERRAIN_NAME[e.from]} → ${TERRAIN_NAME[e.to]}`;
