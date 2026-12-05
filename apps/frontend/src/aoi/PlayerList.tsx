@@ -1,13 +1,13 @@
 import {
-    DISCIPLINES, LAST_ROUND, TOOLS_PER_SPADE, addBundles, incomeOf, largestArea, sailingValue, scienceBonusOf,
+    DISCIPLINES, LAST_ROUND, TOOLS_PER_SPADE, addBundles, futuristIncome, incomeOf, largestArea, sailingValue, scienceBonusOf,
     type GameState, type PlayerState, type ResourceBundle, type Seat,
 } from "@aoi/engine/aoi";
 import { AnimatedNumber } from "./anim.tsx";
 import { describeBundle } from "./describe.ts";
 import { TERRAIN_COLOR } from "./colors.ts";
 import { BookIcon, CoinIcon, KeyIcon, PowerIcon, ToolIcon, UnlockIcon } from "./icons.tsx";
-import { BOOK_NAME, DISCIPLINE_NAME, TERRAIN_NAME, factionName } from "./labels.ts";
-import { BridgeIcon, FactionToken, ScholarIcon } from "./pieces.tsx";
+import { BOOK_NAME, DISCIPLINE_NAME, FUTURIST_PROFIT_LABEL, TERRAIN_NAME, factionName } from "./labels.ts";
+import { Art, BridgeIcon, FactionToken, ScholarIcon } from "./pieces.tsx";
 
 interface Props {
     state: GameState;
@@ -24,7 +24,7 @@ interface Props {
 /**
  * 右边一列的玩家卡片，按本轮行动顺序排。这位玩家手上的所有资源都在卡片上：
  * 能量碗、钥匙、工具、金币、学者、桥、四色书，每轮收入，航行、改造、学科等级。
- * 拿过的城市板块不在卡片上（在下面抽屉的"当前拥有"里）。
+ * 拿过的城市板块不在卡片上（在下面抽屉的"当前拥有"里）。未来人还没拿的利润板块在卡片最下面一行。
  * 点卡片在下面看 TA 的规划板
  */
 export function PlayerList({ state, name, me, meLabel, offline = [], viewed, onView }: Props) {
@@ -72,7 +72,8 @@ export function nextIncome(state: GameState, p: PlayerState): ResourceBundle {
     // 开局（第 0 轮）手上的板块就是第 1 轮的；pass 了以后手上是新拿的板块，都算
     const returning = state.round >= 1 && !p.passed;
     // 第三个参数：整局的桥。河流守卫（过去与未来扩展）每座桥 1 工具
-    return incomeOf(returning ? { ...p, bonusTile: null } : p, state.options, state.bridges);
+    // 未来人（过去与未来扩展）：下一轮是第 2、4、6 轮时，旁边那块收入板块也算
+    return addBundles(incomeOf(returning ? { ...p, bonusTile: null } : p, state.options, state.bridges), futuristIncome(p, state.round + 1));
 }
 
 /** 这块回合奖励板块现在还算不算进下一轮收入（nextIncome 里不算的话，收入的说明里提一句） */
@@ -96,6 +97,8 @@ function Holdings({ p, color, status, on, area, base, note, bonus }: {
 }) {
     const income = bonus ? addBundles(base, bonus) : base;
     const incomeBooks = income.books ? Object.values(income.books).reduce((a, b) => a + (b ?? 0), 0) : 0;
+    const profits = p.futurist === undefined ? [] : ([[30, p.futurist.profit30], [40, p.futurist.profit40]] as const)
+        .flatMap(([vp, side]) => (side === null ? [] : [[vp, side] as const]));
     const incomeTitle = bonus
         ? `收入 = 下一轮收入阶段拿的 ${describeBundle(base)} + 本轮轮末科学奖励 ${describeBundle(bonus)}${note}`
         : `下一轮收入阶段拿的${note}`;
@@ -156,6 +159,18 @@ function Holdings({ p, color, status, on, area, base, note, bonus }: {
                     学科 {DISCIPLINES.map((d) => p.science[d]).join(" / ")}
                 </span>
             </span>
+
+            {/* 未来人（过去与未来扩展）：还没拿的利润板块，第一次到 30 / 40 分时拿，拿完就没有了 */}
+            {profits.length > 0 && (
+                <span className="pcard-profit" aria-label="未来人的利润板块">
+                    <span className="pcard-label">利润板块</span>
+                    {profits.map(([vp, side]) => (
+                        <span key={vp} title={`第一次到达或越过 ${vp} 分时：${FUTURIST_PROFIT_LABEL[side].short}`}>
+                            <Art kind="token" id={FUTURIST_PROFIT_LABEL[side].art} alt={`${vp} 分的利润板块：${FUTURIST_PROFIT_LABEL[side].short}`} />
+                        </span>
+                    ))}
+                </span>
+            )}
         </>
     );
 }

@@ -3,7 +3,9 @@
 //  - "派系强化包"（SetupOptions.enhanced）：ENHANCED_FACTIONS 里写了的项盖掉 FACTIONS 里的（魔术师、航海家、鼹鼠）；
 //  - "DIY 平衡"（SetupOptions.diyBalance）：DIY_FACTIONS 里写了的项再盖一层（照开局工具里的派系板）。
 // 引擎里用 factionOf（faction.ts）拿到这局实际用的那一份。
-import type { Discipline, FactionId, ResourceBundle, SetupOptions } from "../types.js";
+import type {
+    Discipline, FactionId, FuturistIncomeId, FuturistProfit30, FuturistProfit40, LibellasTileId, ResourceBundle, SetupOptions,
+} from "../types.js";
 
 /** 按人数给的数值：下标是人数 2~5 */
 export type ByPlayerCount = Record<number, number>;
@@ -54,7 +56,7 @@ export interface FactionDef {
     /** 升级出大学时，可以把自己的一座行会和一座塔对调位置（奥马尔，DIY） */
     swapTowerOnUniversity?: boolean;
     // ---- 过去与未来扩展 ----
-    /** 每升级出一座宫殿或大学（中立的不算）：得到 gain，再来一次带 spades[人数] 把免费铲子的改造并建造（贵族） */
+    /** 每建成一座宫殿或大学（升级出来的，或者创新板块给的中立宫殿、中立大学）：得到 gain，再来一次带 spades[人数] 把免费铲子的改造并建造（贵族） */
     bigBuilding?: { gain: ResourceBundle; spades: ByPlayerCount };
     /** 每做一次书本行动：得 vp 分，任选学科前进 levels 次（每次 1 级）（机械人） */
     bookAction?: { vp: number; levels: number };
@@ -62,6 +64,10 @@ export interface FactionDef {
     setupBridge?: boolean;
     /** 收入阶段：版图上自己的每座桥（白桥也算）得到这些（河流守卫） */
     incomePerBridge?: ResourceBundle;
+    /** 开局身边放 4 块专属能力板块，前 4 次拿普通能力板块时各再拿 1 块（蜻蜓人，见 LIBELLAS_TILES） */
+    libellas?: boolean;
+    /** 收入板块、利润板块、开局的时间旅行板块（未来人，见 futurist.ts） */
+    futurist?: boolean;
 }
 
 function faction(id: FactionId, def: Partial<FactionDef> = {}): FactionDef {
@@ -137,7 +143,34 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
         setupBridge: true,
         incomePerBridge: { tools: 1 },
     }),
+    libellas: faction("libellas", { libellas: true }),
+    futurists: faction("futurists", { startScience: { law: 1, medicine: 1 }, futurist: true }),
 };
+
+/** 蜻蜓人的 4 块专属能力板块：拿到时立刻得到 gain；bridge 为真时再免费建一座桥（和能量行动的建桥一样，用自己的桥） */
+export const LIBELLAS_TILES: Record<LibellasTileId, { gain: ResourceBundle; bridge?: boolean }> = {
+    toolUnlock: { gain: { tools: 1, unlocks: 1 } },
+    toolCoins: { gain: { tools: 1, coins: 3 } },
+    scholar: { gain: { scholars: 1 } },
+    powerBridge: { gain: { power: 4 }, bridge: true },
+};
+export const LIBELLAS_TILE_IDS = Object.keys(LIBELLAS_TILES) as LibellasTileId[];
+
+/** 未来人的 3 块收入板块：放在哪一轮旁边，那一轮收入时多拿这些 */
+export const FUTURIST_INCOME: Record<FuturistIncomeId, ResourceBundle> = {
+    tools: { tools: 2 },
+    books: { books: { gray: 2 } },
+    unlock: { unlocks: 1 },
+};
+export const FUTURIST_INCOME_IDS = Object.keys(FUTURIST_INCOME) as FuturistIncomeId[];
+/** 收入板块放在这几轮旁边 */
+export const FUTURIST_INCOME_ROUNDS: readonly number[] = [2, 4, 6];
+/** 两块利润板块能选的面 */
+export const FUTURIST_PROFIT30: readonly FuturistProfit30[] = ["coins", "chrono"];
+export const FUTURIST_PROFIT40: readonly FuturistProfit40[] = ["tools", "levels"];
+/** 利润板块给资源的那两面给多少；另外两面：30 分是 1 个时间旅行板块，40 分是任选学科一共前进 FUTURIST_PROFIT_LEVELS 级 */
+export const FUTURIST_PROFIT_GAIN = { coins: { coins: 4 }, tools: { tools: 3 } } as const;
+export const FUTURIST_PROFIT_LEVELS = 4;
 
 /** 派系强化包改过的地方 */
 export const ENHANCED_FACTIONS: Partial<Record<FactionId, Partial<FactionDef>>> = {
@@ -179,9 +212,9 @@ export const FACTION_IDS: readonly FactionId[] = [
 
 /**
  * 过去与未来扩展的派系。开了扩展才和基础的一起洗。
- * 一课一课往里加：能力做好了的才放进来（M6-5 四个；蜻蜓人、未来人在 M6-6）
+ * 6 个都做好了（M6-5 四个，M6-6 蜻蜓人、未来人）
  */
-export const EXPANSION_FACTION_IDS: readonly FactionId[] = ["aristocrats", "mechas", "urbaneers", "riverguards"];
+export const EXPANSION_FACTION_IDS: readonly FactionId[] = ["aristocrats", "mechas", "urbaneers", "riverguards", "libellas", "futurists"];
 
 /** 所有派系（基础 + 扩展），给格式检查用 */
 export const ALL_FACTION_IDS: readonly FactionId[] = [...FACTION_IDS, ...EXPANSION_FACTION_IDS];

@@ -10,6 +10,7 @@ import { activePalace } from "./palace.js";
 import { CONVERSIONS } from "./convert.js";
 import { bridgeOptions } from "./bridge.js";
 import { swapTowerOptions, upgradeWorkshopOptions } from "./faction.js";
+import { futuristSetups } from "./futurist.js";
 import { riverCityOptions } from "./city.js";
 import { competencyHasSpecial } from "./specialActions.js";
 import { chronoOptions, occupiedError } from "./chrono.js";
@@ -129,6 +130,10 @@ function decisionMoves(state: GameState, d: Decision): Move[] {
                 ...swapTowerOptions(state, d.seat).map(({ tower, guild }) => decide({ kind: "swapTower", tower, guild })),
                 decide({ kind: "swapTower", skip: true }),
             ];
+        case "libellasTile":
+            return d.options.map((tile) => decide({ kind: "libellasTile", tile }));
+        case "futuristSetup":
+            return futuristSetups().map((s) => decide({ kind: "futuristSetup", ...s }));
         case "upgradeWorkshop":
             return [
                 ...upgradeWorkshopOptions(state, d.seat).map((hex) => decide({ kind: "upgradeWorkshop", hex })),

@@ -7,6 +7,7 @@
 import z from "zod";
 import {
     ALL_BONUS_TILE_IDS, ALL_BOOK_ACTION_IDS, ALL_CITY_TILE_IDS, ALL_COMPETENCY_IDS, ALL_FACTION_IDS, CONVERSIONS, DISCIPLINES,
+    FUTURIST_INCOME_IDS, FUTURIST_PROFIT30, FUTURIST_PROFIT40, LIBELLAS_TILE_IDS,
     ALL_INNOVATION_IDS, POWER_ACTION_COST, TERRAIN_WHEEL, UPGRADE_FROM,
     type ConversionId, type Move, type PowerActionId,
 } from "@aoi/engine/aoi";
@@ -59,6 +60,13 @@ const DecisionChoice = z.union([
     z.object({ kind: z.literal("rewardOrder"), next: z.enum(["spades", "bridges", "books"]) }),
     z.object({ kind: z.literal("swapTower"), tower: HexId, guild: HexId }),
     z.object({ kind: z.literal("swapTower"), skip: z.literal(true) }),
+    z.object({
+        kind: z.literal("futuristSetup"),
+        income: z.array(z.enum(FUTURIST_INCOME_IDS)).length(3),
+        profit30: z.enum(FUTURIST_PROFIT30),
+        profit40: z.enum(FUTURIST_PROFIT40),
+    }),
+    z.object({ kind: z.literal("libellasTile"), tile: z.enum(LIBELLAS_TILE_IDS) }),
     z.object({ kind: z.literal("upgradeWorkshop"), hex: HexId }),
     z.object({ kind: z.literal("upgradeWorkshop"), skip: z.literal(true) }),
     z.object({ kind: z.literal("chrono"), hex: HexId }),

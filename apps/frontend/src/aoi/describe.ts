@@ -1,15 +1,15 @@
 // 把引擎里的数据写成一句中文：资源、待决策、指令、事件。
 // labels.ts 放"一个 id 对应一个名字"的表，这里放"拼句子"的函数。
 import {
-    DISCIPLINES, INNOVATION_COINS_WITHOUT_PALACE,
+    DISCIPLINES, FUTURIST_INCOME_ROUNDS, INNOVATION_COINS_WITHOUT_PALACE,
     PALACE_TILE_INCOME, factionDef,
-    type ActionSpace, type FactionId, type SetupOptions,
+    type ActionSpace, type FactionId, type FuturistIncomeId, type FuturistProfit30, type FuturistProfit40, type LibellasTileId, type SetupOptions,
     type BonusTileId, type BookColor, type CompetencyId, type Decision, type DraftItem, type GameEvent, type HexId,
     type InnovationId, type Move, type PalaceTileId, type ResourceBundle, type Seat,
 } from "@aoi/engine/aoi";
 import {
     BONUS_TILE_LABEL, BOOK_ACTION_LABEL, BOOK_NAME, CITY_TILE_LABEL, COMPETENCY_LABEL, CONVERSION_LABEL, DISCIPLINE_NAME,
-    DRAFT_CATEGORY_NAME, INNOVATION_LABEL, PALACE_TILE_EFFECT, PHASE_NAME, POWER_ACTION_LABEL, REWARD_PACKAGE_LABEL,
+    DRAFT_CATEGORY_NAME, FUTURIST_INCOME_LABEL, FUTURIST_PROFIT_LABEL, INNOVATION_LABEL, LIBELLAS_TILE_LABEL, PALACE_TILE_EFFECT, PHASE_NAME, POWER_ACTION_LABEL, REWARD_PACKAGE_LABEL,
     STRUCTURE_NAME, TERRAIN_NAME, factionName, innovationLabel,
 } from "./labels.ts";
 
@@ -93,6 +93,8 @@ const REASON: Record<string, string> = {
     palaceLevels: "宫殿板块：学科每前进 1 级 1 分",
     competencyCity: "能力板块：组成城市",
     innovationCity: "创新板块「老桥」：城里的桥",
+    futuristIncome: "未来人的收入板块",
+    futuristProfit: "未来人的利润板块",
 };
 
 /** 解锁拿掉叉的那一格写成人看的名字 */
@@ -180,6 +182,8 @@ export function describeDecision(d: Decision, name: (seat: Seat) => string): str
         }
         case "swapTower": return "刚建了大学：可以把自己的一座塔和一座行会对调位置";
         case "upgradeWorkshop": return "组成了城市：可以免费把自己的一座工坊升成行会";
+        case "futuristSetup": return "未来人开局：3 块收入板块分给第 2、4、6 轮，两块利润板块各选一面朝上";
+        case "libellasTile": return `蜻蜓人：选一块专属能力板块；同时${DISCIPLINE_NAME[d.discipline]}前进 1 级、拿 1 本${BOOK_NAME[d.discipline]}书`;
         case "chrono": return "放一个时间旅行板块：从供应区拿 1 个学者放上去，放在可达范围内一个空格子上";
         case "rewardOrder": return `建宫殿的奖励：选下一份拿哪个（还剩：${d.rewards.map((r) => REWARD_PACKAGE_LABEL[r]).join("、")}）`;
         default: {
@@ -238,6 +242,8 @@ export function describeMove(m: Move, n: Namer): string {
                 case "placeBuilding": return "skip" in c ? "不放建筑" : `在 ${n.hex(c.hex)} 放下建筑`;
                 case "rewardOrder": return `先拿：${REWARD_PACKAGE_LABEL[c.next]}`;
                 case "swapTower": return "skip" in c ? "不对调" : `把 ${n.hex(c.tower)} 的塔和 ${n.hex(c.guild)} 的行会对调`;
+                case "futuristSetup": return `摆板块：${futuristSetupText(c.income, c.profit30, c.profit40)}`;
+                case "libellasTile": return `拿专属能力板块「${LIBELLAS_TILE_LABEL[c.tile].short}」`;
                 case "upgradeWorkshop": return "skip" in c ? "不升行会" : `把 ${n.hex(c.hex)} 的工坊免费升成行会`;
                 case "chrono": return "skip" in c ? "没有能放的格子，不放时间旅行板块" : `在 ${n.hex(c.hex)} 放时间旅行板块`;
             }
@@ -247,7 +253,14 @@ export function describeMove(m: Move, n: Namer): string {
 
 const TILE_KIND: Record<Extract<GameEvent, { type: "tileTaken" }>["kind"], string> = {
     palace: "宫殿板块", innovation: "创新板块", competency: "能力板块", city: "城市板块", bonus: "回合奖励板块",
+    libellas: "专属能力板块",
 };
+
+/** 未来人的摆法写成一句话 */
+export function futuristSetupText(income: readonly FuturistIncomeId[], profit30: FuturistProfit30, profit40: FuturistProfit40): string {
+    const rounds = income.map((id, i) => `第 ${FUTURIST_INCOME_ROUNDS[i]} 轮 ${FUTURIST_INCOME_LABEL[id].short}`).join("，");
+    return `${rounds}；30 分：${FUTURIST_PROFIT_LABEL[profit30].short}；40 分：${FUTURIST_PROFIT_LABEL[profit40].short}`;
+}
 
 /** 把一个事件写成一句话 */
 export function describeEvent(e: GameEvent, n: Namer): string {
@@ -255,6 +268,8 @@ export function describeEvent(e: GameEvent, n: Namer): string {
         case "phase": return `第 ${e.round} 轮：${PHASE_NAME[e.phase]}`;
         case "areaTileRevealed": return `翻开区域计分板块：中立派系的最大区域算 ${e.area} 座`;
         case "unlockUsed": return `${n.name(e.seat)}用解锁拿掉了${actionSpaceName(e.space, n.diy === true)}的叉`;
+        case "futuristSetup": return `${n.name(e.seat)}摆好了未来人的板块：${futuristSetupText(e.income, e.profit30, e.profit40)}`;
+        case "futuristProfit": return `${n.name(e.seat)}到了 ${e.vp} 分，拿利润板块：${FUTURIST_PROFIT_LABEL[e.side].short}`;
         case "chronoPlaced": return `${n.name(e.seat)}在 ${n.hex(e.hex)} 放了时间旅行板块（供应区的 1 个学者放在上面）`;
         case "chronoResolved": return `${n.name(e.seat)}在自己的时间旅行板块 ${n.hex(e.hex)} 上建了建筑：板块拿走，学者回到手上`;
         case "turn": return `轮到${n.name(e.seat)}`;
@@ -282,7 +297,9 @@ export function describeEvent(e: GameEvent, n: Namer): string {
                     ? `「${BONUS_TILE_LABEL[e.tile as BonusTileId].short}」`
                     : e.kind === "city" && e.tile in CITY_TILE_LABEL
                         ? `「${CITY_TILE_LABEL[e.tile]}」`
-                        : e.kind === "innovation" && e.tile in INNOVATION_LABEL
+                        : e.kind === "libellas" && e.tile in LIBELLAS_TILE_LABEL
+                            ? `「${LIBELLAS_TILE_LABEL[e.tile as LibellasTileId].short}」`
+                            : e.kind === "innovation" && e.tile in INNOVATION_LABEL
                             ? `「${innovationLabel(e.tile as InnovationId, { diyBalance: n.diy }).name}」`
                             : e.tile;
             return `${n.name(e.seat)}拿了${TILE_KIND[e.kind]}${tile.startsWith("「") ? "" : " "}${tile}`;
@@ -357,9 +374,18 @@ export function factionAbilityLines(id: FactionId, options: Pick<SetupOptions, "
     if (f.allWorkshopsCompetency === true) lines.push("版图上第一次有 9 座工坊时（中立工坊也算），拿一块能力板块");
     if (f.swapTowerOnUniversity === true) lines.push("建大学时，可以把自己的一座塔和一座行会对调位置");
     if (f.bigBuilding !== undefined) {
-        lines.push(`每升级出一座宫殿或大学（中立的不算）：${describeBundle(f.bigBuilding.gain)}，再来一次改造并建造，带 ${f.bigBuilding.spades[n] ?? 0} 把免费铲子（${n} 人局）`);
+        lines.push(`每建成一座宫殿或大学（中立的也算）：${describeBundle(f.bigBuilding.gain)}，再来一次改造并建造，带 ${f.bigBuilding.spades[n] ?? 0} 把免费铲子（${n} 人局）`);
     }
     if (f.bookAction !== undefined) lines.push(`每做一次书本行动：${f.bookAction.vp} 分，任选学科前进 ${f.bookAction.levels} 级`);
+    if (f.libellas === true) {
+        lines.push("开局：4 块专属能力板块放在身边（1 工具 + 1 解锁 / 1 工具 + 3 金币 / 1 学者 / 4 能量 + 免费建一座桥）");
+        lines.push("前 4 次拿普通能力板块时：再选一块专属能力板块，并在那块普通能力板块所在的学科前进 1 级、拿 1 本同色的书");
+    }
+    if (f.futurist === true) {
+        lines.push("开局：3 块收入板块（2 工具 / 2 本任选颜色的书 / 1 解锁）分给第 2、4、6 轮，那一轮收入时多拿");
+        lines.push("开局：两块利润板块各选一面。第一次到达或越过 30 分：4 金币，或 1 个时间旅行板块；40 分：3 工具，或任选学科一共前进 4 级");
+        lines.push("开局：所有人放完工坊以后、别的开局能力之前，拿 1 个时间旅行板块并放下");
+    }
     if (f.setupBridge === true) lines.push("开局：所有人放完工坊以后，免费建一座桥（用自己的 3 座桥里的一座，可以不建）");
     if (f.incomePerBridge !== undefined) lines.push(`每轮收入：版图上自己的每座桥（白桥也算）${describeBundle(f.incomePerBridge)}`);
     return lines;

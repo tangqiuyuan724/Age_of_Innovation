@@ -1,14 +1,16 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
-    DISCIPLINES, bridgeOptions, canPlaceSetupTower, chronoLeft, chronoOptions, canPlaceSetupWorkshop, swapTowerOptions, upgradeWorkshopOptions, validateMove,
-    type Decision, type DecisionChoice, type Discipline, type GameState, type HexId, type Move, type Seat,
+    DISCIPLINES, FUTURIST_INCOME_IDS, FUTURIST_INCOME_ROUNDS, FUTURIST_PROFIT30, FUTURIST_PROFIT40, bridgeOptions, canPlaceSetupTower, chronoLeft, chronoOptions, canPlaceSetupWorkshop, swapTowerOptions, upgradeWorkshopOptions, validateMove,
+    type Decision, type DecisionChoice, type Discipline, type FuturistIncomeId, type FuturistProfit30, type FuturistProfit40,
+    type GameState, type HexId, type Move, type Seat,
 } from "@aoi/engine/aoi";
 import { MyTurn } from "./ActionMenu.tsx";
 import { BookStepper } from "./ActionRow.tsx";
 import type { MenuState } from "./actionMenu.ts";
 import { describeDecision } from "./describe.ts";
 import { winnerText } from "./FinalScoreSheet.tsx";
-import { REWARD_PACKAGE_LABEL, reasonText } from "./labels.ts";
+import { FUTURIST_INCOME_LABEL, FUTURIST_PROFIT_LABEL, LIBELLAS_TILE_LABEL, REWARD_PACKAGE_LABEL, reasonText } from "./labels.ts";
+import { Art } from "./pieces.tsx";
 
 interface Props {
     state: GameState;
@@ -188,6 +190,19 @@ function DecisionControls({ state, d, hexName, send }: {
                     {option("skip", { kind: "swapTower", skip: true }, "不对调")}
                 </span>
             );
+        case "futuristSetup":
+            return <FuturistSetupPicker key={d.id} onDone={(choice) => send({ t: "decide", id: d.id, choice: { kind: "futuristSetup", ...choice } })} />;
+        case "libellasTile":
+            return (
+                <span className="prompt-buttons">
+                    {d.options.map((tile) => option(tile, { kind: "libellasTile", tile }, (
+                        <span className="tile-option">
+                            <Art kind="token" id={LIBELLAS_TILE_LABEL[tile].art} alt="" />
+                            {LIBELLAS_TILE_LABEL[tile].short}
+                        </span>
+                    )))}
+                </span>
+            );
         case "upgradeWorkshop": {
             // 城市规划师：能升的工坊一般没几座，直接列成按钮；也可以在地图上点亮框的工坊
             const options = upgradeWorkshopOptions(state, d.seat);
@@ -221,6 +236,53 @@ function DecisionControls({ state, d, hexName, send }: {
             return unhandled;
         }
     }
+}
+
+/**
+ * 未来人开局摆板块：3 块收入板块分给第 2、4、6 轮（每轮点一块；点了别的轮已经放着的那块，两轮对调），
+ * 两块利润板块各点一面朝上，最后点确定
+ */
+function FuturistSetupPicker({ onDone }: {
+    onDone: (choice: { income: FuturistIncomeId[]; profit30: FuturistProfit30; profit40: FuturistProfit40 }) => void;
+}) {
+    const [income, setIncome] = useState<FuturistIncomeId[]>([...FUTURIST_INCOME_IDS]);
+    const [profit30, setProfit30] = useState<FuturistProfit30>(FUTURIST_PROFIT30[0]);
+    const [profit40, setProfit40] = useState<FuturistProfit40>(FUTURIST_PROFIT40[0]);
+    /** 把 tile 放到第 i 个位置：原来在那儿的换到 tile 原来的位置 */
+    const place = (i: number, tile: FuturistIncomeId) => {
+        const from = income.indexOf(tile);
+        const next = [...income];
+        next[from] = income[i];
+        next[i] = tile;
+        setIncome(next);
+    };
+    const pick = (key: string, on: boolean, art: string, label: string, onClick: () => void) => (
+        <button key={key} type="button" className={on ? "fsetup-tile fsetup-on" : "fsetup-tile"} aria-pressed={on} title={label} onClick={onClick}>
+            <Art kind="token" id={art} alt={label} />
+        </button>
+    );
+    return (
+        <div className="fsetup">
+            {FUTURIST_INCOME_ROUNDS.map((round, i) => (
+                <div key={round} className="fsetup-row">
+                    <span className="fsetup-label">第 {round} 轮</span>
+                    {FUTURIST_INCOME_IDS.map((id) => pick(id, income[i] === id, FUTURIST_INCOME_LABEL[id].art, FUTURIST_INCOME_LABEL[id].short, () => place(i, id)))}
+                    <span className="fsetup-text">{FUTURIST_INCOME_LABEL[income[i]].short}</span>
+                </div>
+            ))}
+            <div className="fsetup-row">
+                <span className="fsetup-label">30 分</span>
+                {FUTURIST_PROFIT30.map((side) => pick(side, profit30 === side, FUTURIST_PROFIT_LABEL[side].art, FUTURIST_PROFIT_LABEL[side].short, () => setProfit30(side)))}
+                <span className="fsetup-text">{FUTURIST_PROFIT_LABEL[profit30].short}</span>
+            </div>
+            <div className="fsetup-row">
+                <span className="fsetup-label">40 分</span>
+                {FUTURIST_PROFIT40.map((side) => pick(side, profit40 === side, FUTURIST_PROFIT_LABEL[side].art, FUTURIST_PROFIT_LABEL[side].short, () => setProfit40(side)))}
+                <span className="fsetup-text">{FUTURIST_PROFIT_LABEL[profit40].short}</span>
+            </div>
+            <button type="button" className="btn btn-primary" onClick={() => onDone({ income, profit30, profit40 })}>确定</button>
+        </div>
+    );
 }
 
 /** 选书的颜色：每种颜色加减，加起来等于 count 本才能确定 */

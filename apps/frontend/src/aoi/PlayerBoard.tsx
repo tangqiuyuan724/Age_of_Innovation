@@ -9,7 +9,7 @@ import { TERRAIN_COLOR } from "./colors.ts";
 import { assetUrl, factionArt, innovationArt, reportMissing } from "./assets.ts";
 import { describeBundle, factionTitle, innovationTitle, palaceTitle } from "./describe.ts";
 import { AnyBookIcon, BookIcon, CoinIcon, KeyIcon, PowerIcon, ToolIcon } from "./icons.tsx";
-import { BONUS_TILE_LABEL, BOOK_NAME, CITY_TILE_LABEL, COMPETENCY_LABEL, STRUCTURE_NAME, TERRAIN_NAME, factionName, reasonText } from "./labels.ts";
+import { BONUS_TILE_LABEL, BOOK_NAME, CITY_TILE_LABEL, COMPETENCY_LABEL, LIBELLAS_TILE_LABEL, STRUCTURE_NAME, TERRAIN_NAME, factionName, reasonText } from "./labels.ts";
 import { AnnexIcon, Art, BridgeIcon, Disc, FactionToken, Piece, ScholarIcon } from "./pieces.tsx";
 
 // 规划板的图是 1400 × 734 像素，7 块规划板的排法一样。下面的坐标都是在图上量的，
@@ -79,12 +79,13 @@ interface Props {
 /**
  * 下面的玩家板：这位玩家的规划板，派系板压在能量区上方。
  * 还没建的建筑、能量碗里的能量、航行轨和改造轨的标记、宫殿板块、研发了的创新板块摆在板子上；
- * 板子右边两栏：当前拥有（资源、板块、附楼）和供应区（还没拿到的学者、还没建的桥）。
+ * 板子右边两栏：当前拥有（资源、板块、附楼）和供应区（还没拿到的学者、还没建的桥，蜻蜓人还没拿的专属能力板块）。
  * 分数和收入在左边的玩家卡片上
  */
 export function PlayerBoard({ p, name, isMe, options, income, incomeNote, bonus }: Props) {
     const color = TERRAIN_COLOR[p.homeTerrain];
     const bg = assetUrl("planning", p.planning);
+    const libellas = p.libellasTiles ?? [];
     const pieces = (Object.keys(SLOTS) as BuildingType[]).flatMap((b) => {
         const built = BUILDINGS_TOTAL[b] - p.buildingsLeft[b];
         return SLOTS[b].map((pos, i) => ({ b, pos, i, onBoard: i >= built }));
@@ -178,7 +179,7 @@ export function PlayerBoard({ p, name, isMe, options, income, incomeNote, bonus 
                 <Owned p={p} color={color} />
             </div>
 
-            {/* 供应区：还没拿到的学者、还没建的桥 */}
+            {/* 供应区：还没拿到的学者、还没建的桥、蜻蜓人还没拿的专属能力板块 */}
             <div className="pboard-zone pboard-supply" aria-label="供应区">
                 <h4 className="pboard-zone-title">供应区</h4>
                 <span className="pboard-pile" title={`供应区里的学者：${p.scholarsInSupply} 个（还没拿到）`} aria-label={`供应区里的学者 ${p.scholarsInSupply} 个`}>
@@ -187,7 +188,17 @@ export function PlayerBoard({ p, name, isMe, options, income, incomeNote, bonus 
                 <span className="pboard-pile" title={`还没建的桥：${p.bridges} 座`} aria-label={`还没建的桥 ${p.bridges} 座`}>
                     {Array.from({ length: p.bridges }, (_, i) => <BridgeIcon key={i} color={color} size={34} />)}
                 </span>
-                {p.scholarsInSupply === 0 && p.bridges === 0 && <span className="pboard-empty">空了</span>}
+                {/* 蜻蜓人（过去与未来扩展）：还没拿的专属能力板块。每拿一块普通能力板块，再从这里选一块 */}
+                {libellas.length > 0 && (
+                    <span
+                        className="pboard-pile supply-special"
+                        title={`蜻蜓人还没拿的专属能力板块：${libellas.map((t) => LIBELLAS_TILE_LABEL[t].short).join(" / ")}。每拿一块普通能力板块，再从这里选一块`}
+                        aria-label={`蜻蜓人的专属能力板块还有 ${libellas.length} 块`}
+                    >
+                        {libellas.map((t) => <Art key={t} kind="token" id={LIBELLAS_TILE_LABEL[t].art} alt={LIBELLAS_TILE_LABEL[t].short} />)}
+                    </span>
+                )}
+                {p.scholarsInSupply === 0 && p.bridges === 0 && libellas.length === 0 && <span className="pboard-empty">空了</span>}
             </div>
         </section>
     );

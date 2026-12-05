@@ -145,8 +145,25 @@ describe("MoveSchema：指令的格式检查", () => {
         ];
         for (const move of good) expect(MoveSchema.parse(move)).toEqual(move);
         const bad: unknown[] = [
-            { t: "decide", id: "d", choice: { kind: "draftPick", item: { category: "faction", id: "libellas" } } }, // M6-6 才做
+            { t: "decide", id: "d", choice: { kind: "draftPick", item: { category: "faction", id: "dragonflies" } } },
             { t: "decide", id: "g", choice: { kind: "upgradeWorkshop" } },
+        ];
+        for (const move of bad) expect(MoveSchema.safeParse(move).success, JSON.stringify(move)).toBe(false);
+    });
+
+    it("蜻蜓人、未来人（M6-6）", () => {
+        const good: Move[] = [
+            { t: "decide", id: "d", choice: { kind: "draftPick", item: { category: "faction", id: "libellas" } } },
+            { t: "decide", id: "d", choice: { kind: "draftPick", item: { category: "faction", id: "futurists" } } },
+            { t: "decide", id: "l", choice: { kind: "libellasTile", tile: "powerBridge" } },
+            { t: "decide", id: "f", choice: { kind: "futuristSetup", income: ["books", "unlock", "tools"], profit30: "chrono", profit40: "levels" } },
+        ];
+        for (const move of good) expect(MoveSchema.parse(move)).toEqual(move);
+        const bad: unknown[] = [
+            { t: "decide", id: "l", choice: { kind: "libellasTile", tile: "coins" } },
+            { t: "decide", id: "f", choice: { kind: "futuristSetup", income: ["books", "unlock"], profit30: "chrono", profit40: "levels" } },
+            { t: "decide", id: "f", choice: { kind: "futuristSetup", income: ["books", "unlock", "tools"], profit30: "tools", profit40: "levels" } },
+            { t: "decide", id: "f", choice: { kind: "futuristSetup", income: ["books", "unlock", "gold"], profit30: "coins", profit40: "tools" } },
         ];
         for (const move of bad) expect(MoveSchema.safeParse(move).success, JSON.stringify(move)).toBe(false);
     });

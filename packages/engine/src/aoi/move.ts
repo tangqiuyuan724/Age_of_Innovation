@@ -11,6 +11,7 @@ import { convert } from "./convert.js";
 import { applyDecide, validateDecide } from "./decide.js";
 import { applyEndTurn, validateEndTurn } from "./endturn.js";
 import { factionTriggers } from "./faction.js";
+import { futuristProfits } from "./futurist.js";
 import { applyDevelopInnovation, validateDevelopInnovation } from "./innovation.js";
 import { applyPass, validatePass } from "./pass.js";
 import { sacrificePower } from "./power.js";
@@ -71,7 +72,7 @@ export function validateMove(state: GameState, seat: Seat, original: Move): Rule
  *  1. 建了建筑、升级了建筑、建了桥、放了附楼的人，整理城市（可能组成新城市）
  *  2. 派系能力：看这一步发生了哪些事，给派系的奖励（faction.ts）
  *  3. 按这一步发生的事件加行动分（回合计分板块、回合奖励板块）
- *  4. 自动推进（开始第 1 轮、一轮结束、进入下一轮……）
+ *  4. 未来人的利润板块（分数第一次到 30 / 40 分），自动推进（开始第 1 轮、一轮结束、进入下一轮……）
  *  5. 解锁的公共储备只有 9 个：这一步拿超了的还回去（unlock.ts）
  * 最后把 version 加 1
  */
@@ -84,7 +85,12 @@ export function applyMove(state: GameState, seat: Seat, original: Move): Applied
     const cities = settleCities(result.state, result.events);
     const faction = factionTriggers(cities.state, [...result.events, ...cities.events]);
     const points = actionPoints(faction.state, [...result.events, ...cities.events]);
-    const next = autoAdvance(points.state);
+    // 未来人的利润板块：这一步里分数到了 30 / 40 分。先于自动推进检查（排出来的决策要在一轮结束、游戏结束之前做）；
+    // 自动推进里也可能得分（收入给的分），推进完再查一次
+    const profit = futuristProfits(points.state);
+    const advanced = autoAdvance(profit.state);
+    const profitAfter = futuristProfits(advanced.state);
+    const next = { state: profitAfter.state, events: [...profit.events, ...advanced.events, ...profitAfter.events] };
     const supply = limitUnlocks(state, next.state);
     return {
         state: { ...supply.state, version: state.version + 1 },

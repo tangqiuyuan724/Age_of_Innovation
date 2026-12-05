@@ -5,6 +5,7 @@ import { LAST_ROUND } from "./constants.js";
 import { ROUND_SCORE_TILES } from "./content/roundScores.js";
 import { factionOf } from "./faction.js";
 import { endGame } from "./final.js";
+import { futuristIncome } from "./futurist.js";
 import { collectIncome, incomeOf } from "./income.js";
 import { gainResources, scaleBundle } from "./resources.js";
 import type { Applied } from "./turn.js";
@@ -24,6 +25,8 @@ export function startRound(state: GameState): Applied {
     for (const p of state.players) {
         const income = incomeOf(p, state.options, state.bridges);
         if (Object.keys(income).length > 0) events.push({ type: "resources", seat: p.seat, delta: income, reason: "income" });
+        const special = futuristIncome(p, state.round); // 未来人第 2、4、6 轮的收入板块
+        if (Object.keys(special).length > 0) events.push({ type: "resources", seat: p.seat, delta: special, reason: "futuristIncome" });
     }
     const collected: GameState = {
         ...collectIncome(state),

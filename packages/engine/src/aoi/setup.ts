@@ -4,7 +4,7 @@ import {
     STARTING_VP,
 } from "./constants.js";
 import { BONUS_TILE_IDS, EXPANSION_BONUS_TILE_IDS } from "./content/bonusTiles.js";
-import { EXPANSION_FACTION_IDS, FACTION_IDS, factionDef, type FactionRules } from "./content/factions.js";
+import { EXPANSION_FACTION_IDS, FACTION_IDS, LIBELLAS_TILE_IDS, factionDef, type FactionRules } from "./content/factions.js";
 import { MAPS } from "./content/maps.js";
 import { EXPANSION_PALACE_TILE_IDS, PALACE_TILE_ALWAYS, PALACE_TILE_IDS } from "./content/palaceTiles.js";
 import { PLANNING_DISPLAYS, PLANNING_IDS } from "./content/planning.js";
@@ -13,9 +13,10 @@ import { FINAL_ROUND_SCORE_IDS, ROUND_SCORE_IDS, pickFinalRoundScore, pickRoundS
 import { ALL_CITY_TILE_IDS, CITY_TILE_COPIES, CITY_TILE_IDS } from "./content/cityTiles.js";
 import { COMPETENCY_IDS, EXPANSION_COMPETENCY_IDS, layCompetencies } from "./content/competencies.js";
 import { EXPANSION_INNOVATION_IDS, INNOVATION_IDS, layInnovations } from "./content/innovations.js";
-import { occupiedError } from "./chrono.js";
+import { chronoDecision, occupiedError } from "./chrono.js";
 import { competencyOptions } from "./competency.js";
 import { factionOf } from "./faction.js";
+import { isFuturistSetup } from "./futurist.js";
 import { initialHexes, parseMap } from "./map.js";
 import { addBundles, gainResources } from "./resources.js";
 import { randomInt, seedFromString, shuffle } from "./rng.js";
@@ -23,6 +24,7 @@ import { neutralFaction, startingScholarSpaces } from "./twoPlayer.js";
 import {
     CONTRACT_VERSION,
     type BonusTileId, type CityTileId, type CompetencyId, type Decision, type DraftCategory, type DraftItem, type DraftPicks, type DraftPool,
+    type FuturistIncomeId, type FuturistProfit30, type FuturistProfit40,
     type GameState, type HexId, type HexState, type PalaceTileId, type PlayerState, type RuleError,
     type Seat, type SetupOptions, type SetupSet, type SetupSetId,
 } from "./types.js";
@@ -343,6 +345,8 @@ export function createPlayer(seat: Seat, choice: SetupChoice, rules: FactionRule
         annexes: faction.startAnnexes,
         unlocks: 0,
         passed: false,
+        // 蜻蜓人（过去与未来扩展）：4 块专属能力板块放在身边
+        ...(faction.libellas === true ? { libellasTiles: [...LIBELLAS_TILE_IDS] } : {}),
     };
     // 任选颜色的书（荒地）在这里先不加，放完工坊后再让玩家选
     return gainResources(blank, addBundles(display.start, faction.start)).player;
@@ -384,9 +388,32 @@ function nextInitialWorkshop(state: GameState): Decision | null {
     return { id: `initialWorkshop-${k}`, seat: order[k], kind: "initialWorkshop" };
 }
 
-/** 两种开局方式选完后都从这里接着走：开始放初始工坊 */
+/** 未来人（过去与未来扩展）还没摆收入板块、利润板块：排一个摆板块的决策；不用摆返回 null */
+function nextFuturistSetup(state: GameState): Decision | null {
+    const seat = state.turnOrder.find((s) => factionOf(state, s).futurist === true && state.players[s].futurist === undefined);
+    return seat === undefined ? null : { id: `futurist-setup-${seat}`, seat, kind: "futuristSetup" };
+}
+
+/** 两种开局方式选完后都从这里接着走：未来人先摆好板块，然后开始放初始工坊 */
 function startInitialWorkshops(state: GameState): GameState {
-    return { ...state, pending: [nextInitialWorkshop(state)!] };
+    return { ...state, pending: [nextFuturistSetup(state) ?? nextInitialWorkshop(state)!] };
+}
+
+export function validateFuturistSetup(
+    state: GameState, seat: Seat, income: FuturistIncomeId[], profit30: FuturistProfit30, profit40: FuturistProfit40,
+): RuleError | null {
+    const d = state.pending[0];
+    if (state.phase !== "setup" || d === undefined || d.kind !== "futuristSetup") return "wrong-phase";
+    if (d.seat !== seat) return "not-your-decision";
+    return isFuturistSetup(income, profit30, profit40) ? null : "invalid-choice";
+}
+
+/** 未来人摆好板块，接着开始放初始工坊。调用前先用 validateFuturistSetup 检查 */
+export function applyFuturistSetup(
+    state: GameState, seat: Seat, income: FuturistIncomeId[], profit30: FuturistProfit30, profit40: FuturistProfit40,
+): GameState {
+    const players = state.players.map((p) => (p.seat === seat ? { ...p, futurist: { income: [...income], profit30, profit40 } } : p));
+    return startInitialWorkshops({ ...state, players });
 }
 
 /** 奥马尔的中立塔放了没有 */
@@ -485,7 +512,7 @@ export function continueSetup(state: GameState): GameState {
 
 /**
  * 建筑都放完了：开局设置结束，进入第 1 轮的收入阶段。
- * 开局时要自己选的东西排进待决策队列，按行动顺序：
+ * 开局时要自己选的东西排进待决策队列。最前面是未来人的时间旅行板块，然后按行动顺序：
  *  - 荒地：1 本任选颜色的书
  *  - 蜥蜴（DIY 版还有僧侣）：任选学科前进 1 级
  *  - 发明家、僧侣（建了大学）：选一块能力板块
@@ -494,6 +521,10 @@ export function continueSetup(state: GameState): GameState {
  */
 function finishSetup(state: GameState): GameState {
     const pending: Decision[] = [];
+    // 未来人（过去与未来扩展）：别的开局能力之前，先拿 1 个时间旅行板块并放下
+    for (const seat of state.turnOrder) {
+        if (factionOf(state, seat).futurist === true) pending.push(chronoDecision(`setup-chrono-${seat}`, seat));
+    }
     for (const seat of state.turnOrder) {
         const p = state.players[seat];
         const display = PLANNING_DISPLAYS[p.planning];

@@ -153,6 +153,7 @@ export function ScholarIcon({ color, size = 18 }: { color: string; size?: number
  */
 const FACTION_FOCUS: Record<string, [number, number]> = {
     aristocrats: [0.45, 0.4], mechas: [0.53, 0.45], urbaneers: [0.5, 0.45], riverguards: [0.42, 0.45],
+    futurists: [0.58, 0.55],
 };
 function factionFocus(faction: string): [number, number] {
     return FACTION_FOCUS[faction] ?? [0.52, 0.5];

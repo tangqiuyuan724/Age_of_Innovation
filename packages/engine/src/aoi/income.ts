@@ -5,6 +5,7 @@ import { FACTIONS } from "./content/factions.js";
 import { innovationDef } from "./content/innovations.js";
 import { PALACE_TILE_INCOME } from "./content/palaceTiles.js";
 import { PLANNING_DISPLAYS } from "./content/planning.js";
+import { discardFuturistIncome, futuristIncome } from "./futurist.js";
 import { addBundles, gainResources, scaleBundle } from "./resources.js";
 import type { Bridge, BuildingType, GameState, PlayerState, ResourceBundle, SetupOptions } from "./types.js";
 
@@ -52,7 +53,11 @@ export function incomeOf(p: PlayerState, options: Pick<SetupOptions, "diyBalance
 export function collectIncome(state: GameState): GameState {
     const pending = [...state.pending];
     const players = state.players.map((p) => {
-        const { player, bookChoices } = gainResources(p, incomeOf(p, state.options, state.bridges));
+        // 未来人（过去与未来扩展）第 2、4、6 轮多拿旁边那块收入板块，拿完弃掉
+        const total = addBundles(incomeOf(p, state.options, state.bridges), futuristIncome(p, state.round));
+        const gained = gainResources(p, total);
+        const player = discardFuturistIncome(gained.player, state.round);
+        const bookChoices = gained.bookChoices;
         if (bookChoices > 0) {
             pending.push({ id: `income-${state.round}-${p.seat}`, seat: p.seat, kind: "bookColor", count: bookChoices });
         }

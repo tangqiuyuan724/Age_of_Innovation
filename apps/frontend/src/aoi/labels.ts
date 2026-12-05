@@ -2,7 +2,7 @@
 // 派系、地形的中文名照中文版配件；学科的中文名还是暂定译名。
 import type {
     BonusTileId, BookActionId, BookColor, BuildingType, CityTileId, CompetencyId, ConversionId, Discipline, DraftCategory,
-    FactionId, FinalRoundScoreId, InnovationId, PalaceTileId, Phase, PowerActionId, RewardPackage, RuleError, SetupOptions,
+    FactionId, FinalRoundScoreId, FuturistIncomeId, FuturistProfit30, FuturistProfit40, InnovationId, LibellasTileId, PalaceTileId, Phase, PowerActionId, RewardPackage, RuleError, SetupOptions,
     StructureType, Terrain,
 } from "@aoi/engine/aoi";
 
@@ -65,6 +65,30 @@ const FACTION_NAME: Record<FactionId, string> = {
     navigators: "航海家", omar: "奥马尔", philosophers: "哲学家", psychics: "通灵者",
     // 过去与未来扩展
     aristocrats: "贵族", mechas: "机械人", urbaneers: "城市规划师", riverguards: "河流守卫",
+    libellas: "蜻蜓人", futurists: "未来人",
+};
+
+/** 蜻蜓人的 4 块专属能力板块：短名字、图片编号（token/…） */
+export const LIBELLAS_TILE_LABEL: Record<LibellasTileId, { short: string; art: string }> = {
+    toolUnlock: { short: "1 工具、1 解锁", art: "libellasToolUnlock" },
+    toolCoins: { short: "1 工具、3 金币", art: "libellasToolCoins" },
+    scholar: { short: "1 学者", art: "libellasScholar" },
+    powerBridge: { short: "4 能量、免费建一座桥", art: "libellasPowerBridge" },
+};
+
+/** 未来人的 3 块收入板块 */
+export const FUTURIST_INCOME_LABEL: Record<FuturistIncomeId, { short: string; art: string }> = {
+    tools: { short: "2 工具", art: "futuristIncomeTools" },
+    books: { short: "2 本任选颜色的书", art: "futuristIncomeBooks" },
+    unlock: { short: "1 解锁", art: "futuristIncomeUnlock" },
+};
+
+/** 未来人两块利润板块的每一面 */
+export const FUTURIST_PROFIT_LABEL: Record<FuturistProfit30 | FuturistProfit40, { short: string; art: string }> = {
+    coins: { short: "4 金币", art: "futuristProfit30coins" },
+    chrono: { short: "拿 1 个时间旅行板块并放下", art: "futuristProfit30chrono" },
+    tools: { short: "3 工具", art: "futuristProfit40tools" },
+    levels: { short: "任选学科一共前进 4 级", art: "futuristProfit40levels" },
 };
 
 export function factionName(id: FactionId): string {

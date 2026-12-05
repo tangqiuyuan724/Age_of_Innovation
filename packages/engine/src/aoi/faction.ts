@@ -8,13 +8,14 @@ import { competencyOptions, competencyPosition } from "./competency.js";
 import { BUILDINGS_TOTAL } from "./constants.js";
 import { COMPETENCIES } from "./content/competencies.js";
 import { innovationDef } from "./content/innovations.js";
-import { factionDef, type FactionDef } from "./content/factions.js";
-import { gainResources, scaleBundle } from "./resources.js";
+import { LIBELLAS_TILES, factionDef, type FactionDef } from "./content/factions.js";
+import { addBundles, gainResources, scaleBundle } from "./resources.js";
+import { advanceScience } from "./science.js";
 import { geometryOf } from "./reach.js";
 import { isRiverside } from "./roundScore.js";
 import { terrainDistance } from "./terrain.js";
 import type { Applied } from "./turn.js";
-import type { CompetencyId, Decision, GameEvent, GameState, HexId, ResourceBundle, RuleError, Seat } from "./types.js";
+import type { CompetencyId, Decision, GameEvent, GameState, HexId, LibellasTileId, ResourceBundle, RuleError, Seat } from "./types.js";
 
 /** seat 的派系在这局用的那一份 */
 export function factionOf(state: GameState, seat: Seat): FactionDef {
@@ -36,9 +37,9 @@ function afterCityTile(pending: Decision[], cityId: number, decisions: Decision[
  *  - 在河边建了工坊：得到 riverWorkshop（航海家，开局放的工坊不算）
  *  - 组成了城市：任选学科前进几次、几本任选颜色的书（猫人族）；
  *    几能量，再来一次改造并建造：1 把免费铲子，建工坊不花钱（蜥蜴）
- *  - 拿了能力板块：另外拿 1 本这一列学科的书（哲学家）
+ *  - 拿了能力板块：另外拿 1 本这一列学科的书（哲学家）；再选一块专属能力板块（蜻蜓人，前 4 次）
  *  - 建了工坊、规划板上的工坊第一次都建出去了：拿一块能力板块（僧侣 DIY，一局一次）
- *  - 升级出宫殿、大学：1 工具，再来一次带免费铲子的改造并建造（贵族）
+ *  - 升级出宫殿、大学，或者放下中立宫殿、中立大学：1 工具，再来一次带免费铲子的改造并建造（贵族）
  *  - 做了书本行动：3 分，任选学科前进 1 级（机械人）
  * 资源马上加，事件的 reason 是 "faction"；要玩家选的排成决策
  */
@@ -75,6 +76,14 @@ export function factionTriggers(state: GameState, events: GameEvent[]): Applied 
                 };
             }
         }
+        // 蜻蜓人（过去与未来扩展）：拿了普通能力板块、身边还有专属能力板块：选一块；
+        // 那块普通能力板块所在学科的 1 级和 1 本书，在选的时候一起给（applyLibellasTile）
+        const special = next.players[e.seat].libellasTiles ?? [];
+        if (e.type === "tileTaken" && e.kind === "competency" && def.libellas === true && special.length > 0) {
+            const { discipline } = competencyPosition(next, e.tile as CompetencyId);
+            const decision: Decision = { id: `${id}-libellas`, seat: e.seat, kind: "libellasTile", options: [...special], discipline };
+            next = { ...next, pending: [decision, ...next.pending] };
+        }
         if (e.type === "tileTaken" && e.kind === "competency" && def.competencyBook === true) {
             const { discipline } = competencyPosition(next, e.tile as CompetencyId);
             gain(e.seat, { books: { [discipline]: 1 } }, id);
@@ -84,8 +93,9 @@ export function factionTriggers(state: GameState, events: GameEvent[]): Applied 
             next = city.state;
             out.push(...city.events);
         }
-        // 贵族（过去与未来扩展）：升级出宫殿或大学（中立的不是升级出来的，不算）
-        if (e.type === "upgraded" && (e.to === "palace" || e.to === "university") && def.bigBuilding !== undefined) {
+        // 贵族（过去与未来扩展）：升级出宫殿或大学；放下中立宫殿、中立大学（创新板块给的）也算
+        const big = e.type === "upgraded" ? e.to : e.type === "built" ? e.structure : null;
+        if ((big === "palace" || big === "university") && def.bigBuilding !== undefined) {
             gain(e.seat, def.bigBuilding.gain, id);
             const spades = def.bigBuilding.spades[next.options.playerCount] ?? 0;
             // 排在最后：先选宫殿板块 / 能力板块、拿完它们的奖励，再用这次免费铲子
@@ -170,6 +180,44 @@ export function factionCityRewards(state: GameState, seat: Seat, cityId: number,
             pending: afterCityTile(state.pending, cityId, decisions),
         },
         events,
+    };
+}
+
+// ---------- 蜻蜓人：拿普通能力板块时，再拿一块专属能力板块 ----------
+
+export function validateLibellasTile(state: GameState, seat: Seat, tile: LibellasTileId): RuleError | null {
+    const d = state.pending[0];
+    if (d === undefined || d.kind !== "libellasTile") return "wrong-phase";
+    if (d.seat !== seat) return "not-your-decision";
+    if (!(state.players[seat].libellasTiles ?? []).includes(tile)) return "tile-unavailable";
+    return null;
+}
+
+/**
+ * 蜻蜓人拿一块专属能力板块：在那块普通能力板块所在的学科前进 1 级、拿 1 本这种颜色的书，
+ * 再拿专属板块上的东西；"4 能量 + 桥"再排一个建桥的决策（用自己的桥，可以放弃）。
+ * 决策移出队列。调用前先用 validateLibellasTile 检查
+ */
+export function applyLibellasTile(state: GameState, seat: Seat, tile: LibellasTileId): Applied {
+    const d = state.pending[0];
+    if (d.kind !== "libellasTile") throw new Error("队列第一个不是选蜻蜓人的专属能力板块");
+    const def = LIBELLAS_TILES[tile];
+    const bridge: Decision[] = def.bridge === true ? [{ id: `${d.id}-bridge`, seat, kind: "bridge" }] : [];
+    const taken: GameState = {
+        ...state,
+        players: state.players.map((p) => (p.seat === seat ? { ...p, libellasTiles: (p.libellasTiles ?? []).filter((t) => t !== tile) } : p)),
+        pending: [...bridge, ...state.pending.slice(1)],
+    };
+    const advanced = advanceScience(taken, seat, d.discipline, 1);
+    const gain = addBundles({ books: { [d.discipline]: 1 } }, def.gain);
+    const { player } = gainResources(advanced.state.players[seat], gain);
+    return {
+        state: { ...advanced.state, players: advanced.state.players.map((p) => (p.seat === seat ? player : p)) },
+        events: [
+            { type: "tileTaken", seat, tile, kind: "libellas" },
+            ...advanced.events,
+            { type: "resources", seat, delta: gain, reason: "faction" },
+        ],
     };
 }
 

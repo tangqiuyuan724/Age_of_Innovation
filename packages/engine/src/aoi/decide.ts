@@ -6,7 +6,9 @@ import { applyChrono, occupiedError, validateChrono } from "./chrono.js";
 import { applyCityTile, validateCityTile } from "./city.js";
 import { applyCompetency, validateCompetency } from "./competency.js";
 import { BUILD_WORKSHOP_COST, DISCIPLINES } from "./constants.js";
-import { applySwapTower, applyUpgradeWorkshop, validateSwapTower, validateUpgradeWorkshop } from "./faction.js";
+import {
+    applyLibellasTile, applySwapTower, applyUpgradeWorkshop, validateLibellasTile, validateSwapTower, validateUpgradeWorkshop,
+} from "./faction.js";
 import { applyLeech, validateLeech } from "./leech.js";
 import { payFlight, validateFlight } from "./flight.js";
 import { payTunnel, tunnelTools, validateTunnel } from "./tunnel.js";
@@ -16,8 +18,8 @@ import { isInReach } from "./reach.js";
 import { addBundles, negateBundle, payResources } from "./resources.js";
 import { applyScienceLevels, validateScienceLevels } from "./science.js";
 import {
-    applyDraftPick, applyInitialWorkshop, applySetupTower, applyPickSet, continueSetup,
-    validateDraftPick, validateInitialWorkshop, validatePickSet,
+    applyDraftPick, applyFuturistSetup, applyInitialWorkshop, applySetupTower, applyPickSet, continueSetup,
+    validateDraftPick, validateFuturistSetup, validateInitialWorkshop, validatePickSet,
 } from "./setup.js";
 import { terrainDistance, terraformToward } from "./terrain.js";
 import type { Applied } from "./turn.js";
@@ -67,6 +69,8 @@ export function validateDecide(state: GameState, seat: Seat, id: string, choice:
         case "upgradeWorkshop":
             if ("skip" in choice) return d.seat === seat ? null : "not-your-decision";
             return validateUpgradeWorkshop(state, seat, choice.hex);
+        case "libellasTile": return validateLibellasTile(state, seat, choice.tile);
+        case "futuristSetup": return validateFuturistSetup(state, seat, choice.income, choice.profit30, choice.profit40);
         default: {
             const unhandled: never = choice;
             return unhandled;
@@ -107,6 +111,12 @@ export function applyDecide(state: GameState, seat: Seat, choice: DecisionChoice
         case "swapTower": return "skip" in choice ? applySkip(state) : applySwapTower(state, seat, choice.tower, choice.guild);
         case "chrono": return applyChrono(state, seat, "skip" in choice ? null : choice.hex);
         case "upgradeWorkshop": return "skip" in choice ? applySkip(state) : applyUpgradeWorkshop(state, seat, choice.hex);
+        case "libellasTile": return applyLibellasTile(state, seat, choice.tile);
+        case "futuristSetup":
+            return {
+                state: applyFuturistSetup(state, seat, choice.income, choice.profit30, choice.profit40),
+                events: [{ type: "futuristSetup", seat, income: choice.income, profit30: choice.profit30, profit40: choice.profit40 }],
+            };
         default: {
             const unhandled: never = choice;
             throw new Error(`不认识的决策：${JSON.stringify(unhandled)}`);

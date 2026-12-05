@@ -5,7 +5,7 @@
 // 所有类型都必须能直接 JSON 序列化：不用 class、Map、Set、Date。
 // ============================================================
 
-export const CONTRACT_VERSION = 25;
+export const CONTRACT_VERSION = 26;
 
 // ---------- 基础 ----------
 
@@ -71,7 +71,30 @@ export type FactionId =
     | "aristocrats"  // 贵族
     | "mechas"       // 机械人
     | "urbaneers"    // 城市规划师
-    | "riverguards"; // 河流守卫
+    | "riverguards"  // 河流守卫
+    | "libellas"     // 蜻蜓人
+    | "futurists";   // 未来人
+
+/**
+ * 蜻蜓人的 4 块专属能力板块（过去与未来扩展）：前 4 次拿普通能力板块时，各再拿 1 块。
+ * toolUnlock：1 工具、1 解锁；toolCoins：1 工具、3 金币；scholar：1 学者；powerBridge：4 能量、免费建一座桥
+ */
+export type LibellasTileId = "toolUnlock" | "toolCoins" | "scholar" | "powerBridge";
+/** 未来人的 3 块收入板块（过去与未来扩展）：2 工具、2 本任选颜色的书、1 解锁 */
+export type FuturistIncomeId = "tools" | "books" | "unlock";
+/** 未来人 30 分利润板块哪一面朝上：4 金币，或者拿 1 个时间旅行板块并放下 */
+export type FuturistProfit30 = "coins" | "chrono";
+/** 未来人 40 分利润板块哪一面朝上：3 工具，或者任选学科一共前进 4 级 */
+export type FuturistProfit40 = "tools" | "levels";
+/** 未来人摆好的板块 */
+export interface FuturistState {
+    /** 3 块收入板块：下标 0、1、2 是放在第 2、4、6 轮旁边的；那一轮收入拿过以后变成 null */
+    income: (FuturistIncomeId | null)[];
+    /** 计分轨 30 格上的利润板块朝上的那一面；第一次到达或越过 30 分、拿过以后变成 null */
+    profit30: FuturistProfit30 | null;
+    /** 计分轨 40 格上的利润板块，同上 */
+    profit40: FuturistProfit40 | null;
+}
 /** 规划板：7 块，每块对应一种家园地形，所以直接用地形当编号 */
 export type PlanningId = Terrain;
 export type PalaceTileId = number; // 宫殿板块 1~17（过去与未来扩展再加 18~20），效果见 content/palaceTiles.ts
@@ -328,6 +351,10 @@ export interface PlayerState {
     annexes: number;
     /** 手上的解锁（过去与未来扩展）。主行动之前可以用 1 个，拿掉一个行动格上的叉 */
     unlocks: number;
+    /** 蜻蜓人：身边还没拿的专属能力板块（开局 4 块）。别的派系没有这一项 */
+    libellasTiles?: LibellasTileId[];
+    /** 未来人：摆好的收入板块、利润板块。开局摆好以前、别的派系没有这一项 */
+    futurist?: FuturistState;
     /** 派系"一局一次"的奖励已经拿过了（僧侣 DIY：工坊第一次都建出去时拿一块能力板块）。不写就是还没拿 */
     factionBonusUsed?: boolean;
     passed: boolean;
@@ -554,6 +581,10 @@ export type Decision =
      */
     | (DecisionBase & { kind: "placeBuilding"; structure: StructureType; neutral?: boolean })
     | (DecisionBase & { kind: "rewardOrder"; rewards: RewardPackage[] }) // 几份奖励按什么顺序拿（宫殿板块 15）
+    /** 未来人开局：3 块收入板块分给第 2、4、6 轮，两块利润板块各选一面 */
+    | (DecisionBase & { kind: "futuristSetup" })
+    /** 蜻蜓人拿了普通能力板块：选一块专属能力板块；同时在 discipline（那块普通能力板块所在的学科）前进 1 级、拿 1 本这种颜色的书 */
+    | (DecisionBase & { kind: "libellasTile"; options: LibellasTileId[]; discipline: Discipline })
     | (DecisionBase & { kind: "upgradeWorkshop" }) // 免费把自己的一座工坊升成行会，可以不升（城市规划师组成城市时）
     | (DecisionBase & { kind: "chrono" }) // 放一个时间旅行板块（过去与未来扩展）：没有能放的格子时可以跳过
     | (DecisionBase & { kind: "swapTower" }) // 奥马尔（DIY）建大学时：要不要把自己的一座塔和一座行会对调位置
@@ -586,6 +617,9 @@ export type DecisionChoice =
     | { kind: "rewardOrder"; next: RewardPackage } // 下一份拿哪个
     | { kind: "swapTower"; tower: HexId; guild: HexId } // tower 上的塔和 guild 上的行会对调
     | { kind: "swapTower"; skip: true }
+    /** income：依次是放在第 2、4、6 轮旁边的收入板块（3 种各一块） */
+    | { kind: "futuristSetup"; income: FuturistIncomeId[]; profit30: FuturistProfit30; profit40: FuturistProfit40 }
+    | { kind: "libellasTile"; tile: LibellasTileId }
     | { kind: "upgradeWorkshop"; hex: HexId }
     | { kind: "upgradeWorkshop"; skip: true }
     | { kind: "chrono"; hex: HexId }
@@ -656,13 +690,15 @@ export type GameEvent =
     | { type: "cityFounded"; seat: Seat; cityId: number; hexes: HexId[]; river?: HexId }   // 组成城市（river：隔着这格河，宫殿板块 14）
     | { type: "track"; seat: Seat; track: "sailing" | "terraforming"; from: number; to: number }   // 航行轨、改造轨前进
     | { type: "scholarSent"; seat: Seat; discipline: Discipline; space: number | "return" }   // 派学者
-    | { type: "tileTaken"; seat: Seat; tile: string; kind: "palace" | "innovation" | "competency" | "city" | "bonus" }  // 拿了板块
+    | { type: "tileTaken"; seat: Seat; tile: string; kind: "palace" | "innovation" | "competency" | "city" | "bonus" | "libellas" }  // 拿了板块（libellas：蜻蜓人的专属能力板块）
     | { type: "passed"; seat: Seat; bonusTile: BonusTileId | null } // 结束本轮
     | { type: "annexPlaced"; seat: Seat; hex: HexId }  // 放了附楼
     | { type: "towerSwapped"; seat: Seat; tower: HexId; guild: HexId }  // 奥马尔（DIY）：tower 格上的塔和 guild 格上的行会对调了
     | { type: "downgraded"; seat: Seat; hex: HexId; from: BuildingType; to: BuildingType }  // 建筑降级（宫殿板块 3：学校变回行会）
     | { type: "areaTileRevealed"; area: number }  // 双人局第 6 轮开始时翻开区域计分板块
     | { type: "unlockUsed"; seat: Seat; space: ActionSpace }  // 用解锁拿掉了一个行动格上的叉（过去与未来扩展）
+    | { type: "futuristSetup"; seat: Seat; income: FuturistIncomeId[]; profit30: FuturistProfit30; profit40: FuturistProfit40 }  // 未来人摆好了板块
+    | { type: "futuristProfit"; seat: Seat; vp: 30 | 40; side: FuturistProfit30 | FuturistProfit40 }  // 未来人第一次到达或越过 30 / 40 分，拿利润板块
     | { type: "chronoPlaced"; seat: Seat; hex: HexId }  // 放了时间旅行板块（从供应区拿 1 个学者放在上面）
     | { type: "chronoResolved"; seat: Seat; hex: HexId }  // 在自己的时间旅行板块上建了建筑：板块拿走，学者回到手上
     | { type: "gameEnded"; scores: FinalScore[] };  // 游戏结束

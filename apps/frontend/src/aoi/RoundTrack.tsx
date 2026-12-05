@@ -1,5 +1,6 @@
-import type { GameState } from "@aoi/engine/aoi";
-import { FINAL_ROUND_LABEL, PHASE_NAME, ROUND_SCORE_LABEL } from "./labels.ts";
+import { FUTURIST_INCOME_ROUNDS, type GameState } from "@aoi/engine/aoi";
+import { FINAL_ROUND_LABEL, FUTURIST_INCOME_LABEL, PHASE_NAME, ROUND_SCORE_LABEL } from "./labels.ts";
+import type { CSSProperties } from "react";
 import { boardBox } from "./mapView.ts";
 import { Art } from "./pieces.tsx";
 
@@ -19,13 +20,29 @@ function slotBox(mapId: string, round: number, finalHalf = false) {
     return finalHalf ? boardBox(s.finalX, top, s.finalW, s.h) : boardBox(s.x, top, s.w, s.h);
 }
 
+/** 未来人的收入板块（圆的）在底图上的直径（底图像素），比回合计分板块那一格矮一点 */
+const INCOME_TILE = 58;
+
+/**
+ * 未来人的收入板块摆在哪：竖着对齐那一轮的格子中间，贴在格子左边、压住格子左边缘一点点。
+ * 回合轨就在底图最左边，格子左边只剩一条窄边，板块会伸到地图外面一点；
+ * 最多伸出去 9px（地图和左边栏之间的空隙是 10px），不压到左边栏
+ */
+function incomeTileBox(mapId: string, round: number): CSSProperties {
+    const s = SLOTS[mapId] ?? SLOTS["aoi-base"];
+    const box = boardBox(s.x - INCOME_TILE * 0.68, s.top + (6 - round) * s.pitch + (s.h - INCOME_TILE) / 2, INCOME_TILE, INCOME_TILE);
+    return { ...box, left: `max(-9px, ${box.left})` };
+}
+
 /**
  * 回合轨：底图左边那一条。最上面的终局计分说明是图上画好的；
  * 6 个格子里摆上这一局的回合计分板块（每局随机，盖住图上原来的），现在是第几轮就亮哪一格。
+ * 未来人（过去与未来扩展）的 3 块收入板块摆在第 2、4、6 轮那一格的左边，那一轮收入拿完就没有了。
  * 整个叠在地图上（Table 里放在 .map-wrap 里面）
  */
 export function RoundTrack({ state }: { state: GameState }) {
     const finalId = state.board.finalRoundScore;
+    const futurist = state.players.find((p) => p?.futurist !== undefined)?.futurist;
     return (
         <div className="roundtrack" aria-label="回合轨">
             <p className="roundtrack-now" style={boardBox(6, 2, 172, 34)}>
@@ -46,6 +63,16 @@ export function RoundTrack({ state }: { state: GameState }) {
                 return (
                     <div key={round} className={cls} style={slotBox(state.options.mapId, round)} title={text}>
                         <Art kind="roundScore" id={label ? id : "back"} alt={text} />
+                    </div>
+                );
+            })}
+            {futurist?.income.map((t, i) => {
+                if (t === null) return null;
+                const round = FUTURIST_INCOME_ROUNDS[i];
+                const text = `未来人的收入板块：第 ${round} 轮收入时多拿 ${FUTURIST_INCOME_LABEL[t].short}`;
+                return (
+                    <div key={round} className="roundtrack-income" style={incomeTileBox(state.options.mapId, round)} title={text}>
+                        <Art kind="token" id={FUTURIST_INCOME_LABEL[t].art} alt={text} />
                     </div>
                 );
             })}

@@ -230,7 +230,7 @@ body:has(.aoi-root.table) { overflow: hidden; }
 .pcard-name em { margin-left: 6px; padding: 0 5px; border-radius: 3px; font: 11px var(--sans); font-style: normal; color: #0B1018; background: var(--accent); }
 .pcard-vp { font: 800 20px/1 var(--sans); color: #FFFFFF; }
 .pcard-sub { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-2); }
-.pcard-status { margin-left: auto; padding: 0 6px; border-radius: 3px; font-size: 11px; color: var(--text-2); background: rgba(255, 255, 255, .07); }
+.pcard-status { margin-left: auto; flex: none; white-space: nowrap; padding: 0 6px; border-radius: 3px; font-size: 11px; color: var(--text-2); background: rgba(255, 255, 255, .07); }
 .pcard-status-on { color: #1A1405; background: var(--pick); }
 .pcard-grid { display: grid; grid-template-columns: auto repeat(2, auto); justify-content: start; gap: 2px 10px; font-size: 12px; }
 .pcard-grid > span, .pcard-books > span, .pcard-income > span, .pcard-extra > span { display: inline-flex; align-items: center; gap: 2px; }
@@ -878,3 +878,27 @@ td.finalsheet-total { font: 800 28px/1 var(--sans); color: #FFFFFF; }
 /* 开局时抽屉左边是选组合 / 轮抽，宽度不够就往下滚 */
 .drawer-body:has(> .setup) { grid-template-columns: minmax(0, 1fr); }
 .drawer-body:has(> .setup):has(> .actions) { grid-template-columns: minmax(0, 1fr) minmax(300px, 420px); }
+
+/* 未来人开局摆板块（过去与未来扩展）：每行一个标签、几块可以点的板块、选中的那块写成字 */
+.fsetup { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }
+.fsetup-row { display: flex; align-items: center; gap: 4px; }
+.fsetup-label { width: 40px; flex: none; font-size: 12px; white-space: nowrap; color: var(--text-2); }
+.fsetup-text { font-size: 12px; white-space: nowrap; color: var(--text); }
+.fsetup-tile { flex: none; padding: 1px; border: 2px solid transparent; border-radius: 8px; background: rgba(0, 0, 0, .25); cursor: pointer; opacity: .5; line-height: 0; }
+.fsetup-tile img { height: 28px; width: auto; display: block; }
+.fsetup-tile:hover { opacity: .85; }
+.fsetup-tile.fsetup-on { opacity: 1; border-color: var(--pick); box-shadow: 0 0 8px var(--pick-glow); }
+/* 选项按钮里带一张小图（蜻蜓人的专属能力板块） */
+.tile-option { display: inline-flex; align-items: center; gap: 6px; }
+.tile-option img { height: 30px; width: auto; }
+/* 蜻蜓人还没拿的专属能力板块：放在规划板旁边的供应区里。供应区比平时多一堆东西，窄屏上这一栏放宽一点，开局（7 个学者、3 座桥、4 块板块）不用滚动就能看全 */
+.pboard:has(.supply-special) { grid-template-columns: minmax(0, auto) 250px minmax(150px, 1fr); }
+.supply-special { align-items: center; gap: 4px; }
+.supply-special img { height: 30px; width: auto; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .45)); }
+/* 未来人的收入板块：摆在回合轨第 2、4、6 轮那一格左边（位置见 RoundTrack.tsx） */
+.roundtrack-income { position: absolute; pointer-events: auto; z-index: 1; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .6)); }
+.roundtrack-income .art { width: 100%; height: 100%; object-fit: contain; display: block; }
+/* 未来人的利润板块：玩家卡片最下面一行 */
+.pcard-profit { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-2); }
+.pcard-profit > span:not(.pcard-label) { display: inline-flex; line-height: 0; }
+.pcard-profit img { height: 40px; width: auto; border-radius: 3px; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .5)); }

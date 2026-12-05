@@ -80,12 +80,20 @@ describe("贵族：每升级出宫殿或大学", () => {
         const other = applyMove(withStructure(as("philosophers"), "C6", plains, "guild"), plains, toPalace);
         expect(other.state.pending.some((d) => d.kind === "spades")).toBe(false);
     });
-    it("中立宫殿（创新板块「宫殿」放的）不算", () => {
-        const s: GameState = { ...as("aristocrats"), pending: [{ id: "n", seat: plains, kind: "neutralBuilding", structure: "palace" } as Decision] };
-        const { state, events } = applyMove(s, plains, { t: "decide", id: "n", choice: { kind: "neutralBuilding", hex: "E3" } });
-        expect(state.hexes.E3.structure).toMatchObject({ type: "palace", neutral: true });
-        expect(state.pending.some((d) => d.kind === "spades")).toBe(false);
-        expect(events.some((e) => e.type === "resources" && e.reason === "faction")).toBe(false);
+    it("中立宫殿、中立大学（创新板块放的）也算；别的中立建筑、别的派系不算", () => {
+        const place = (faction: FactionId, structure: "palace" | "university" | "guild") => {
+            const s: GameState = { ...as(faction), pending: [{ id: "n", seat: plains, kind: "neutralBuilding", structure } as Decision] };
+            return applyMove(s, plains, { t: "decide", id: "n", choice: { kind: "neutralBuilding", hex: "E3" } });
+        };
+        for (const structure of ["palace", "university"] as const) {
+            const { state, events } = place("aristocrats", structure);
+            expect(state.hexes.E3.structure).toMatchObject({ type: structure, neutral: true });
+            expect(events).toContainEqual({ type: "resources", seat: plains, delta: { tools: 1 }, reason: "faction" });
+            expect(state.pending).toHaveLength(1);
+            expect(state.pending[0]).toMatchObject({ seat: plains, kind: "spades", spades: 3, canBuild: true });
+        }
+        expect(place("aristocrats", "guild").state.pending).toEqual([]);
+        expect(place("philosophers", "palace").state.pending).toEqual([]);
     });
 });
 

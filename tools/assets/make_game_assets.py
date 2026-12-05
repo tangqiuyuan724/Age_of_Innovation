@@ -700,6 +700,17 @@ def to_base_size(kind: str, img: Image.Image) -> Image.Image:
     return img.resize((w, h), Image.Resampling.LANCZOS)
 
 
+def split_profit(img: Image.Image) -> dict[str, Image.Image]:
+    """把未来人利润板块的拼图切成 4 张：futuristProfit30coins、40levels、30chrono、40tools（下面一排转 180°）"""
+    w, h = img.width // 2, img.height // 2
+    return {
+        "futuristProfit30coins": img.crop((0, 0, w, h)),
+        "futuristProfit40levels": img.crop((w, 0, 2 * w, h)),
+        "futuristProfit30chrono": img.crop((0, h, w, 2 * h)).rotate(180),
+        "futuristProfit40tools": img.crop((w, h, 2 * w, 2 * h)).rotate(180),
+    }
+
+
 def make_expansion(save: Callable[[str, str, Image.Image], None], missing: list[str]) -> None:
     Image.MAX_IMAGE_PIXELS = None   # A3 配件图有 1700 多万像素，超过 Pillow 默认的警告线
     path = EXPANSION_DIR / EXPANSION_FACTIONS
@@ -723,6 +734,11 @@ def make_expansion(save: Callable[[str, str, Image.Image], None], missing: list[
                     mask = Image.new("L", img.size, 0)
                     ImageDraw.Draw(mask).ellipse((3, 3, img.width - 4, img.height - 4), fill=255)
                     img.putalpha(mask)
+                if asset_id == "futuristProfit":
+                    # 两块利润板块的正反面拼在一张图上：上面一排是 30 分（4 金币）、40 分（学科 4 级），
+                    # 下面一排倒着印的是它们的背面：30 分（时间旅行）、40 分（3 工具）。切成 4 张，下面的转正
+                    for part_id, part in split_profit(img).items():
+                        save("token", part_id, part)
                 save("token", asset_id, img)
     else:
         missing.append(f"素材/expansions/{EXPANSION_SHEET}：蜻蜓人、未来人的专属板块")
