@@ -614,6 +614,9 @@ body.dragging-y, body.dragging-y * { cursor: ns-resize !important; user-select: 
 .conv-host { position: relative; }
 .conv-hover { position: absolute; left: 100%; top: 50%; margin-left: -6px; transform: translateY(-50%); z-index: 2; opacity: 0; pointer-events: none; transition: opacity .12s; box-shadow: 0 2px 8px rgba(0,0,0,.5); background: #1E2633; }
 .conv-host:hover .conv-hover, .conv-hover:focus-visible { opacity: 1; pointer-events: auto; }
+/* 悬停才出来的转换按钮，现在不能转（比如工具是 0）：平时完全藏起来，不要被 .conv:disabled 的半透明露出来；悬停时淡淡地显示 */
+.conv-hover:disabled { opacity: 0; }
+.conv-host:hover .conv-hover:disabled { opacity: .45; }
 .conv-hover:hover:not(:disabled) { background: #2C3442; }
 /* 触屏没有"鼠标停上去"：这几个小按钮一直露着 */
 @media (hover: none) { .conv-hover { opacity: 1; pointer-events: auto; } }

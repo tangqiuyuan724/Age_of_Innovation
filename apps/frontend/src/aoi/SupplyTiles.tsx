@@ -1,5 +1,5 @@
 import {
-    BONUS_TILE_IDS,
+    ALL_BONUS_TILE_IDS,
     type BonusTileId, type CityTileId, type GameState, type Move, type PalaceTileId, type Seat,
 } from "@aoi/engine/aoi";
 import { TERRAIN_COLOR } from "./colors.ts";
@@ -28,7 +28,8 @@ interface BonusProps {
 export function BonusTiles({ state, name, passing, send }: BonusProps) {
     const available = state.board.bonusTiles;
     const holder = (id: BonusTileId) => state.players.find((p) => p !== undefined && p.bonusTile === id);
-    const inPlay = BONUS_TILE_IDS.filter((id) => available.some((t) => t.id === id) || holder(id) !== undefined);
+    // 扩展的回合奖励板块也在里面（过去与未来扩展）
+    const inPlay = ALL_BONUS_TILE_IDS.filter((id) => available.some((t) => t.id === id) || holder(id) !== undefined);
 
     return (
         <section className="supply" aria-label="回合奖励板块">

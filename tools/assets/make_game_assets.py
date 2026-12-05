@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """把 素材/Images 文件夹里的扫描图裁剪、缩小，放进前端能读到的 apps/frontend/public/game-assets/。
-（下面说的"Images"都是指 素材/Images；以前放在仓库根目录的 Images 也还认。城市板块用 素材/城市.png。）
+（下面说的"Images"都是指 素材/Images；以前放在仓库根目录的 Images 也还认。城市板块用 素材/城市.png 或 素材/Images/城市.png。）
 地图和学科板用的是 Images/贴图/ 里的两张贴图。创新板块有两套：扫描图是基础版（innovation），
 Images/贴图/创新/ 里的是 DIY 版（innovationDiy，开了"DIY 平衡"时用，见 make_skins）。
 "DIY 平衡"版的派系板从开局工具（大创造时代开局工具*.html，放在 Images、Images/贴图 或仓库根目录都行）里取（见 make_diy_factions）。
@@ -308,9 +308,10 @@ def scholar_figure(size: int) -> Image.Image:
     return fig
 
 
-# 素材/城市.png：7 种城市板块摆在木桌上的截图（606 × 310），每种一叠。
+# 城市.png：7 种城市板块（新版的图）摆在木桌上的截图（606 × 310），每种一叠。放在 素材/ 或 素材/Images/ 里都行。
 # 只取每叠最上面那一块（正面）：下面是那一块六边形的中心（截图里的像素）和中心到顶点的距离。
-CITY_SHEET = ROOT / "素材" / "城市.png"
+CITY_SHEET_CANDIDATES = [ROOT / "素材" / "城市.png", ROOT / "素材" / "Images" / "城市.png"]
+CITY_SHEET = next((p for p in CITY_SHEET_CANDIDATES if p.exists()), CITY_SHEET_CANDIDATES[0])
 CITY_SHEET_CENTERS = {
     "scholar": (82, 83.5), "levels": (232, 83.5), "tools": (384, 84), "power": (535, 84),
     "coins": (149, 242), "books": (304, 242), "spades": (455.5, 242),
