@@ -152,7 +152,7 @@ describe("奥马尔：每轮收入 2 能量、2 金币", () => {
     });
 });
 
-describe("僧侣（DIY）：规划板上的工坊第一次都建出去时，拿一块能力板块", () => {
+describe("僧侣（DIY）：版图上第一次有 9 座工坊时（中立工坊也算），拿一块能力板块", () => {
     const base = readyGame();
     const plains = seatOf(base, "plains");
     const diy = (s: GameState): GameState => ({ ...s, options: { ...s.options, diyBalance: true } });
@@ -173,6 +173,17 @@ describe("僧侣（DIY）：规划板上的工坊第一次都建出去时，拿�
     });
     it("官方版没有这个能力", () => {
         expect(applyMove(lastOne, plains, build).state.pending).toEqual([]);
+    });
+    it("中立工坊也算：规划板上还剩 2 座，版图上有 1 座中立工坊，再建 1 座就凑满 9 座", () => {
+        let s = withPlayer(diy(lastOne), plains, { buildingsLeft: { ...base.players[plains].buildingsLeft, workshop: 2 } });
+        s = { ...s, hexes: { ...s.hexes, E1: { ...s.hexes.E1, structure: { owner: plains, type: "workshop", neutral: true, annex: false, city: null } } } };
+        const { state } = applyMove(s, plains, build);
+        expect(state.pending[0]).toMatchObject({ seat: plains, kind: "competency" });
+        expect(state.players[plains].factionBonusUsed).toBe(true);
+    });
+    it("没有中立工坊、规划板上还剩 2 座时，建 1 座还不够", () => {
+        const s = withPlayer(diy(lastOne), plains, { buildingsLeft: { ...base.players[plains].buildingsLeft, workshop: 2 } });
+        expect(applyMove(s, plains, build).state.pending).toEqual([]);
     });
 });
 

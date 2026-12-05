@@ -328,7 +328,7 @@ export function factionAbilityLines(id: FactionId, options: Pick<SetupOptions, "
         lines.push("终局区域计分时，隔一格的建筑也算连在一起");
     }
     if (f.toolBridge === true) lines.push("主行动：付 1 工具建一座桥，桥可以跨过陆地格");
-    if (f.allWorkshopsCompetency === true) lines.push("规划板上的工坊都建出去时，拿一块能力板块");
+    if (f.allWorkshopsCompetency === true) lines.push("版图上第一次有 9 座工坊时（中立工坊也算），拿一块能力板块");
     if (f.swapTowerOnUniversity === true) lines.push("建大学时，可以把自己的一座塔和一座行会对调位置");
     return lines;
 }

@@ -5,6 +5,7 @@
 // 别的派系能力写在用到它的地方：圣者在 round.ts（科学奖励），魔术师在 powerActions.ts，
 // 哲学家、通灵者的特殊行动在 specialActions.ts。
 import { competencyOptions, competencyPosition } from "./competency.js";
+import { BUILDINGS_TOTAL } from "./constants.js";
 import { factionDef, type FactionDef } from "./content/factions.js";
 import { gainResources, scaleBundle } from "./resources.js";
 import { geometryOf } from "./reach.js";
@@ -62,7 +63,7 @@ export function factionTriggers(state: GameState, events: GameEvent[]): Applied 
         if (e.type === "built" && e.structure === "workshop" && def.allWorkshopsCompetency === true) {
             const p = next.players[e.seat];
             const options = competencyOptions(next, e.seat);
-            if (p.buildingsLeft.workshop === 0 && p.factionBonusUsed !== true && options.length > 0) {
+            if (workshopsOnMap(next, e.seat) >= BUILDINGS_TOTAL.workshop && p.factionBonusUsed !== true && options.length > 0) {
                 next = {
                     ...next,
                     players: next.players.map((q) => (q.seat === e.seat ? { ...q, factionBonusUsed: true } : q)),
@@ -81,6 +82,16 @@ export function factionTriggers(state: GameState, events: GameEvent[]): Applied 
         }
     }
     return { state: next, events: out };
+}
+
+/**
+ * 版图上有几座 seat 的工坊：规划板上拿出去的（升级了的会回到规划板，不算），加上中立工坊（创新板块"工坊"等给的）。
+ * 僧侣（DIY）凑满 9 座时拿能力板块
+ */
+export function workshopsOnMap(state: GameState, seat: Seat): number {
+    const neutral = Object.values(state.hexes)
+        .filter((h) => h.structure?.owner === seat && h.structure.neutral && h.structure.type === "workshop").length;
+    return BUILDINGS_TOTAL.workshop - state.players[seat].buildingsLeft.workshop + neutral;
 }
 
 /**

@@ -19,6 +19,8 @@ interface Props {
     send?: (move: Move) => void;
     /** 引擎给的、actor 现在能做的所有指令（getLegalMoves），行动列表用 */
     legal: Move[];
+    /** 连着发几条（先牺牲能量、再做能量行动） */
+    sendSeq?: (moves: Move[]) => void;
     /** 行动列表停在哪一步 */
     menu: MenuState;
     onMenu: (menu: MenuState) => void;
@@ -77,7 +79,7 @@ export function StatusLine({ state, actor, name, send, last }: {
  * 轮到自己时是行动列表（ActionMenu.tsx），有人在等决定时是这个决定的说明和选项，轮到别人时写在等谁。
  * 地图格子、行动格、学者格、板块也可以直接在桌面上点
  */
-export function ActionPanel({ state, actor, name, hexName, send, legal, menu, onMenu, passing, onPassing, onShowFinal }: Props) {
+export function ActionPanel({ state, actor, name, hexName, send, legal, sendSeq, menu, onMenu, passing, onPassing, onShowFinal }: Props) {
     const d = state.pending[0];
     const turn = state.turn;
     const mine = isMine(state, actor, send);
@@ -105,7 +107,7 @@ export function ActionPanel({ state, actor, name, hexName, send, legal, menu, on
         );
     } else if (turn) {
         body = mine
-            ? <MyTurn state={state} me={actor!} name={name} hexName={hexName} send={send!} legal={legal} menu={menu} onMenu={onMenu} passing={passing} onPassing={onPassing} />
+            ? <MyTurn state={state} me={actor!} name={name} hexName={hexName} send={send!} sendSeq={sendSeq ?? ((moves) => moves.forEach(send!))} legal={legal} menu={menu} onMenu={onMenu} passing={passing} onPassing={onPassing} />
             : <p className="actions-wait">等待 <strong>{name(turn.seat)}</strong> 行动…</p>;
     } else {
         body = <p className="actions-wait">等待下一步</p>;

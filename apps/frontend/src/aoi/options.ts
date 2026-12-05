@@ -252,6 +252,34 @@ export function withSacrifice(state: GameState, seat: Seat, move: Move): Move[] 
     return null;
 }
 
+/** 一个能量行动的做法：要连着发的指令（先牺牲 times 次能量再做，或者直接做） */
+export interface PowerPlan {
+    move: Extract<Move, { t: "powerAction" }>;
+    plan: Move[];
+    /** 先牺牲几次能量（0：碗 III 本来就够） */
+    times: number;
+}
+
+/**
+ * 现在能做的能量行动，包括牺牲几次能量以后才够的。
+ * 魔术师（DIY）"已经有人做过也能做"的那种也在里面（move.occupied 为真）
+ */
+export function powerPlans(state: GameState, seat: Seat): PowerPlan[] {
+    const out: PowerPlan[] = [];
+    for (const c of powerActionChoices(state, seat)) {
+        if (c.move.t !== "powerAction") continue;
+        const plan = withSacrifice(state, seat, c.move);
+        if (plan === null) continue;
+        out.push({ move: c.move, plan, times: plan[0].t === "sacrificePower" ? plan[0].times : 0 });
+    }
+    return out;
+}
+
+/** 牺牲 n 次能量的说明（碗 II 里 2n 个：n 个移出游戏、n 个进碗 III） */
+export function sacrificeText(times: number): string {
+    return `先自动牺牲 ${times} 次能量（碗 II 里 ${times * 2} 个：${times} 个移出游戏、${times} 个进碗 III）`;
+}
+
 /**
  * 付 n 本书的一种默认付法：先从手上最多的颜色付，这样剩下的颜色更平均。书不够返回 null。
  * 只是给界面一个起点，玩家可以自己改

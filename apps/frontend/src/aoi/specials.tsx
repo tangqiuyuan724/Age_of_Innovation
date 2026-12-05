@@ -5,6 +5,7 @@
 import { createContext, useContext } from "react";
 import { PALACE_TILES, type Move, type PalaceTileId, type PlayerState, type RuleError, type Seat } from "@aoi/engine/aoi";
 import { assetUrl, type AssetKind } from "./assets.ts";
+import { sacrificeText, type PowerPlan } from "./options.ts";
 
 interface Spot {
     /** 八边形中心：占图宽、图高的比例 */
@@ -27,7 +28,10 @@ const ASPECT: Partial<Record<AssetKind, number>> = {
 
 const BONUS: Spot = { x: 0.52, y: 0.24, d: 0.66 };
 const FACTION_SPOT: Record<string, Spot> = { philosophers: { x: 0.127, y: 0.8, d: 0.2 }, psychics: { x: 0.137, y: 0.56, d: 0.22 } };
-const FACTION_DIY_SPOT: Record<string, Spot> = { philosophers: { x: 0.127, y: 0.76, d: 0.21 }, psychics: { x: 0.133, y: 0.56, d: 0.22 } };
+// 魔术师（DIY）：派系板左下角的八边形是"做一个这轮已经有人做过的能量行动"
+const FACTION_DIY_SPOT: Record<string, Spot> = {
+    philosophers: { x: 0.127, y: 0.76, d: 0.21 }, psychics: { x: 0.133, y: 0.56, d: 0.22 }, illusionists: { x: 0.127, y: 0.82, d: 0.215 },
+};
 
 const SPOTS: Partial<Record<AssetKind, Record<string, Spot>>> = {
     bonus: { spadeAction: BONUS, bridgeAction: BONUS, levelAction: BONUS },
@@ -66,6 +70,12 @@ export interface PlayCtx {
     send?: (move: Move) => void;
     /** 要选一座建筑的特殊行动（宫殿板块 3、4）：打开行动列表的"特殊行动"，地图上描亮框 */
     pickSpecialHex: () => void;
+    /** 魔术师（DIY）的派系特殊行动有好几格能量行动能选：打开行动列表的"能量行动" */
+    pickPowerAction: () => void;
+    /** 魔术师（DIY）的派系特殊行动现在能做的几种做法（包括先牺牲能量才够的） */
+    occupiedPower: PowerPlan[];
+    /** 连着发几条（先牺牲能量、再做能量行动） */
+    sendSeq?: (moves: Move[]) => void;
     /**
      * 书本行动"免费升行会"：书选好了，正在地图上选升哪个工坊（hex 还没填）。
      * 这时地图上能升的工坊描亮框，点一个就做；不在选的时候是 null
@@ -76,7 +86,7 @@ export interface PlayCtx {
     check?: (move: Move) => RuleError | null;
 }
 export type BookMove = Extract<Move, { t: "bookAction" }>;
-export const PlayContext = createContext<PlayCtx>({ seat: null, legal: [], pickSpecialHex: () => {}, bookPick: null, setBookPick: () => {} });
+export const PlayContext = createContext<PlayCtx>({ seat: null, legal: [], pickSpecialHex: () => {}, pickPowerAction: () => {}, occupiedPower: [], bookPick: null, setBookPick: () => {} });
 
 /** 这张图上的特殊行动现在能不能点：能的话返回点了以后做什么、鼠标停上去的说明 */
 function useSpecialAction(p: PlayerState | undefined, kind: AssetKind, id: string | number): { run: () => void; title: string } | null {
@@ -85,6 +95,21 @@ function useSpecialAction(p: PlayerState | undefined, kind: AssetKind, id: strin
     if (p === undefined || send === undefined || ctx.seat !== p.seat || SPOTS[kind]?.[String(id)] === undefined) return null;
     const source = sourceOf(kind, id);
     const moves = ctx.legal.filter((m) => m.t === "specialAction" && m.source === source);
+    if (moves.length === 0 && source === "faction") {
+        // 魔术师（DIY）的派系特殊行动在引擎里不是 specialAction，是"能量行动 + occupied"：做一格这轮已经有人做过的能量行动。
+        // 碗 III 不够、但先牺牲几次能量就够的也算能做
+        const power = ctx.occupiedPower;
+        if (power.length === 1) {
+            const { plan, times } = power[0];
+            const sendSeq = ctx.sendSeq ?? ((moves: Move[]) => moves.forEach(send));
+            return {
+                run: () => sendSeq(plan),
+                title: `派系特殊行动：做这轮已经有人做过的那个能量行动，点一下就做${times > 0 ? `（碗 III 不够：${sacrificeText(times)}）` : ""}`,
+            };
+        }
+        if (power.length > 1) return { run: ctx.pickPowerAction, title: "派系特殊行动：点一下，再选做哪个已经有人做过的能量行动" };
+        return null;
+    }
     if (moves.length === 0) return null;
     // 要选建筑的（宫殿板块 3、4），而且现在有建筑能选：点一下，再在地图上选那座建筑
     if (moves.some((m) => m.t === "specialAction" && m.hex !== undefined)) {

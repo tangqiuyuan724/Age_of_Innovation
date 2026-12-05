@@ -14,7 +14,7 @@ import { InnovationBoard } from "./InnovationBoard.tsx";
 import { MapBoard } from "./MapBoard.tsx";
 import { NeutralPanel, NeutralSlot } from "./NeutralPanel.tsx";
 import { boardLabels, mapGeometry, reachableEmpty } from "./mapView.ts";
-import { decisionTargets, passChoices } from "./options.ts";
+import { decisionTargets, passChoices, powerPlans } from "./options.ts";
 import { PlayerBoard } from "./PlayerBoard.tsx";
 import { PlayContext, type BookMove, type PlayCtx } from "./specials.tsx";
 import { PieceFilters } from "./pieces.tsx";
@@ -129,6 +129,8 @@ export function Table({ state, name, me, actAs, send, sendSeq, log, notice, onCl
     // 轮到操作的人、没有人在等决定：问引擎现在能做哪些指令，行动列表按这个列
     const myTurn = actor !== null && state.phase === "actions" && state.turn?.seat === actor && state.pending.length === 0;
     const legal = useMemo(() => (myTurn ? getLegalMoves(state, actor!) : []), [myTurn, state, actor]);
+    // 连着发几条指令（先牺牲能量、再做能量行动）：联机的 OnlinePlay 会传一个，本地就一条一条发
+    const seq = useMemo(() => sendSeq ?? (send ? (moves: Move[]) => moves.forEach(send) : undefined), [sendSeq, send]);
     // 行动列表选了一种要选格子的行动：能选的格子
     const menuHexes = useMemo(
         () => (myTurn && menu.kind !== null && HEX_KINDS.includes(menu.kind) ? menuTargets(state, actor!, legal, menu.kind) : []),
@@ -204,15 +206,18 @@ export function Table({ state, name, me, actAs, send, sendSeq, log, notice, onCl
         seat: myTurn && !passing ? actor : null,
         legal, send,
         pickSpecialHex: () => { setMenu({ ...NO_MENU, kind: "special" }); setSelected(null); },
+        pickPowerAction: () => { setMenu({ ...NO_MENU, kind: "power" }); setSelected(null); },
+        occupiedPower: myTurn && !passing && actor !== null ? powerPlans(state, actor).filter((p) => p.move.occupied === true) : [],
+        sendSeq: seq,
         bookPick, setBookPick,
         check: myTurn && !passing && actor !== null ? (move: Move) => validateMove(state, actor, move) : undefined,
-    }), [myTurn, passing, actor, legal, send, bookPick, state]);
+    }), [myTurn, passing, actor, legal, send, seq, bookPick, state]);
 
     const roundText = state.round === 0 ? "开局" : `第 ${state.round} 轮`;
     const actionPanel = (
         <ActionPanel
             state={state} actor={actor} name={name} hexName={namer.hex} send={send}
-            legal={legal} menu={menu} onMenu={setMenu}
+            legal={legal} menu={menu} onMenu={setMenu} sendSeq={seq}
             passing={passing && canAct} onPassing={(on) => { setPassing(on); setMenu(NO_MENU); }}
             onShowFinal={ended ? () => setShowFinal(true) : undefined}
         />
@@ -334,7 +339,7 @@ export function Table({ state, name, me, actAs, send, sendSeq, log, notice, onCl
                     <NeutralSlot state={state} />
                     <ActionRow
                         state={state} actor={canAct && !passing ? actor : null} hexName={namer.hex} send={send}
-                        sendSeq={sendSeq ?? (send ? (moves) => moves.forEach(send) : undefined)}
+                        sendSeq={seq}
                     />
                     {selected !== null && (
                         <HexPanel

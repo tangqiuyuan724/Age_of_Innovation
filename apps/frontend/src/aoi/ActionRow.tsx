@@ -35,13 +35,14 @@ export function ActionRow({ state, actor, hexName, send, sendSeq }: Props) {
     const { board } = state;
     const powerChoices = actor !== null ? powerActionChoices(state, actor) : [];
     /**
-     * 能量行动格 id 上的那个选项。这一格这轮有人做过、魔术师（DIY）的派系特殊行动还能做时，
-     * 用"已经有人做过也能做"的那一个
+     * 能量行动格 id 上的那个选项。这一格这轮有人做过、魔术师（DIY）的派系特殊行动还能做时
+     * （包括先牺牲几次能量才够的），用"已经有人做过也能做"的那一个
      */
     const powerChoice = (id: PowerActionId): Choice | undefined => {
         const of = (occupied: boolean) => powerChoices.find((c) => c.move.t === "powerAction" && c.move.id === id && (c.move.occupied === true) === occupied);
         const occupied = of(true);
-        return occupied !== undefined && occupied.error === null ? occupied : of(false);
+        const doable = occupied !== undefined && (occupied.error === null || (actor !== null && withSacrifice(state, actor, occupied.move) !== null));
+        return doable ? occupied : of(false);
     };
     /** 花几个能量：能操作的人是魔术师的话少 1 个 */
     const cost = (id: PowerActionId) => (actor === null ? POWER_ACTION_COST[id] : powerActionCost(state, actor, id).power);

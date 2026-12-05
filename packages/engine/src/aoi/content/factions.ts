@@ -48,7 +48,7 @@ export interface FactionDef {
     tunnel?: { tools: number; vp: ByPlayerCount; levels: number };
     /** 主行动"付 1 工具建一座桥"，桥可以跨过陆地格（鼹鼠） */
     toolBridge?: boolean;
-    /** 第一次把规划板上的工坊都建出去时，拿一块能力板块（僧侣，DIY） */
+    /** 版图上第一次有 9 座工坊时（中立工坊也算），拿一块能力板块（僧侣，DIY） */
     allWorkshopsCompetency?: boolean;
     /** 升级出大学时，可以把自己的一座行会和一座塔对调位置（奥马尔，DIY） */
     swapTowerOnUniversity?: boolean;

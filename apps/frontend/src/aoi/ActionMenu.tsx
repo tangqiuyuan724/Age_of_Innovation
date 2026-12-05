@@ -14,7 +14,7 @@ import {
     BOOK_ACTION_LABEL, DISCIPLINE_NAME, POWER_ACTION_LABEL, STRUCTURE_NAME, TERRAIN_NAME, innovationLabel,
     reasonText,
 } from "./labels.ts";
-import { hexChoices, passChoices, specialActionChoices, type Choice } from "./options.ts";
+import { hexChoices, passChoices, powerPlans, sacrificeText, specialActionChoices, type Choice } from "./options.ts";
 
 interface Props {
     state: GameState;
@@ -22,6 +22,8 @@ interface Props {
     name: (seat: Seat) => string;
     hexName: (id: HexId) => string;
     send: (move: Move) => void;
+    /** 连着发几条（先牺牲能量、再做能量行动） */
+    sendSeq: (moves: Move[]) => void;
     /** 引擎给的、me 现在能做的所有指令（getLegalMoves） */
     legal: Move[];
     menu: MenuState;
@@ -37,7 +39,7 @@ interface Props {
  *  3. 选了一格，列出在这一格的几种做法（改几铲、建不建工坊、升成什么……）。
  * 不需要再选的（推进航行轨、能量行动的某一个……）点了直接做。地图格子、行动格、学者格也照样可以直接点
  */
-export function MyTurn({ state, me, name, hexName, send, legal, menu, onMenu, passing, onPassing }: Props) {
+export function MyTurn({ state, me, name, hexName, send, sendSeq, legal, menu, onMenu, passing, onPassing }: Props) {
     const who = <strong>{name(me)}</strong>;
     const back = (to: MenuState) => <button type="button" className="btn btn-quiet btn-small" onClick={() => onMenu(to)}>← 返回</button>;
 
@@ -112,7 +114,7 @@ export function MyTurn({ state, me, name, hexName, send, legal, menu, onMenu, pa
                 <p className="prompt-text">{who}：{MENU_LABEL[menu.kind]}<span className="prompt-hint">{KIND_HINT[menu.kind]}</span></p>
                 <span className="prompt-buttons">
                     {back(NO_MENU)}
-                    <KindOptions state={state} me={me} hexName={hexName} send={send} legal={legal} kind={menu.kind} onMenu={onMenu} />
+                    <KindOptions state={state} me={me} hexName={hexName} send={send} sendSeq={sendSeq} legal={legal} kind={menu.kind} onMenu={onMenu} />
                 </span>
             </>
         );
@@ -121,6 +123,8 @@ export function MyTurn({ state, me, name, hexName, send, legal, menu, onMenu, pa
     // 第 1 步：能做的几种行动
     const mainDone = state.turn!.mainActionDone;
     const kinds = menuKinds(legal);
+    // 能量行动：碗 III 不够、先牺牲几次能量就够的，也算能做
+    if (!kinds.includes("power") && !mainDone && powerPlans(state, me).length > 0) kinds.push("power");
     const end = legal.find((m) => m.t === "endTurn");
     return (
         <>
@@ -205,8 +209,8 @@ function KindButton({ state, me, send, legal, kind, onMenu, onPassing }: {
 }
 
 /** 第 2 步：这种行动的具体选项 */
-function KindOptions({ state, me, hexName, send, legal, kind, onMenu }: {
-    state: GameState; me: Seat; hexName: (id: HexId) => string; send: (move: Move) => void; legal: Move[];
+function KindOptions({ state, me, hexName, send, sendSeq, legal, kind, onMenu }: {
+    state: GameState; me: Seat; hexName: (id: HexId) => string; send: (move: Move) => void; sendSeq: (moves: Move[]) => void; legal: Move[];
     kind: MenuKind; onMenu: (menu: MenuState) => void;
 }) {
     const p = state.players[me];
@@ -284,10 +288,12 @@ function KindOptions({ state, me, hexName, send, legal, kind, onMenu }: {
         case "power":
             return (
                 <>
-                    {movesOf(legal, kind).map((m) => m.t === "powerAction" && (
-                        <button key={`${m.id}${m.occupied ? "-occupied" : ""}`} type="button" className="btn btn-small" onClick={() => send(m)}
-                            title={m.occupied ? "派系特殊行动（每轮一次）：这一格这轮已经有人做过，照样能做" : undefined}>
-                            {POWER_ACTION_LABEL[m.id]}{m.occupied ? "（已有人做过）" : ""}<small>花 {powerActionCost(state, me, m.id).power} 能量</small>
+                    {/* 碗 III 不够、但先牺牲几次能量就够的也列出来，点了先自动牺牲再做 */}
+                    {powerPlans(state, me).map(({ move: m, plan, times }) => (
+                        <button key={`${m.id}${m.occupied ? "-occupied" : ""}`} type="button" className="btn btn-small" onClick={() => sendSeq(plan)}
+                            title={[m.occupied ? "派系特殊行动（每轮一次）：这一格这轮已经有人做过，照样能做" : "", times > 0 ? `碗 III 不够：点了${sacrificeText(times)}，再做这个行动` : ""].filter(Boolean).join("；") || undefined}>
+                            {POWER_ACTION_LABEL[m.id]}{m.occupied ? "（已有人做过）" : ""}
+                            <small>花 {powerActionCost(state, me, m.id).power} 能量{times > 0 ? `，先牺牲 ${times} 次` : ""}</small>
                         </button>
                     ))}
                 </>
