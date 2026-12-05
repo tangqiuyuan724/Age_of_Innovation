@@ -136,6 +136,21 @@ describe("MoveSchema：指令的格式检查", () => {
         expect(MoveSchema.safeParse({ t: "developInnovation", tile: "oldBridge", books: { law: 5 } }).success).toBe(false);
     });
 
+    it("过去与未来扩展的派系（M6-5）", () => {
+        const good: Move[] = [
+            { t: "decide", id: "d", choice: { kind: "draftPick", item: { category: "faction", id: "aristocrats" } } },
+            { t: "decide", id: "d", choice: { kind: "draftPick", item: { category: "faction", id: "riverguards" } } },
+            { t: "decide", id: "g", choice: { kind: "upgradeWorkshop", hex: "C6" } },
+            { t: "decide", id: "g", choice: { kind: "upgradeWorkshop", skip: true } },
+        ];
+        for (const move of good) expect(MoveSchema.parse(move)).toEqual(move);
+        const bad: unknown[] = [
+            { t: "decide", id: "d", choice: { kind: "draftPick", item: { category: "faction", id: "libellas" } } }, // M6-6 才做
+            { t: "decide", id: "g", choice: { kind: "upgradeWorkshop" } },
+        ];
+        for (const move of bad) expect(MoveSchema.safeParse(move).success, JSON.stringify(move)).toBe(false);
+    });
+
     it("放附楼、放中立建筑（或者不放）", () => {
         const good: Move[] = [
             { t: "placeAnnex", hex: "C6" },

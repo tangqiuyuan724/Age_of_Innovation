@@ -22,6 +22,9 @@ export function innovationArt(options: { diyBalance?: boolean }, tile?: string):
     return options.diyBalance === true ? "innovationDiy" : "innovation";
 }
 
+/** 过去与未来扩展的派系（只有官方版的图） */
+const EXPANSION_FACTION_ART: readonly string[] = ["aristocrats", "mechas", "urbaneers", "riverguards", "libellas", "futurists"];
+
 /** 派系强化包改了派系板的派系（官方素材-种族修正.pdf 里的 3 块）：只有它们有 factionEnhanced 的图 */
 const ENHANCED_ART: readonly string[] = ["moles", "navigators", "illusionists"];
 
@@ -30,6 +33,8 @@ const ENHANCED_ART: readonly string[] = ["moles", "navigators", "illusionists"];
  * 别的用官方的（faction）
  */
 export function factionArt(options: { enhanced?: boolean; diyBalance?: boolean }, faction: string): "faction" | "factionDiy" | "factionEnhanced" {
+    // 过去与未来扩展的派系只有官方版一张图，开了 DIY 平衡、强化包也用它
+    if (EXPANSION_FACTION_ART.includes(faction)) return "faction";
     if (options.diyBalance === true) return "factionDiy";
     if (options.enhanced === true && ENHANCED_ART.includes(faction)) return "factionEnhanced";
     return "faction";

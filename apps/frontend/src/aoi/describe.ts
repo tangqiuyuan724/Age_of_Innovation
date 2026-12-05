@@ -165,7 +165,8 @@ export function describeDecision(d: Decision, name: (seat: Seat) => string): str
         case "spades":
             if (d.spades === 0) return "免费建一座工坊（建在可达范围内的家园地形上，不花钱）";
             return `使用 ${d.spades} 把免费铲子${d.canBuild ? (d.freeWorkshop === true ? "，可以顺带建工坊（工坊不花钱）" : "，可以顺带建工坊") : ""}`;
-        case "bridge": return d.neutral === true ? "建一座白桥（创新板块「老桥」，不占自己 3 座桥的名额）：选择位置" : "选择桥的位置";
+        case "bridge": return d.id.startsWith("setup-bridge-") ? "河流守卫开局：免费建一座桥（用自己的桥），选择位置"
+            : d.neutral === true ? "建一座白桥（创新板块「老桥」，不占自己 3 座桥的名额）：选择位置" : "选择桥的位置";
         case "scienceLevels": return `选择一门学科前进 ${d.levels} 级`;
         case "competency": return "选择一个能力板块";
         case "palaceTile": return "选择一个宫殿板块";
@@ -178,6 +179,7 @@ export function describeDecision(d: Decision, name: (seat: Seat) => string): str
             return `把一座${what}放到任意一个空的家园地形格上（不用在范围内）`;
         }
         case "swapTower": return "刚建了大学：可以把自己的一座塔和一座行会对调位置";
+        case "upgradeWorkshop": return "组成了城市：可以免费把自己的一座工坊升成行会";
         case "chrono": return "放一个时间旅行板块：从供应区拿 1 个学者放上去，放在可达范围内一个空格子上";
         case "rewardOrder": return `建宫殿的奖励：选下一份拿哪个（还剩：${d.rewards.map((r) => REWARD_PACKAGE_LABEL[r]).join("、")}）`;
         default: {
@@ -236,6 +238,7 @@ export function describeMove(m: Move, n: Namer): string {
                 case "placeBuilding": return "skip" in c ? "不放建筑" : `在 ${n.hex(c.hex)} 放下建筑`;
                 case "rewardOrder": return `先拿：${REWARD_PACKAGE_LABEL[c.next]}`;
                 case "swapTower": return "skip" in c ? "不对调" : `把 ${n.hex(c.tower)} 的塔和 ${n.hex(c.guild)} 的行会对调`;
+                case "upgradeWorkshop": return "skip" in c ? "不升行会" : `把 ${n.hex(c.hex)} 的工坊免费升成行会`;
                 case "chrono": return "skip" in c ? "没有能放的格子，不放时间旅行板块" : `在 ${n.hex(c.hex)} 放时间旅行板块`;
             }
         }
@@ -338,6 +341,7 @@ export function factionAbilityLines(id: FactionId, options: Pick<SetupOptions, "
         if (f.city.levels !== undefined) city.push(`任选学科前进 ${f.city.levels} 次（每次 1 级）`);
         if (f.city.books !== undefined) city.push(`${f.city.books} 本任选颜色的书`);
         if (f.city.spadeAndWorkshop === true) city.push("再来一次改造并建造：1 把免费铲子（不够再用工具买），建工坊不花钱");
+        if (f.city.freeGuild === true) city.push("可以免费把自己的一座工坊升成行会");
         lines.push(`组成城市时：${city.join("；")}`);
     }
     if (f.competencyBook === true) lines.push("拿能力板块时，另外拿 1 本这块板块所在学科的书");
@@ -352,6 +356,12 @@ export function factionAbilityLines(id: FactionId, options: Pick<SetupOptions, "
     if (f.toolBridge === true) lines.push("主行动：付 1 工具建一座桥，桥可以跨过陆地格");
     if (f.allWorkshopsCompetency === true) lines.push("版图上第一次有 9 座工坊时（中立工坊也算），拿一块能力板块");
     if (f.swapTowerOnUniversity === true) lines.push("建大学时，可以把自己的一座塔和一座行会对调位置");
+    if (f.bigBuilding !== undefined) {
+        lines.push(`每升级出一座宫殿或大学（中立的不算）：${describeBundle(f.bigBuilding.gain)}，再来一次改造并建造，带 ${f.bigBuilding.spades[n] ?? 0} 把免费铲子（${n} 人局）`);
+    }
+    if (f.bookAction !== undefined) lines.push(`每做一次书本行动：${f.bookAction.vp} 分，任选学科前进 ${f.bookAction.levels} 级`);
+    if (f.setupBridge === true) lines.push("开局：所有人放完工坊以后，免费建一座桥（用自己的 3 座桥里的一座，可以不建）");
+    if (f.incomePerBridge !== undefined) lines.push(`每轮收入：版图上自己的每座桥（白桥也算）${describeBundle(f.incomePerBridge)}`);
     return lines;
 }
 

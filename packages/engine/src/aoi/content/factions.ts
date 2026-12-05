@@ -1,4 +1,4 @@
-// 12 个派系：开局资源、开局学科等级、派系能力。
+// 12 个派系（过去与未来扩展再加几个）：开局资源、开局学科等级、派系能力。
 // FACTIONS 是官方规则书的版本。开局有两个开关（都默认关）：
 //  - "派系强化包"（SetupOptions.enhanced）：ENHANCED_FACTIONS 里写了的项盖掉 FACTIONS 里的（魔术师、航海家、鼹鼠）；
 //  - "DIY 平衡"（SetupOptions.diyBalance）：DIY_FACTIONS 里写了的项再盖一层（照开局工具里的派系板）。
@@ -37,9 +37,10 @@ export interface FactionDef {
     riverWorkshop?: ResourceBundle;
     /**
      * 组成城市时：任选学科前进 levels 次（每次 1 级）、books 本任选颜色的书（猫人族）；
-     * 获得 power 能量，再来一次带 1 把免费铲子的改造和一座免费工坊（蜥蜴）
+     * 获得 power 能量，再来一次带 1 把免费铲子的改造和一座免费工坊（蜥蜴）；
+     * freeGuild：可以免费把自己的一座工坊升成行会（城市规划师，过去与未来扩展）
      */
-    city?: { levels?: number; books?: number; power?: number; spadeAndWorkshop?: boolean };
+    city?: { levels?: number; books?: number; power?: number; spadeAndWorkshop?: boolean; freeGuild?: boolean };
     /** 拿到能力板块时，另外拿 1 本这块板块所在学科的书（哲学家） */
     competencyBook?: boolean;
     /** 派系的特殊行动（每轮一次）：得到 gain；freeAction 为真时不算主行动，做完还能做主行动（通灵者） */
@@ -52,6 +53,15 @@ export interface FactionDef {
     allWorkshopsCompetency?: boolean;
     /** 升级出大学时，可以把自己的一座行会和一座塔对调位置（奥马尔，DIY） */
     swapTowerOnUniversity?: boolean;
+    // ---- 过去与未来扩展 ----
+    /** 每升级出一座宫殿或大学（中立的不算）：得到 gain，再来一次带 spades[人数] 把免费铲子的改造并建造（贵族） */
+    bigBuilding?: { gain: ResourceBundle; spades: ByPlayerCount };
+    /** 每做一次书本行动：得 vp 分，任选学科前进 levels 次（每次 1 级）（机械人） */
+    bookAction?: { vp: number; levels: number };
+    /** 开局所有人放完工坊以后，免费建一座桥（用自己的桥，可以不建）（河流守卫） */
+    setupBridge?: boolean;
+    /** 收入阶段：版图上自己的每座桥（白桥也算）得到这些（河流守卫） */
+    incomePerBridge?: ResourceBundle;
 }
 
 function faction(id: FactionId, def: Partial<FactionDef> = {}): FactionDef {
@@ -107,6 +117,26 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
         startScience: { banking: 1, medicine: 1 },
         special: { gain: { power: 5 }, freeAction: true },
     }),
+    // ---- 过去与未来扩展（只有官方版，强化包、DIY 平衡都不改它们） ----
+    aristocrats: faction("aristocrats", {
+        start: { power: 4 },
+        startScience: { law: 1, engineering: 1 },
+        bigBuilding: { gain: { tools: 1 }, spades: byCount((n) => (n <= 2 ? 2 : 3)) },
+    }),
+    mechas: faction("mechas", {
+        start: { unlocks: 1 },
+        startScience: { engineering: 2 },
+        bookAction: { vp: 3, levels: 1 },
+    }),
+    urbaneers: faction("urbaneers", {
+        startScience: { law: 1, banking: 1 },
+        city: { power: 3, freeGuild: true },
+    }),
+    riverguards: faction("riverguards", {
+        startScience: { law: 1, medicine: 1 },
+        setupBridge: true,
+        incomePerBridge: { tools: 1 },
+    }),
 };
 
 /** 派系强化包改过的地方 */
@@ -141,4 +171,17 @@ export function factionDef(id: FactionId, rules: FactionRules = {}): FactionDef 
     return def;
 }
 
-export const FACTION_IDS = Object.keys(FACTIONS) as FactionId[];
+/** 基础游戏的 12 个派系（顺序不能变：同一个种子开出来的局要和以前一样） */
+export const FACTION_IDS: readonly FactionId[] = [
+    "blessed", "felines", "goblins", "illusionists", "inventors", "lizards",
+    "moles", "monks", "navigators", "omar", "philosophers", "psychics",
+];
+
+/**
+ * 过去与未来扩展的派系。开了扩展才和基础的一起洗。
+ * 一课一课往里加：能力做好了的才放进来（M6-5 四个；蜻蜓人、未来人在 M6-6）
+ */
+export const EXPANSION_FACTION_IDS: readonly FactionId[] = ["aristocrats", "mechas", "urbaneers", "riverguards"];
+
+/** 所有派系（基础 + 扩展），给格式检查用 */
+export const ALL_FACTION_IDS: readonly FactionId[] = [...FACTION_IDS, ...EXPANSION_FACTION_IDS];

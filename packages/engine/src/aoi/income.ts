@@ -5,8 +5,8 @@ import { FACTIONS } from "./content/factions.js";
 import { innovationDef } from "./content/innovations.js";
 import { PALACE_TILE_INCOME } from "./content/palaceTiles.js";
 import { PLANNING_DISPLAYS } from "./content/planning.js";
-import { addBundles, gainResources } from "./resources.js";
-import type { BuildingType, GameState, PlayerState, ResourceBundle, SetupOptions } from "./types.js";
+import { addBundles, gainResources, scaleBundle } from "./resources.js";
+import type { Bridge, BuildingType, GameState, PlayerState, ResourceBundle, SetupOptions } from "./types.js";
 
 const BUILDING_TYPES: readonly BuildingType[] = ["workshop", "guild", "school", "university", "palace"];
 
@@ -19,11 +19,11 @@ const BUILDING_TYPES: readonly BuildingType[] = ["workshop", "guild", "school", 
  *  5. 学科 9 级及以上的额外收入
  *  6. 能力板块
  *  7. 创新板块
- *  8. 派系（奥马尔 2 能量 2 金币；强化包、DIY 版都没改，所以直接用 FACTIONS）
+ *  8. 派系（奥马尔 2 能量 2 金币；河流守卫每座桥 1 工具，要传 bridges；强化包、DIY 版都没改，所以直接用 FACTIONS）
  * 创新板块的收入基础版和 DIY 版不一样（宫殿 4 / 6 能量等），按 options.diyBalance 用 innovationDef 挑。
  * 能力板块"任选学科前进 1 级"不是资源，不算在这里，见 collectIncome。
  */
-export function incomeOf(p: PlayerState, options: Pick<SetupOptions, "diyBalance"> = {}): ResourceBundle {
+export function incomeOf(p: PlayerState, options: Pick<SetupOptions, "diyBalance"> = {}, bridges: readonly Bridge[] = []): ResourceBundle {
     const display = PLANNING_DISPLAYS[p.planning];
     let total = display.baseIncome;
     for (const type of BUILDING_TYPES) {
@@ -41,6 +41,10 @@ export function incomeOf(p: PlayerState, options: Pick<SetupOptions, "diyBalance
     for (const c of p.competencies) total = addBundles(total, COMPETENCIES[c].income ?? {});
     for (const i of p.innovations) total = addBundles(total, innovationDef(i, options).income ?? {});
     total = addBundles(total, FACTIONS[p.faction].income ?? {});
+    // 河流守卫（过去与未来扩展）：版图上自己的每座桥 1 工具（白桥也算）。bridges 传整局的桥（state.bridges）
+    const perBridge = FACTIONS[p.faction].incomePerBridge;
+    const own = bridges.filter((b) => b.owner === p.seat).length;
+    if (perBridge !== undefined && own > 0) total = addBundles(total, scaleBundle(perBridge, own));
     return total;
 }
 
@@ -48,7 +52,7 @@ export function incomeOf(p: PlayerState, options: Pick<SetupOptions, "diyBalance
 export function collectIncome(state: GameState): GameState {
     const pending = [...state.pending];
     const players = state.players.map((p) => {
-        const { player, bookChoices } = gainResources(p, incomeOf(p, state.options));
+        const { player, bookChoices } = gainResources(p, incomeOf(p, state.options, state.bridges));
         if (bookChoices > 0) {
             pending.push({ id: `income-${state.round}-${p.seat}`, seat: p.seat, kind: "bookColor", count: bookChoices });
         }

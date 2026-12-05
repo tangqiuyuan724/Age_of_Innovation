@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
-    DISCIPLINES, bridgeOptions, canPlaceSetupTower, chronoLeft, chronoOptions, canPlaceSetupWorkshop, swapTowerOptions, validateMove,
+    DISCIPLINES, bridgeOptions, canPlaceSetupTower, chronoLeft, chronoOptions, canPlaceSetupWorkshop, swapTowerOptions, upgradeWorkshopOptions, validateMove,
     type Decision, type DecisionChoice, type Discipline, type GameState, type HexId, type Move, type Seat,
 } from "@aoi/engine/aoi";
 import { MyTurn } from "./ActionMenu.tsx";
@@ -188,6 +188,17 @@ function DecisionControls({ state, d, hexName, send }: {
                     {option("skip", { kind: "swapTower", skip: true }, "不对调")}
                 </span>
             );
+        case "upgradeWorkshop": {
+            // 城市规划师：能升的工坊一般没几座，直接列成按钮；也可以在地图上点亮框的工坊
+            const options = upgradeWorkshopOptions(state, d.seat);
+            return (
+                <span className="prompt-buttons">
+                    {options.length === 0 && hint(state.players[d.seat].buildingsLeft.guild === 0 ? "规划板上没有行会了，升不了" : "没有能升的工坊")}
+                    {options.map((hex) => option(hex, { kind: "upgradeWorkshop", hex }, `${hexName(hex)} 升成行会`))}
+                    {option("skip", { kind: "upgradeWorkshop", skip: true }, "不升")}
+                </span>
+            );
+        }
         case "chrono": {
             // 版图上没有能放的格子（或者供应区没有学者、9 个都放出去了）才能跳过
             const none = chronoOptions(state, d.seat).length === 0;

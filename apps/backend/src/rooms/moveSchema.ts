@@ -6,7 +6,7 @@
 // 先用 zod 把形状不对的挡在外面，引擎就只会看到真正的 Move。
 import z from "zod";
 import {
-    ALL_BONUS_TILE_IDS, ALL_BOOK_ACTION_IDS, ALL_CITY_TILE_IDS, ALL_COMPETENCY_IDS, CONVERSIONS, DISCIPLINES, FACTION_IDS,
+    ALL_BONUS_TILE_IDS, ALL_BOOK_ACTION_IDS, ALL_CITY_TILE_IDS, ALL_COMPETENCY_IDS, ALL_FACTION_IDS, CONVERSIONS, DISCIPLINES,
     ALL_INNOVATION_IDS, POWER_ACTION_COST, TERRAIN_WHEEL, UPGRADE_FROM,
     type ConversionId, type Move, type PowerActionId,
 } from "@aoi/engine/aoi";
@@ -25,7 +25,7 @@ const Books = z.partialRecord(Discipline, z.number().int().min(0).max(100));
 
 const DraftItem = z.discriminatedUnion("category", [
     z.object({ category: z.literal("planning"), id: z.enum(TERRAIN_WHEEL) }),
-    z.object({ category: z.literal("faction"), id: z.enum(FACTION_IDS) }),
+    z.object({ category: z.literal("faction"), id: z.enum(ALL_FACTION_IDS) }),
     z.object({ category: z.literal("bonusTile"), id: z.enum(ALL_BONUS_TILE_IDS) }),
     z.object({ category: z.literal("palaceTile"), id: z.number().int() }),
 ]);
@@ -59,6 +59,8 @@ const DecisionChoice = z.union([
     z.object({ kind: z.literal("rewardOrder"), next: z.enum(["spades", "bridges", "books"]) }),
     z.object({ kind: z.literal("swapTower"), tower: HexId, guild: HexId }),
     z.object({ kind: z.literal("swapTower"), skip: z.literal(true) }),
+    z.object({ kind: z.literal("upgradeWorkshop"), hex: HexId }),
+    z.object({ kind: z.literal("upgradeWorkshop"), skip: z.literal(true) }),
     z.object({ kind: z.literal("chrono"), hex: HexId }),
     z.object({ kind: z.literal("chrono"), skip: z.literal(true) }),
 ]);

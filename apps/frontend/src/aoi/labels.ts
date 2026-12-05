@@ -63,6 +63,8 @@ const FACTION_NAME: Record<FactionId, string> = {
     blessed: "圣者", felines: "猫人族", goblins: "哥布林", illusionists: "魔术师",
     inventors: "发明家", lizards: "蜥蜴", moles: "鼹鼠", monks: "僧侣",
     navigators: "航海家", omar: "奥马尔", philosophers: "哲学家", psychics: "通灵者",
+    // 过去与未来扩展
+    aristocrats: "贵族", mechas: "机械人", urbaneers: "城市规划师", riverguards: "河流守卫",
 };
 
 export function factionName(id: FactionId): string {

@@ -4,7 +4,7 @@ import {
     STARTING_VP,
 } from "./constants.js";
 import { BONUS_TILE_IDS, EXPANSION_BONUS_TILE_IDS } from "./content/bonusTiles.js";
-import { FACTION_IDS, factionDef, type FactionRules } from "./content/factions.js";
+import { EXPANSION_FACTION_IDS, FACTION_IDS, factionDef, type FactionRules } from "./content/factions.js";
 import { MAPS } from "./content/maps.js";
 import { EXPANSION_PALACE_TILE_IDS, PALACE_TILE_ALWAYS, PALACE_TILE_IDS } from "./content/palaceTiles.js";
 import { PLANNING_DISPLAYS, PLANNING_IDS } from "./content/planning.js";
@@ -54,6 +54,7 @@ export function createGame(options: SetupOptions, seed: string): GameState {
     // 开了过去与未来扩展：扩展的板块也混进随机池（没开时和以前一模一样）
     const expansion = options.expansion === true;
     const otherPalaces = [...PALACE_TILE_IDS, ...(expansion ? EXPANSION_PALACE_TILE_IDS : [])].filter((id) => id !== PALACE_TILE_ALWAYS);
+    const factionPool = expansion ? [...FACTION_IDS, ...EXPANSION_FACTION_IDS] : FACTION_IDS;
     const bonusPool = expansion ? [...BONUS_TILE_IDS, ...EXPANSION_BONUS_TILE_IDS] : BONUS_TILE_IDS;
     let setupSets: SetupSet[] = [];
     let draft: DraftPool | null = null;
@@ -61,7 +62,7 @@ export function createGame(options: SetupOptions, seed: string): GameState {
     let palaceTiles: PalaceTileId[] = [];
     if (options.setupMode.kind === "sets") {
         // 7 块规划板旁边各放 1 个随机派系和 1 个随机回合奖励板块；剩下 3 个回合奖励板块放到场上
-        const factions = take(FACTION_IDS);
+        const factions = take(factionPool);
         const bonusTiles = take(bonusPool);
         setupSets = PLANNING_IDS.map((planning, i): SetupSet => ({
             id: i, planning, faction: factions[i], bonusTile: bonusTiles[i], takenBy: null,
@@ -78,7 +79,7 @@ export function createGame(options: SetupOptions, seed: string): GameState {
         const lay = <T>(ids: readonly T[], count: number): T[] => (all ? [...ids] : take(ids).slice(0, count));
         draft = {
             planning: lay(PLANNING_IDS, DRAFT_PLANNING),
-            faction: lay(FACTION_IDS, n + DRAFT_EXTRA.faction),
+            faction: lay(factionPool, n + DRAFT_EXTRA.faction),
             bonusTile: lay(bonusPool, n + DRAFT_EXTRA.bonusTile),
             palaceTile: lay(otherPalaces, n + DRAFT_EXTRA.palaceTile),
             picks: Array.from({ length: n }, (): DraftPicks => ({
@@ -488,6 +489,7 @@ export function continueSetup(state: GameState): GameState {
  *  - 荒地：1 本任选颜色的书
  *  - 蜥蜴（DIY 版还有僧侣）：任选学科前进 1 级
  *  - 发明家、僧侣（建了大学）：选一块能力板块
+ *  - 河流守卫（过去与未来扩展）：免费建一座桥
  *  - 沙漠：1 把免费铲子，不能顺带建工坊
  */
 function finishSetup(state: GameState): GameState {
@@ -504,6 +506,8 @@ function finishSetup(state: GameState): GameState {
         if (faction.setup === "competency" || faction.setup === "university") {
             pending.push({ id: `setup-competency-${seat}`, seat, kind: "competency", options: competencyOptions(state, seat) });
         }
+        // 河流守卫（过去与未来扩展）：免费建一座桥。排在沙漠的铲子前面，铲子就能用到桥对面
+        if (faction.setupBridge === true) pending.push({ id: `setup-bridge-${seat}`, seat, kind: "bridge" });
         if (display.startSpades > 0) {
             pending.push({ id: `setup-spade-${seat}`, seat, kind: "spades", spades: display.startSpades, canBuild: false });
         }

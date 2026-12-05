@@ -71,7 +71,8 @@ export function PlayerList({ state, name, me, meLabel, offline = [], viewed, onV
 export function nextIncome(state: GameState, p: PlayerState): ResourceBundle {
     // 开局（第 0 轮）手上的板块就是第 1 轮的；pass 了以后手上是新拿的板块，都算
     const returning = state.round >= 1 && !p.passed;
-    return incomeOf(returning ? { ...p, bonusTile: null } : p, state.options);
+    // 第三个参数：整局的桥。河流守卫（过去与未来扩展）每座桥 1 工具
+    return incomeOf(returning ? { ...p, bonusTile: null } : p, state.options, state.bridges);
 }
 
 /** 这块回合奖励板块现在还算不算进下一轮收入（nextIncome 里不算的话，收入的说明里提一句） */

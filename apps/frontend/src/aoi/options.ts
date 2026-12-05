@@ -68,6 +68,11 @@ export function hexChoices(state: GameState, seat: Seat, hex: HexId, hexName: (i
                 { t: "decide", id: d.id, choice: { kind: "neutralBuilding", hex } },
                 h.structure === null ? neutralBuildingCost(state, seat, hex) : {})];
         }
+        if (d.kind === "upgradeWorkshop") {
+            // 城市规划师组成城市：免费把一座工坊升成行会。只在自己的工坊上给按钮
+            if (h.structure?.owner !== seat || h.structure.type !== "workshop") return [];
+            return [choice(state, seat, "免费升级成行会", { t: "decide", id: d.id, choice: { kind: "upgradeWorkshop", hex } })];
+        }
         if (d.kind === "chrono") {
             return [choice(state, seat, "在这里放时间旅行板块（供应区的 1 个学者放上去）", { t: "decide", id: d.id, choice: { kind: "chrono", hex } })];
         }
@@ -214,7 +219,7 @@ function spadeChoices(state: GameState, seat: Seat, hex: HexId, d: Extract<Decis
 export function decisionTargets(state: GameState, geo: MapGeometry, seat: Seat): Set<HexId> {
     const d = state.pending[0];
     const targets = new Set<HexId>();
-    if (d === undefined || d.seat !== seat || !["initialWorkshop", "spades", "bridge", "neutralBuilding", "placeBuilding", "chrono"].includes(d.kind)) return targets;
+    if (d === undefined || d.seat !== seat || !["initialWorkshop", "spades", "bridge", "neutralBuilding", "placeBuilding", "chrono", "upgradeWorkshop"].includes(d.kind)) return targets;
     for (const h of geo.hexes) {
         if (h.river) continue;
         if (hexChoices(state, seat, h.id).some((c) => c.error === null)) targets.add(h.id);

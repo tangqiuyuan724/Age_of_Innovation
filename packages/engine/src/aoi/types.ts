@@ -5,7 +5,7 @@
 // 所有类型都必须能直接 JSON 序列化：不用 class、Map、Set、Date。
 // ============================================================
 
-export const CONTRACT_VERSION = 24;
+export const CONTRACT_VERSION = 25;
 
 // ---------- 基础 ----------
 
@@ -66,7 +66,12 @@ export type FactionId =
     | "navigators"   // 航海家
     | "omar"         // 奥马尔
     | "philosophers" // 哲学家
-    | "psychics";    // 通灵者
+    | "psychics"     // 通灵者
+    // ---- 过去与未来扩展 ----
+    | "aristocrats"  // 贵族
+    | "mechas"       // 机械人
+    | "urbaneers"    // 城市规划师
+    | "riverguards"; // 河流守卫
 /** 规划板：7 块，每块对应一种家园地形，所以直接用地形当编号 */
 export type PlanningId = Terrain;
 export type PalaceTileId = number; // 宫殿板块 1~17（过去与未来扩展再加 18~20），效果见 content/palaceTiles.ts
@@ -549,6 +554,7 @@ export type Decision =
      */
     | (DecisionBase & { kind: "placeBuilding"; structure: StructureType; neutral?: boolean })
     | (DecisionBase & { kind: "rewardOrder"; rewards: RewardPackage[] }) // 几份奖励按什么顺序拿（宫殿板块 15）
+    | (DecisionBase & { kind: "upgradeWorkshop" }) // 免费把自己的一座工坊升成行会，可以不升（城市规划师组成城市时）
     | (DecisionBase & { kind: "chrono" }) // 放一个时间旅行板块（过去与未来扩展）：没有能放的格子时可以跳过
     | (DecisionBase & { kind: "swapTower" }) // 奥马尔（DIY）建大学时：要不要把自己的一座塔和一座行会对调位置
 
@@ -580,6 +586,8 @@ export type DecisionChoice =
     | { kind: "rewardOrder"; next: RewardPackage } // 下一份拿哪个
     | { kind: "swapTower"; tower: HexId; guild: HexId } // tower 上的塔和 guild 上的行会对调
     | { kind: "swapTower"; skip: true }
+    | { kind: "upgradeWorkshop"; hex: HexId }
+    | { kind: "upgradeWorkshop"; skip: true }
     | { kind: "chrono"; hex: HexId }
     | { kind: "chrono"; skip: true }; // 版图上没有能放的格子（或者没有学者、板块用完了）时才能跳过
 

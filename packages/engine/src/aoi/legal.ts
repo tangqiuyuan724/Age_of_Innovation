@@ -9,7 +9,7 @@ import { PALACE_TILES } from "./content/palaceTiles.js";
 import { activePalace } from "./palace.js";
 import { CONVERSIONS } from "./convert.js";
 import { bridgeOptions } from "./bridge.js";
-import { swapTowerOptions } from "./faction.js";
+import { swapTowerOptions, upgradeWorkshopOptions } from "./faction.js";
 import { riverCityOptions } from "./city.js";
 import { competencyHasSpecial } from "./specialActions.js";
 import { chronoOptions, occupiedError } from "./chrono.js";
@@ -128,6 +128,11 @@ function decisionMoves(state: GameState, d: Decision): Move[] {
             return [
                 ...swapTowerOptions(state, d.seat).map(({ tower, guild }) => decide({ kind: "swapTower", tower, guild })),
                 decide({ kind: "swapTower", skip: true }),
+            ];
+        case "upgradeWorkshop":
+            return [
+                ...upgradeWorkshopOptions(state, d.seat).map((hex) => decide({ kind: "upgradeWorkshop", hex })),
+                decide({ kind: "upgradeWorkshop", skip: true }),
             ];
         case "chrono":
             return [

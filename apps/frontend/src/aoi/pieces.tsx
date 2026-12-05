@@ -148,18 +148,31 @@ export function ScholarIcon({ color, size = 18 }: { color: string; size?: number
 }
 
 /**
+ * 人物在派系板图上的位置（占图宽、图高的比例）：头像把这一点放在圆心。
+ * 基础派系的人物大约都在 52%、50%；扩展的几个人物靠左、靠上一点，单独写
+ */
+const FACTION_FOCUS: Record<string, [number, number]> = {
+    aristocrats: [0.45, 0.4], mechas: [0.53, 0.45], urbaneers: [0.5, 0.45], riverguards: [0.42, 0.45],
+};
+function factionFocus(faction: string): [number, number] {
+    return FACTION_FOCUS[faction] ?? [0.52, 0.5];
+}
+
+/**
  * 派系头像（用在 SVG 里）：圆片里放派系板中间的人物，外面一圈玩家色。
  * 展示区上标"这块被谁拿了"用。裁法和下面的 FactionToken 一样
  */
 export function FactionBadge({ faction, color, cx, cy, r }: { faction: string; color: string; cx: number; cy: number; r: number }) {
     const clip = useId();
     const d = 2 * r, url = assetUrl("faction", faction);
+    const [fx, fy] = factionFocus(faction);
+    const w = 2.3 * d, h = w * 352 / 520;
     return (
         <g className="faction-badge">
             <clipPath id={clip}><circle cx={cx} cy={cy} r={r} /></clipPath>
             <circle cx={cx + r * 0.08} cy={cy + r * 0.14} r={r * 1.12} fill="rgba(0,0,0,.45)" />
             <circle cx={cx} cy={cy} r={r} fill="#2A2620" />
-            <image href={url} clipPath={`url(#${clip})`} x={cx - r - 0.696 * d} y={cy - r - 0.279 * d} width={2.3 * d} height={2.3 * d * 352 / 520}
+            <image href={url} clipPath={`url(#${clip})`} x={cx - fx * w} y={cy - fy * h} width={w} height={h}
                 preserveAspectRatio="none" onError={() => reportMissing(url)} />
             <circle cx={cx} cy={cy} r={r} fill="none" stroke={color} strokeWidth={r * 0.16} />
             <circle cx={cx} cy={cy} r={r * 1.08} fill="none" stroke="#FFFFFF" strokeWidth={r * 0.06} />
@@ -173,9 +186,13 @@ export function FactionBadge({ faction, color, cx, cy, r }: { faction: string; c
  */
 export function FactionToken({ faction, name, color, size = 28 }: { faction: string; name: string; color: string; size?: number }) {
     const url = assetUrl("faction", faction);
+    // 图宽是圆片的 230%，高是 230% × 352 / 520；把人物那一点挪到圆心
+    const [fx, fy] = factionFocus(faction);
+    const focus = FACTION_FOCUS[faction] === undefined ? undefined
+        : { left: `${-(fx * 230 - 50)}%`, top: `${-(fy * 230 * 352 / 520 - 50)}%` };
     return (
         <span className="ftoken" style={{ width: size, height: size, ["--seat" as string]: color }} title={name}>
-            <img src={url} alt={name} draggable={false} onError={() => reportMissing(url)} />
+            <img src={url} alt={name} draggable={false} style={focus} onError={() => reportMissing(url)} />
         </span>
     );
 }

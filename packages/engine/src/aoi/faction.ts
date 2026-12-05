@@ -38,6 +38,8 @@ function afterCityTile(pending: Decision[], cityId: number, decisions: Decision[
  *    几能量，再来一次改造并建造：1 把免费铲子，建工坊不花钱（蜥蜴）
  *  - 拿了能力板块：另外拿 1 本这一列学科的书（哲学家）
  *  - 建了工坊、规划板上的工坊第一次都建出去了：拿一块能力板块（僧侣 DIY，一局一次）
+ *  - 升级出宫殿、大学：1 工具，再来一次带免费铲子的改造并建造（贵族）
+ *  - 做了书本行动：3 分，任选学科前进 1 级（机械人）
  * 资源马上加，事件的 reason 是 "faction"；要玩家选的排成决策
  */
 export function factionTriggers(state: GameState, events: GameEvent[]): Applied {
@@ -81,6 +83,21 @@ export function factionTriggers(state: GameState, events: GameEvent[]): Applied 
             const city = factionCityRewards(next, e.seat, e.cityId, id);
             next = city.state;
             out.push(...city.events);
+        }
+        // 贵族（过去与未来扩展）：升级出宫殿或大学（中立的不是升级出来的，不算）
+        if (e.type === "upgraded" && (e.to === "palace" || e.to === "university") && def.bigBuilding !== undefined) {
+            gain(e.seat, def.bigBuilding.gain, id);
+            const spades = def.bigBuilding.spades[next.options.playerCount] ?? 0;
+            // 排在最后：先选宫殿板块 / 能力板块、拿完它们的奖励，再用这次免费铲子
+            next = { ...next, pending: [...next.pending, { id: `${id}-spades`, seat: e.seat, kind: "spades", spades, canBuild: true }] };
+        }
+        // 机械人（过去与未来扩展）：每做一次书本行动（书本行动的资源事件每次正好一条）
+        if (e.type === "resources" && e.reason === "bookAction" && def.bookAction !== undefined) {
+            gain(e.seat, { vp: def.bookAction.vp }, id);
+            const levels: Decision[] = Array.from({ length: def.bookAction.levels }, (_, i) => (
+                { id: `${id}-level-${i}`, seat: e.seat, kind: "scienceLevels", levels: 1 }
+            ));
+            next = { ...next, pending: [...next.pending, ...levels] }; // 书本行动自己排的决策在前面
         }
     }
     return { state: next, events: out };
@@ -138,6 +155,8 @@ export function factionCityRewards(state: GameState, seat: Seat, cityId: number,
     if (def.spadeAndWorkshop === true) {
         decisions.push({ id: `${id}-spade`, seat, kind: "spades", spades: 1, canBuild: true, freeWorkshop: true });
     }
+    // 城市规划师（过去与未来扩展）：可以免费把一座工坊升成行会
+    if (def.freeGuild === true) decisions.push({ id: `${id}-guild`, seat, kind: "upgradeWorkshop" });
     if ((def.books ?? 0) > 0) {
         const books = { books: { gray: def.books! } };
         player = gainResources(player, books).player;
@@ -151,6 +170,51 @@ export function factionCityRewards(state: GameState, seat: Seat, cityId: number,
             pending: afterCityTile(state.pending, cityId, decisions),
         },
         events,
+    };
+}
+
+// ---------- 城市规划师：组成城市时，免费把一座工坊升成行会 ----------
+
+/** seat 现在能免费升成行会的工坊：自己的工坊（不能是中立的），规划板上还有行会 */
+export function upgradeWorkshopOptions(state: GameState, seat: Seat): HexId[] {
+    if (state.players[seat].buildingsLeft.guild === 0) return [];
+    return Object.keys(state.hexes).filter((h) => {
+        const s = state.hexes[h].structure;
+        return s !== null && s.owner === seat && !s.neutral && s.type === "workshop";
+    }).sort();
+}
+
+export function validateUpgradeWorkshop(state: GameState, seat: Seat, hex: HexId): RuleError | null {
+    const d = state.pending[0];
+    if (d === undefined || d.kind !== "upgradeWorkshop") return "wrong-phase";
+    if (d.seat !== seat) return "not-your-decision";
+    const s = state.hexes[hex]?.structure;
+    if (s === undefined || s === null || s.owner !== seat) return "no-own-building";
+    if (s.neutral || s.type !== "workshop") return "cannot-upgrade";
+    if (state.players[seat].buildingsLeft.guild === 0) return "limit-reached";
+    return null;
+}
+
+/**
+ * 把 hex 上的工坊免费升成行会：和普通升级一样，行会从规划板上拿走、工坊放回去，算建了一座行会
+ * （结束回合时邻居吸能、行动得分、可能组成城市）。决策移出队列。调用前先用 validateUpgradeWorkshop 检查
+ */
+export function applyUpgradeWorkshop(state: GameState, seat: Seat, hex: HexId): Applied {
+    const h = state.hexes[hex];
+    const turn = state.turn !== null && state.turn.seat === seat
+        ? { ...state.turn, builtHexes: [...state.turn.builtHexes, hex] }
+        : state.turn;
+    return {
+        state: {
+            ...state,
+            hexes: { ...state.hexes, [hex]: { ...h, structure: { ...h.structure!, type: "guild" } } },
+            players: state.players.map((p) => (p.seat === seat
+                ? { ...p, buildingsLeft: { ...p.buildingsLeft, guild: p.buildingsLeft.guild - 1, workshop: p.buildingsLeft.workshop + 1 } }
+                : p)),
+            turn,
+            pending: state.pending.slice(1),
+        },
+        events: [{ type: "upgraded", seat, hex, from: "workshop", to: "guild" }],
     };
 }
 
