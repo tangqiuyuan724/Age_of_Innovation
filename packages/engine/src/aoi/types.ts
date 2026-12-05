@@ -5,7 +5,7 @@
 // 所有类型都必须能直接 JSON 序列化：不用 class、Map、Set、Date。
 // ============================================================
 
-export const CONTRACT_VERSION = 26;
+export const CONTRACT_VERSION = 27;
 
 // ---------- 基础 ----------
 
@@ -355,6 +355,10 @@ export interface PlayerState {
     libellasTiles?: LibellasTileId[];
     /** 未来人：摆好的收入板块、利润板块。开局摆好以前、别的派系没有这一项 */
     futurist?: FuturistState;
+    /** 电脑的开关（SetupOptions.bots 里这个座位开了的那几项），建立玩家时抄过来。没开的、真人没有这一项 */
+    free?: { resources?: true; tracks?: true };
+    /** 开了"无视资源"的电脑这一轮已经做了几个主行动（pass 时清零）。电脑按它决定什么时候 pass；别的玩家没有这一项 */
+    botActions?: number;
     /** 派系"一局一次"的奖励已经拿过了（僧侣 DIY：工坊第一次都建出去时拿一块能力板块）。不写就是还没拿 */
     factionBonusUsed?: boolean;
     passed: boolean;
@@ -515,6 +519,25 @@ export interface SetupOptions {
     diyBalance?: boolean;
     /** 过去与未来扩展（Future & Past）；不写或 false 不用 */
     expansion?: boolean;
+    /** 人机对战里开了开关的电脑（见 BotOption）。一个开关都没开的电脑不写在这里；都没有时不写这一项 */
+    bots?: BotOption[];
+}
+
+/** 电脑的强度：只在开了"无视资源"时有用，决定它平均每轮做几个主行动（bot.ts 的 BOT_PASS_CHANCE） */
+export type BotStrength = "low" | "mid" | "high";
+
+/**
+ * 一个电脑玩家的开关（人机对战，房主开局前定的，开局以后不能改）。
+ *  - freeResources 无视资源：金币、工具、能量、书不用付（学者、分数、解锁照常付）；终局不算剩余资源的分
+ *  - freeTracks 无视航行轨 / 改造轨：建造、放时间旅行板块、放中立建筑不看可达范围；用工具买铲子不要钱。
+ *    终局区域计分还是按航行轨的真实等级算
+ *  - strength 强度，不写是 mid
+ */
+export interface BotOption {
+    seat: Seat;
+    freeResources?: true;
+    freeTracks?: true;
+    strength?: BotStrength;
 }
 
 export interface FinalScore {

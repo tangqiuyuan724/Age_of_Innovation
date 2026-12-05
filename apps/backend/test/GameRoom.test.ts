@@ -554,6 +554,78 @@ describe("GameRoom", () => {
         await expect(alice.request("removeBot", { seat: 2 })).rejects.toMatchObject({ reason: "already-started" });
     });
 
+    it("房主改电脑的开关和强度：只有房主、只能在开局前、只能改电脑；开局时开了开关的电脑写进开局设置和存档", async () => {
+        const { room, clients: [alice, bob] } = await roomWith("Alice", "Bob");
+        await alice.request("addBot");   // 2 号
+        await alice.request("addBot");   // 3 号
+        await alice.request("addBot");   // 4 号
+        const botAt = (seat: number) => [...room.state.players.values()].find((p) => p.bot && p.seat === seat)!;
+        expect([botAt(2).freeResources, botAt(2).freeTracks, botAt(2).strength]).toEqual([false, false, "mid"]);
+
+        await expect(bob.request("setBot", { seat: 2, freeResources: true })).rejects.toMatchObject({ reason: "not-host" });
+        await expect(alice.request("setBot", { seat: 1, freeResources: true })).rejects.toMatchObject({ reason: "not-a-bot" }); // 1 号是 Bob
+        await expect(alice.request("setBot", { seat: 2, strength: "max" } as never)).rejects.toThrow();
+
+        await alice.request("setBot", { seat: 2, freeResources: true, strength: "high" });
+        await alice.request("setBot", { seat: 2, freeTracks: true });          // 没写的那几项不动
+        expect([botAt(2).freeResources, botAt(2).freeTracks, botAt(2).strength]).toEqual([true, true, "high"]);
+        await alice.request("setBot", { seat: 3, freeTracks: true, strength: "low" });
+        await alice.request("setBot", { seat: 4, freeResources: true });
+        await alice.request("setBot", { seat: 4, freeResources: false });      // 开了又关掉
+
+        await alice.request("start", { setupMode: "sets" });
+        const expected = [
+            { seat: 2, freeResources: true, strength: "high", freeTracks: true },
+            { seat: 3, freeTracks: true },          // 没开无视资源：强度不写
+        ];
+        const state = (await alice.request("sync")).state!;
+        expect(state.options.bots).toEqual(expected);
+        expect(store.load(room.roomId)!.options.bots).toEqual(expected);
+        await expect(alice.request("setBot", { seat: 2, freeTracks: false })).rejects.toMatchObject({ reason: "already-started" });
+    });
+
+    it("电脑一个开关都没开：开局设置里没有 bots；移走前面的电脑以后，开关跟着电脑走（按开局时排好的座位号写）", async () => {
+        const plain = await roomWith("Alice", "Bob");
+        await plain.clients[0].request("addBot");
+        await plain.clients[0].request("start", { setupMode: "sets" });
+        expect("bots" in (await plain.clients[0].request("sync")).state!.options).toBe(false);
+
+        const { clients: [carol] } = await roomWith("Carol");
+        await carol.request("addBot");   // 1 号
+        await carol.request("addBot");   // 2 号
+        await carol.request("setBot", { seat: 2, freeResources: true });
+        await carol.request("removeBot", { seat: 1 });     // 2 号的电脑开局时排成 1 号
+        await carol.request("start", { setupMode: "sets" });
+        expect((await carol.request("sync")).state!.options.bots).toEqual([{ seat: 1, freeResources: true, strength: "mid" }]);
+    });
+
+    it("开了开关的电脑：能打下去；离开以后凭存档建回来，开关还在", async () => {
+        const { room, alice } = await botRoom();
+        const botSeat = botSeatOf(room);
+        await alice.request("setBot", { seat: botSeat, freeResources: true, freeTracks: true, strength: "low" });
+        await alice.request("start", { setupMode: "sets" });
+        const code = room.roomId;
+        const random = randomFrom(47);
+        let state = await untilHuman(() => alice.request("sync"), botSeat);
+        // 打到第 2 轮：第 1 轮里电脑做满这一档的主行动数（低是 4 个）才 pass
+        for (let i = 0; i < 300 && state.phase !== "ended" && state.round < 2; i++) {
+            await alice.request("move", { move: pick(state, getLegalMoves(state, actingSeat(state)), random), version: state.version });
+            state = await untilHuman(() => alice.request("sync"), botSeat);
+        }
+        expect(state.players[botSeat].free).toEqual({ resources: true, tracks: true });
+        expect(state.round).toBe(2);
+        const main = ["terraformAndBuild", "upgrade", "powerAction", "bookAction", "developInnovation", "sendScholar", "advanceTrack", "specialAction"];
+        const botMain = store.load(code)!.moves.filter((m) => m.seat === botSeat && main.includes(m.move.t));
+        expect(botMain.length).toBeGreaterThanOrEqual(4);
+
+        await alice.leave();
+        await waitUntilGone(code);
+        const back = await colyseus.sdk.create("game", { nickname: "Alice", seatToken: token("Alice"), resume: code });
+        const bot = botOf(colyseus.getRoomById<GameRoom>(code));
+        expect([bot.freeResources, bot.freeTracks, bot.strength]).toEqual([true, true, "low"]);
+        expect((await back.request("sync")).state).toEqual(state);
+    });
+
     it("1 个人 + 1 个朋友 + 2 个电脑：电脑接连走；开局摆放只有房主能替电脑放；一直打到终局", async () => {
         const { room, clients: [alice, bob] } = await roomWith("Alice", "Bob");
         await alice.request("addBot");

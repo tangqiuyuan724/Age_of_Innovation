@@ -3,5 +3,12 @@ import react from "@vitejs/plugin-react";
 
 export default defineConfig({
   plugins: [react()],
-  server: { port: 3000 },
+  server: {
+    port: 3000,
+    // 开发时可选：网页走 /colyseus 连游戏服务器（和部署以后 Caddy 做的一样，去掉 /colyseus 转给 2567）。
+    // 平时网页直接连 2567，用不到这里；什么时候用见 src/net.ts 里 SERVER_URL 的说明
+    proxy: {
+      "/colyseus": { target: "http://localhost:2567", ws: true, rewrite: (path) => path.replace(/^\/colyseus/, "") },
+    },
+  },
 });

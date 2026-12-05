@@ -4,8 +4,9 @@ import { requireName, useProfile } from "../app/profile.ts";
 import { href, navigate } from "../app/router.ts";
 import { OnlinePlay } from "../aoi/OnlinePlay.tsx";
 import {
-    addBot, clearError, joinRoom, leaveRoom, recentSeats, rejoinRoom, removeBot, startGame, useOnline, type BotSpeed, type StartMode,
+    addBot, clearError, joinRoom, leaveRoom, recentSeats, rejoinRoom, removeBot, setBot, startGame, useOnline, type BotSpeed, type BotStrength, type StartMode,
 } from "../net.ts";
+import { BOT_ACTIONS_PER_ROUND } from "@aoi/engine/aoi";
 import { GameSetupForm } from "../ui/GameSetupForm.tsx";
 import { isDefaultSetup, resetSetupPrefs, setSetupPrefs, useSetupPrefs } from "../ui/setupPrefs.ts";
 
@@ -18,6 +19,16 @@ const BOT_SPEEDS: { id: BotSpeed; name: string; text: string }[] = [
     { id: "normal", name: "中", text: "每步停 0.8 秒" },
     { id: "fast", name: "快", text: "每步停 0.2 秒，几个电脑连着走时不用等太久" },
 ];
+
+/** 电脑的强度三档：开了"无视资源"才有用，每轮做满这么多个主行动就 pass */
+const BOT_STRENGTHS: { id: BotStrength; name: string }[] = [
+    { id: "low", name: "低" },
+    { id: "mid", name: "中" },
+    { id: "high", name: "高" },
+];
+const FREE_RESOURCES_TEXT = "无视资源：这个电脑做行动不用付金币、工具、能量、书（学者照付），所以每轮能做的事多得多；终局不算它剩余资源的分";
+const FREE_TRACKS_TEXT = "无视航行轨 / 改造轨：这个电脑建造不看距离，改造地形不花工具，会专门往别人的建筑旁边建；终局区域计分还是按它航行轨的等级算";
+const strengthText = (id: BotStrength) => `强度${BOT_STRENGTHS.find((s) => s.id === id)!.name}：每轮做 ${BOT_ACTIONS_PER_ROUND[id]} 个主行动就 pass`;
 
 /**
  * #/room/房间码 这一页：
@@ -139,6 +150,36 @@ function WaitingRoom() {
                                 <i>{i + 1}</i>
                                 <b>{p.nickname}</b>
                                 {p.bot && <span className="ui-tag">随机走</span>}
+                                {/* 电脑的两个开关（开了"无视资源"再选强度）：房主能点，别人只看到开了哪几个 */}
+                                {p.bot && isHost && (
+                                    <span className="bot-switches">
+                                        <label className="bot-switch" title={FREE_RESOURCES_TEXT}>
+                                            <input type="checkbox" role="switch" checked={p.freeResources} onChange={(e) => void setBot(p.seat, { freeResources: e.target.checked })} />
+                                            <span className="bot-switch-track" aria-hidden />
+                                            无视资源
+                                        </label>
+                                        <label className="bot-switch" title={FREE_TRACKS_TEXT}>
+                                            <input type="checkbox" role="switch" checked={p.freeTracks} onChange={(e) => void setBot(p.seat, { freeTracks: e.target.checked })} />
+                                            <span className="bot-switch-track" aria-hidden />
+                                            无视航行轨 / 改造轨
+                                        </label>
+                                        {p.freeResources && (
+                                            <span className="ui-seg bot-strength" role="radiogroup" aria-label={`${p.nickname}的强度`}>
+                                                {BOT_STRENGTHS.map((s) => (
+                                                    <button
+                                                        key={s.id} type="button" role="radio" aria-checked={p.strength === s.id}
+                                                        className={p.strength === s.id ? "on" : undefined} title={strengthText(s.id)}
+                                                        onClick={() => void setBot(p.seat, { strength: s.id })}
+                                                    >
+                                                        {s.name}
+                                                    </button>
+                                                ))}
+                                            </span>
+                                        )}
+                                    </span>
+                                )}
+                                {p.bot && !isHost && p.freeResources && <span className="ui-tag" title={`${FREE_RESOURCES_TEXT}。${strengthText(p.strength as BotStrength)}`}>无视资源 · 强度{BOT_STRENGTHS.find((s) => s.id === p.strength)?.name ?? "中"}</span>}
+                                {p.bot && !isHost && p.freeTracks && <span className="ui-tag" title={FREE_TRACKS_TEXT}>无视航行轨 / 改造轨</span>}
                                 {p.bot && isHost && (
                                     <button type="button" className="ui-btn ui-btn-quiet seat-remove" onClick={() => void removeBot(p.seat)} title={`把${p.nickname}移走`}>移走</button>
                                 )}
@@ -153,7 +194,7 @@ function WaitingRoom() {
                     <button type="button" className="ui-btn add-bot" onClick={() => void addBot()}>＋ 加一个电脑</button>
                 )}
                 <p className="muted waitroom-note">
-                    {botCount > 0 ? "电脑随机走：自己选派系、做决定、行动；开局放初始工坊时由房主替它放。" : ""}
+                    {botCount > 0 ? "电脑随机走：自己选派系、做决定、行动；开局放初始工坊时由房主替它放。想让电脑更难对付，房主可以给它开「无视资源」「无视航行轨 / 改造轨」（鼠标停在开关上看说明），开局以后不能再改。" : ""}
                     开局以后新的人就进不来了。刷新页面不会丢座位；关掉了也能在首页"回到房间"。
                 </p>
                 <button type="button" className="ui-btn ui-btn-quiet" onClick={leave}>离开房间</button>

@@ -311,7 +311,7 @@ export function applyDraftPick(state: GameState, seat: Seat, item: DraftItem): G
 export type SetupChoice = Pick<SetupSet, "planning" | "faction" | "bonusTile">;
 
 /** 根据选到的规划板、派系、回合奖励板块建立玩家：开局资源 = 规划板 + 派系。rules 是这局的两个开关（派系强化包、DIY 平衡） */
-export function createPlayer(seat: Seat, choice: SetupChoice, rules: FactionRules = {}): PlayerState {
+export function createPlayer(seat: Seat, choice: SetupChoice, rules: FactionRules & Pick<SetupOptions, "bots"> = {}): PlayerState {
     const display = PLANNING_DISPLAYS[choice.planning];
     const faction = factionDef(choice.faction, rules);
     const science = { banking: 0, law: 0, engineering: 0, medicine: 0 };
@@ -347,9 +347,17 @@ export function createPlayer(seat: Seat, choice: SetupChoice, rules: FactionRule
         passed: false,
         // 蜻蜓人（过去与未来扩展）：4 块专属能力板块放在身边
         ...(faction.libellas === true ? { libellasTiles: [...LIBELLAS_TILE_IDS] } : {}),
+        ...botFree(rules.bots, seat),
     };
     // 任选颜色的书（荒地）在这里先不加，放完工坊后再让玩家选
     return gainResources(blank, addBundles(display.start, faction.start)).player;
+}
+
+/** 这个座位的电脑开了哪几个规则开关（SetupOptions.bots），写成 PlayerState.free；一个都没开就什么都不加 */
+function botFree(bots: SetupOptions["bots"], seat: Seat): Pick<PlayerState, "free"> {
+    const bot = bots?.find((b) => b.seat === seat);
+    if (bot === undefined || (bot.freeResources !== true && bot.freeTracks !== true)) return {};
+    return { free: { ...(bot.freeResources === true ? { resources: true } : {}), ...(bot.freeTracks === true ? { tracks: true } : {}) } };
 }
 
 // ---------- 放初始工坊 ----------

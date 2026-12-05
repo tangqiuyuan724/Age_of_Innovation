@@ -4,8 +4,7 @@
 // 魔术师：少花 1 能量，另外得分（M3-5）；DIY 版还有特殊行动，可以做一格已经有人做过的。
 import { POWER_ACTION_COST } from "./constants.js";
 import { factionOf } from "./faction.js";
-import { spendPower } from "./power.js";
-import { addBundles, gainResources } from "./resources.js";
+import { addBundles, gainResources, payResources } from "./resources.js";
 import { checkMainAction, type Applied } from "./turn.js";
 import type { Decision, GameEvent, GameState, PowerActionId, ResourceBundle, RuleError, Seat } from "./types.js";
 
@@ -43,7 +42,7 @@ export function validatePowerAction(state: GameState, seat: Seat, id: PowerActio
         return "action-taken";
     }
     const p = state.players[seat];
-    if (spendPower(p.power, powerActionCost(state, seat, id).power) === null) return "insufficient-power";
+    if (payResources(p, { power: powerActionCost(state, seat, id).power }) === null) return "insufficient-power";
     return null;
 }
 
@@ -53,7 +52,7 @@ export function applyPowerAction(state: GameState, seat: Seat, id: PowerActionId
     const { power: cost, vp } = powerActionCost(state, seat, id);
     let gain = POWER_ACTION_GAIN[id] ?? {};
     if (id === "scholar" && p.scholarsInSupply === 0) gain = {}; // 7 个学者都拿出来了：行动照做，学者拿不到
-    const { player } = gainResources({ ...p, power: spendPower(p.power, cost)! }, gain);
+    const { player } = gainResources(payResources(p, { power: cost })!, gain); // 开了"无视资源"的电脑不用付
 
     const pending: Decision[] = [...state.pending];
     if (id === "spade1" || id === "spade2") {

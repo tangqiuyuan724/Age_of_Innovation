@@ -48,6 +48,8 @@ export function reachRange(p: PlayerState): number {
 /** 这一格在不在这位玩家的可达范围内。自己的时间旅行板块所在的格子一定算（在上面建造不用再看够不够得着） */
 export function isInReach(state: GameState, seat: Seat, hex: HexId): boolean {
     if (state.hexes[hex]?.chrono === seat) return true;
+    // 开了"无视航行轨 / 改造轨"的电脑：哪一格都够得着（终局区域计分不走这里，还是按航行轨算）
+    if (state.players[seat].free?.tracks === true) return state.hexes[hex] !== undefined;
     const ownBridges = state.bridges.filter((b) => b.owner === seat);
     const reach = hexesInReach(geometryOf(state), reachOrigins(state, seat), reachRange(state.players[seat]), ownBridges);
     return reach.includes(hex);

@@ -24,9 +24,19 @@ import { RULE_ERROR_TEXT } from "./aoi/labels.ts";
  *  - 开发时（npm run dev:client）：网页在 3000 端口，服务器在同一台电脑（或同一个局域网地址）的 2567 端口
  *  - 部署以后（npm run build 打包出来的）：网页和服务器是同一个网址，服务器挂在 /colyseus 下面，
  *    由服务器上的 Caddy 转给 2567 端口（见 tools/deploy/Caddyfile.template）
+ *  - 开发时也可以和部署以后一样走 /colyseus（由 Vite 转给 2567，见 vite.config.ts）：
+ *    有的浏览器不让网页连别的端口（比如 Claude 的内置浏览器），这时在控制台执行
+ *    localStorage.setItem("aoi-dev-proxy", "1") 再刷新；平时不用管
  */
 const WS = location.protocol === "https:" ? "wss" : "ws";
-const SERVER_URL = import.meta.env.DEV
+function devProxy(): boolean {
+    try {
+        return localStorage.getItem("aoi-dev-proxy") === "1";
+    } catch {
+        return false;
+    }
+}
+const SERVER_URL = import.meta.env.DEV && !devProxy()
     ? `${WS}://${location.hostname}:2567`
     : `${WS}://${location.host}/colyseus`;
 const sdk = new ColyseusSDK<typeof server>(SERVER_URL);
@@ -348,6 +358,14 @@ export async function addBot() {
 /** 房主移走坐在 seat 号座位上的电脑 */
 export async function removeBot(seat: number) {
     await request((room) => room.request("removeBot", { seat }));
+}
+
+/** 电脑的强度：开了"无视资源"才有用，决定它每轮做几个主行动（引擎 bot.ts 的 BOT_ACTIONS_PER_ROUND） */
+export type BotStrength = "low" | "mid" | "high";
+
+/** 房主改坐在 seat 号座位上的电脑的开关 / 强度（只写要改的那几项） */
+export async function setBot(seat: number, patch: { freeResources?: boolean; freeTracks?: boolean; strength?: BotStrength }) {
+    await request((room) => room.request("setBot", { seat, ...patch }));
 }
 
 /** 开局前房主发的请求：出错了把原因写进 error */

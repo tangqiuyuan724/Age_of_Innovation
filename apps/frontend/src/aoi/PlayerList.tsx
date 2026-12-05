@@ -1,5 +1,5 @@
 import {
-    DISCIPLINES, LAST_ROUND, TOOLS_PER_SPADE, addBundles, futuristIncome, incomeOf, largestArea, sailingValue, scienceBonusOf,
+    BOT_ACTIONS_PER_ROUND, DISCIPLINES, LAST_ROUND, TOOLS_PER_SPADE, addBundles, futuristIncome, incomeOf, largestArea, sailingValue, scienceBonusOf,
     type GameState, type PlayerState, type ResourceBundle, type Seat,
 } from "@aoi/engine/aoi";
 import { AnimatedNumber } from "./anim.tsx";
@@ -54,7 +54,7 @@ export function PlayerList({ state, name, me, meLabel, offline = [], viewed, onV
                                 </span>
                                 <span className="pcard-vp" aria-label={`${p ? p.vp : 0} 分`}><span className="num">{p ? <AnimatedNumber value={p.vp} /> : "—"}</span></span>
                             </span>
-                            {p === undefined ? <span className="pcard-sub">还没选派系</span> : <Holdings p={p} color={color} status={status} on={active || deciding} area={largestArea(state, seat)} base={nextIncome(state, p)} note={bonusTileNote(state, p)} bonus={roundBonus(state, seat)} />}
+                            {p === undefined ? <span className="pcard-sub">还没选派系</span> : <Holdings p={p} color={color} status={status} on={active || deciding} area={largestArea(state, seat)} base={nextIncome(state, p)} note={bonusTileNote(state, p)} bonus={roundBonus(state, seat)} botLimit={BOT_ACTIONS_PER_ROUND[state.options.bots?.find((b) => b.seat === seat)?.strength ?? "mid"]} />}
                         </button>
                     </li>
                 );
@@ -92,8 +92,10 @@ export function roundBonus(state: GameState, seat: Seat): ResourceBundle | null 
 }
 
 /** 一位玩家手上的东西。收入 = 下一轮收入阶段拿的（nextIncome）+ 这一轮轮末的科学奖励 */
-function Holdings({ p, color, status, on, area, base, note, bonus }: {
+function Holdings({ p, color, status, on, area, base, note, bonus, botLimit }: {
     p: PlayerState; color: string; status: string; on: boolean; area: number; base: ResourceBundle; note: string; bonus: ResourceBundle | null;
+    /** 这个座位的电脑开了"无视资源"时，每轮做几个主行动就 pass（按它的强度） */
+    botLimit: number;
 }) {
     const income = bonus ? addBundles(base, bonus) : base;
     const incomeBooks = income.books ? Object.values(income.books).reduce((a, b) => a + (b ?? 0), 0) : 0;
@@ -109,6 +111,22 @@ function Holdings({ p, color, status, on, area, base, note, bonus }: {
                 <span>{factionName(p.faction)}（{TERRAIN_NAME[p.homeTerrain]}）</span>
                 {status && <span className={on ? "pcard-status pcard-status-on" : "pcard-status"}>{status}</span>}
             </span>
+
+            {/* 开了开关的电脑：写明开了什么，大家心里有数。无视资源的还写这一轮做了几个主行动、做满几个就 pass */}
+            {p.free !== undefined && (
+                <span className="pcard-bot">
+                    {p.free.resources === true && (
+                        <span title={`这个电脑开了「无视资源」：做行动不用付金币、工具、能量、书（学者照付），终局不算剩余资源的分。每轮做满 ${botLimit} 个主行动就 pass，这一轮已经做了 ${p.botActions ?? 0} 个`}>
+                            无视资源 · 本轮 <b className="num">{p.botActions ?? 0}</b> / {botLimit}
+                        </span>
+                    )}
+                    {p.free.tracks === true && (
+                        <span title="这个电脑开了「无视航行轨 / 改造轨」：建造不看距离，改造地形不花工具，会专门往别人的建筑旁边建。终局区域计分还是按它航行轨的等级算">
+                            无视航行轨 / 改造轨
+                        </span>
+                    )}
+                </span>
+            )}
 
             <span className="pcard-grid">
                 <span className="pcard-power" title={`能量碗 I / II / III：${p.power.join(" / ")}（碗 III 里的能量可以用）`}>

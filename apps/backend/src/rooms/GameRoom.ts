@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import {
     applyMove, createGame, getLegalMoves, isSetupPlacement, pickRandomMove, toPublicState, validateMove, validateUndo,
-    type GameEvent, type GameState, type Move, type RuleError, type Seat, type SetupMode,
+    type BotOption, type BotStrength, type GameEvent, type GameState, type Move, type RuleError, type Seat, type SetupMode, type SetupOptions,
 } from "@aoi/engine/aoi";
 import { Client, CloseCode, Room, validate, type Delayed } from "colyseus";
 import z from "zod";
@@ -87,6 +87,17 @@ const SETUP_MODES: Record<z.infer<typeof StartMessage>["setupMode"], SetupMode> 
     draftAll: { kind: "draft", order: "snake", all: true },
 };
 
+/**
+ * 房主改一个电脑的开关：它坐的座位号，加上要改的那几项（没写的不动）。
+ * freeResources 无视资源、freeTracks 无视航行轨 / 改造轨、strength 强度（开了无视资源才有用）
+ */
+const SetBotMessage = z.object({
+    seat: z.number().int().min(0),
+    freeResources: z.boolean().optional(),
+    freeTracks: z.boolean().optional(),
+    strength: z.enum(["low", "mid", "high"]).optional(),
+});
+
 /** "move" 的消息格式：指令 + 客户端看到的局面版本号 */
 const MoveMessage = z.object({
     move: MoveSchema,
@@ -164,7 +175,13 @@ export class GameRoom extends Room<{ state: RoomMeta }> {
 
             const base = SETUP_MODES[msg.setupMode];
             const setupMode: SetupMode = base.kind === "draft" && msg.reverse === true ? { ...base, order: "reverseSnake" } : base;
-            const options = { playerCount: this.state.players.size, mapId: msg.mapId ?? MAP_ID, setupMode, enhanced: msg.enhanced === true, diyBalance: msg.diyBalance === true, expansion: msg.expansion === true };
+            // 开了开关的电脑写进开局设置（规则和电脑的挑法都看它）；一个都没开就不写
+            const bots = this.botOptions();
+            const options: SetupOptions = {
+                playerCount: this.state.players.size, mapId: msg.mapId ?? MAP_ID, setupMode,
+                enhanced: msg.enhanced === true, diyBalance: msg.diyBalance === true, expansion: msg.expansion === true,
+                ...(bots.length > 0 ? { bots } : {}),
+            };
             const seed = randomUUID();   // 种子随机生成，存进存档，重放时用同一个
             const game = createGame(options, seed);
             // 先存档，存成功了才算开局
@@ -198,6 +215,19 @@ export class GameRoom extends Room<{ state: RoomMeta }> {
             const key = this.botKeyAt(msg.seat);
             if (key === undefined) return ctx.reject("not-a-bot");
             this.state.players.delete(key);
+            return { ok: true };
+        }),
+
+        // 房主改一个电脑的开关、强度。只能在开局前
+        setBot: validate(SetBotMessage, (client, msg, ctx) => {
+            if (client.sessionId !== this.state.hostSessionId) return ctx.reject("not-host");
+            if (this.state.phase !== "waiting") return ctx.reject("already-started");
+            const key = this.botKeyAt(msg.seat);
+            if (key === undefined) return ctx.reject("not-a-bot");
+            const bot = this.state.players.get(key)!;
+            if (msg.freeResources !== undefined) bot.freeResources = msg.freeResources;
+            if (msg.freeTracks !== undefined) bot.freeTracks = msg.freeTracks;
+            if (msg.strength !== undefined) bot.strength = msg.strength;
             return { ok: true };
         }),
 
@@ -281,7 +311,8 @@ export class GameRoom extends Room<{ state: RoomMeta }> {
         this.steps = steps;
         for (const seat of saved.seats) {
             if (seat.bot === true) {
-                this.addBot(seat.seat, seat.nickname);
+                // 开关在开局设置里存着，抄回来（对局中只是给人看的，规则看的是开局设置）
+                this.addBot(seat.seat, seat.nickname, saved.options.bots?.find((b) => b.seat === seat.seat));
                 continue;
             }
             const player = new PlayerMeta();
@@ -440,7 +471,7 @@ export class GameRoom extends Room<{ state: RoomMeta }> {
      * 电脑坐到 seat 号座位上。电脑一直算在线，没有令牌。
      * 名字不给的话起"电脑 N"，N 是还没被别的电脑用掉的最小编号
      */
-    private addBot(seat: Seat, nickname?: string) {
+    private addBot(seat: Seat, nickname?: string, switches?: BotOption) {
         const names = new Set(this.bots().map((b) => b.nickname));
         let n = 1;
         while (names.has(`${BOT_NAME} ${n}`)) n++;
@@ -450,7 +481,22 @@ export class GameRoom extends Room<{ state: RoomMeta }> {
         bot.nickname = nickname ?? `${BOT_NAME} ${n}`;
         bot.seat = seat;
         bot.bot = true;
+        bot.freeResources = switches?.freeResources === true;
+        bot.freeTracks = switches?.freeTracks === true;
+        bot.strength = switches?.strength ?? "mid";
         this.state.players.set(`${BOT_KEY}${k}`, bot);
+    }
+
+    /** 开局设置里的 bots：开了开关的电脑各一条（强度只在开了无视资源时写）。座位号要先排好再调 */
+    private botOptions(): BotOption[] {
+        return this.bots()
+            .filter((b) => b.freeResources || b.freeTracks)
+            .sort((a, b) => a.seat - b.seat)
+            .map((b) => ({
+                seat: b.seat,
+                ...(b.freeResources ? { freeResources: true as const, strength: b.strength as BotStrength } : {}),
+                ...(b.freeTracks ? { freeTracks: true as const } : {}),
+            }));
     }
 
     /** 房间里所有的电脑 */

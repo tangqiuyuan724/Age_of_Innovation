@@ -11,6 +11,7 @@ import type { GameEvent, GameState, HexId, PlayerState, ResourceBundle, RuleErro
 
 /** 用工具买 spades 把铲子要付多少：每把铲子的工具数看改造轨等级 */
 export function spadeCost(p: PlayerState, spades: number): ResourceBundle {
+    if (p.free?.tracks === true) return {}; // 开了"无视航行轨 / 改造轨"的电脑：铲子不要钱
     return spades === 0 ? {} : { tools: spades * TOOLS_PER_SPADE[p.terraforming] };
 }
 

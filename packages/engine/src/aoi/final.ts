@@ -62,7 +62,8 @@ export function finalScores(state: GameState): FinalScore[] {
             game: p.vp,
             area: area[i],
             science: science[i],
-            resources: Math.floor(resourceValue(p) / COINS_PER_VP),
+            // 开了"无视资源"的电脑从来不花钱，剩下的资源不算分
+            resources: p.free?.resources === true ? 0 : Math.floor(resourceValue(p) / COINS_PER_VP),
             // 开了过去与未来扩展才有这一项：版图上每个还放着自己学者的时间旅行板块扣 5 分
             ...(state.options.expansion === true ? { chrono: -chronoPenalty(state, p.seat) } : {}),
         };

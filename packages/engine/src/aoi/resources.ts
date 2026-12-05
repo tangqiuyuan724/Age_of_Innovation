@@ -1,5 +1,5 @@
 import { gainPower, spendPower } from "./power.js";
-import type { BookColor, PlayerState, ResourceBundle } from "./types.js";
+import type { BookColor, GameEvent, PlayerState, ResourceBundle } from "./types.js";
 
 /** 书以外的 7 种数量 */
 const AMOUNT_KEYS = ["coins", "tools", "scholars", "vp", "power", "spades", "unlocks"] as const;
@@ -64,13 +64,55 @@ export function gainResources(
 }
 
 /**
- * 支付一组资源，不够付时返回 null。
+ * 这位玩家真正要付的那一部分。开了"无视资源"的电脑（p.free.resources）不用付金币、工具、能量、书；
+ * 学者、分数、解锁照常付（学者是 7 个实物，不付的话数目对不上）。别的玩家原样返回
+ */
+export function chargedPart(p: PlayerState, bundle: ResourceBundle): ResourceBundle {
+    if (p.free?.resources !== true) return bundle;
+    const { coins: _coins, tools: _tools, power: _power, books: _books, ...rest } = bundle;
+    return rest;
+}
+
+/**
+ * 把开了开关的电脑的事件里"没真的付"的费用去掉：
+ *  - 无视资源：resources 事件里金币、工具、能量、书的负数都是没付的费用，去掉
+ *  - 无视航行轨 / 改造轨：铲子不要钱，"改造"的花费事件是空的
+ * 去掉以后什么都不剩的事件整条不要（不然日志里会出现一条空的花费）。applyMove 最后统一调一次，各个行动自己不用管
+ */
+export function dropFreeCosts(players: readonly PlayerState[], events: GameEvent[]): GameEvent[] {
+    if (!players.some((p) => p?.free !== undefined)) return events;
+    const result: GameEvent[] = [];
+    for (const e of events) {
+        const free = e.type === "resources" ? players[e.seat]?.free : undefined;
+        if (e.type !== "resources" || free === undefined) {
+            result.push(e);
+            continue;
+        }
+        const delta: ResourceBundle = { ...e.delta };
+        if (free.resources === true) {
+            for (const key of ["coins", "tools", "power"] as const) {
+                if ((delta[key] ?? 0) < 0) delete delta[key];
+            }
+            if (delta.books !== undefined) {
+                const books = Object.fromEntries(Object.entries(delta.books).filter(([, n]) => n >= 0));
+                if (Object.keys(books).length > 0) delta.books = books;
+                else delete delta.books;
+            }
+        }
+        if (Object.keys(delta).length > 0) result.push({ ...e, delta });
+    }
+    return result;
+}
+
+/**
+ * 支付一组资源，不够付时返回 null。开了"无视资源"的电脑只付 chargedPart 那一部分。
  * - 付出去的学者回到个人供应区
  * - 能量从碗 III 花
  * - 付书必须写清楚颜色，出现灰色说明调用的地方写错了
  */
-export function payResources(p: PlayerState, bundle: ResourceBundle): PlayerState | null {
-    if (bundle.spades) throw new Error("铲子不能用来付费");
+export function payResources(p: PlayerState, whole: ResourceBundle): PlayerState | null {
+    if (whole.spades) throw new Error("铲子不能用来付费");
+    const bundle = chargedPart(p, whole);
     const coins = p.coins - (bundle.coins ?? 0);
     const tools = p.tools - (bundle.tools ?? 0);
     const vp = p.vp - (bundle.vp ?? 0);

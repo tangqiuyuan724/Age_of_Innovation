@@ -898,6 +898,9 @@ td.finalsheet-total { font: 800 28px/1 var(--sans); color: #FFFFFF; }
 /* 未来人的收入板块：摆在回合轨第 2、4、6 轮那一格左边（位置见 RoundTrack.tsx） */
 .roundtrack-income { position: absolute; pointer-events: auto; z-index: 1; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .6)); }
 .roundtrack-income .art { width: 100%; height: 100%; object-fit: contain; display: block; }
+/* 开了开关的电脑：玩家卡片上派系那一行下面的小标签 */
+.pcard-bot { display: flex; flex-wrap: wrap; gap: 4px 6px; font-size: 11px; }
+.pcard-bot > span { padding: 1px 6px; border-radius: 4px; color: #1A1405; background: var(--pick); white-space: nowrap; }
 /* 未来人的利润板块：玩家卡片最下面一行 */
 .pcard-profit { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-2); }
 .pcard-profit > span:not(.pcard-label) { display: inline-flex; line-height: 0; }

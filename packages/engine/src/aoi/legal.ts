@@ -190,8 +190,10 @@ function turnMoves(state: GameState, seat: Seat): Move[] {
     }
     // 书本行动：每一种付法；"免费升行会"再配上每个工坊，或者不升
     const workshops = landHexes(state).filter((hex) => state.hexes[hex].structure?.owner === seat && state.hexes[hex].structure?.type === "workshop");
+    // 开了"无视资源"的电脑不用真的付书：只列一种付法就够了（手上一本都没有也能做）
+    const splits = (total: number) => (p.free?.resources === true ? bookSplits(total).slice(0, 1) : bookSplits(total, p.books));
     for (const id of state.board.bookActions) {
-        for (const books of bookSplits(BOOK_ACTION_COST[id], p.books)) {
+        for (const books of splits(BOOK_ACTION_COST[id])) {
             moves.push({ t: "bookAction", id, books });
             if (id === "freeGuild") for (const hex of workshops) moves.push({ t: "bookAction", id, books, hex });
         }
@@ -200,6 +202,14 @@ function turnMoves(state: GameState, seat: Seat): Move[] {
     for (const space of state.board.innovationDisplay) {
         if (space.takenBy !== null) continue;
         const total = Object.values(innovationCost(p, space).books).reduce((sum, n) => sum + n, 0);
+        if (p.free?.resources === true) {
+            // 不用真的付：指定颜色的照数写，任选的那几本算在第一种指定的颜色上（没有指定颜色就算银行）
+            const { gray = 0, ...colored } = innovationCost(p, space).books;
+            const first = (Object.keys(colored)[0] ?? "banking") as Discipline;
+            const books = { ...colored, [first]: ((colored as BookPayment)[first] ?? 0) + gray } as BookPayment;
+            moves.push({ t: "developInnovation", tile: space.tile, books });
+            continue;
+        }
         for (const books of bookSplits(total, p.books)) moves.push({ t: "developInnovation", tile: space.tile, books });
     }
     if (p.bonusTile !== null) moves.push({ t: "specialAction", source: `bonus:${p.bonusTile}` });

@@ -7,6 +7,7 @@ import { applyTerraformAndBuild, validateTerraformAndBuild } from "./build.js";
 import { resolveChronos } from "./chrono.js";
 import { applyRiverCity, updateCities, validateRiverCity } from "./city.js";
 import { DISCIPLINES } from "./constants.js";
+import { dropFreeCosts } from "./resources.js";
 import { convert } from "./convert.js";
 import { applyDecide, validateDecide } from "./decide.js";
 import { applyEndTurn, validateEndTurn } from "./endturn.js";
@@ -78,7 +79,7 @@ export function validateMove(state: GameState, seat: Seat, original: Move): Rule
  */
 export function applyMove(state: GameState, seat: Seat, original: Move): Applied {
     const move = upgradeLegacyMove(state, seat, original);
-    const dispatched = dispatch(state, seat, move);
+    const dispatched = countBotAction(state, dispatch(state, seat, move), seat, move);
     // 在自己的时间旅行板块上建了建筑：板块拿走，学者回到手上（chrono.ts）
     const chrono = resolveChronos(state, dispatched.state);
     const result = { state: chrono.state, events: [...dispatched.events, ...chrono.events] };
@@ -92,11 +93,26 @@ export function applyMove(state: GameState, seat: Seat, original: Move): Applied
     const profitAfter = futuristProfits(advanced.state);
     const next = { state: profitAfter.state, events: [...profit.events, ...advanced.events, ...profitAfter.events] };
     const supply = limitUnlocks(state, next.state);
+    const events = [...result.events, ...cities.events, ...faction.events, ...points.events, ...next.events, ...supply.events];
     return {
         state: { ...supply.state, version: state.version + 1 },
-        events: [...result.events, ...cities.events, ...faction.events, ...points.events, ...next.events, ...supply.events],
-
+        // 开了"无视资源"的电脑没真的付的费用，不写进事件（日志里不出现"-2 金币"）
+        events: dropFreeCosts(supply.state.players, events),
     };
+}
+
+/**
+ * 开了"无视资源"的电脑：数它这一轮做了几个主行动（PlayerState.botActions），pass 时清零。
+ * 它不缺资源，只能靠这个数决定什么时候 pass（bot.ts）。别的玩家什么都不记
+ */
+function countBotAction(before: GameState, after: Applied, seat: Seat, move: Move): Applied {
+    const p = after.state.players[seat];
+    if (p?.free?.resources !== true) return after;
+    const turn = after.state.turn;
+    const didMain = before.turn?.seat === seat && !before.turn.mainActionDone && turn?.seat === seat && turn.mainActionDone;
+    const botActions = move.t === "pass" ? 0 : (p.botActions ?? 0) + (didMain ? 1 : 0);
+    if (botActions === (p.botActions ?? 0)) return after;
+    return { ...after, state: { ...after.state, players: after.state.players.map((q) => (q.seat === seat ? { ...q, botActions } : q)) } };
 }
 
 /** 这一步建了建筑、升级了建筑、建了桥或者放了附楼的人，整理他们的城市 */

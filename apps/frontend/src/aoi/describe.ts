@@ -195,7 +195,9 @@ export function describeDecision(d: Decision, name: (seat: Seat) => string): str
 }
 
 /** 把一条指令写成一句话（日志里用）。不含"谁"，调用的地方自己加 */
-export function describeMove(m: Move, n: Namer): string {
+export function describeMove(m: Move, n: Namer, noPay = false): string {
+    // noPay：走这一步的是开了"无视资源"的电脑，书没有真的付，不写"付几本书"
+    const paid = (books: Extract<Move, { t: "bookAction" }>["books"]) => (noPay ? "" : `，付 ${describeBundle({ books })}`);
     switch (m.t) {
         case "convert":
             return `转换 ${CONVERSION_LABEL[m.conversion]}${m.times > 1 ? ` ×${m.times}` : ""}${m.color ? `（${BOOK_NAME[m.color]}）` : ""}`;
@@ -213,12 +215,12 @@ export function describeMove(m: Move, n: Namer): string {
             return m.space === "return"
                 ? `派学者：${DISCIPLINE_NAME[m.discipline]}，学者退回供应区`
                 : `派学者：${DISCIPLINE_NAME[m.discipline]}第 ${m.space + 1} 格`;
-        case "developInnovation": return `研发创新板块「${innovationLabel(m.tile, { diyBalance: n.diy }).name}」，付 ${describeBundle({ books: m.books })}`;
+        case "developInnovation": return `研发创新板块「${innovationLabel(m.tile, { diyBalance: n.diy }).name}」${paid(m.books)}`;
         case "powerAction": return `能量行动：${POWER_ACTION_LABEL[m.id]}${m.occupied ? "（派系特殊行动：这一格已经有人做过）" : ""}`;
         case "toolBridge": return `付 1 工具，在 ${n.hex(m.a)} 和 ${n.hex(m.b)} 之间建桥`;
         case "bookAction": {
             const guild = m.id !== "freeGuild" ? "" : m.hex ? `（${n.hex(m.hex)}）` : "（放弃升级）";
-            return `书本行动：${BOOK_ACTION_LABEL[m.id]}${guild}，付 ${describeBundle({ books: m.books })}`;
+            return `书本行动：${BOOK_ACTION_LABEL[m.id]}${guild}${paid(m.books)}`;
         }
         case "specialAction": return `特殊行动：${specialSourceName(m.source, n.diy === true)}${m.hex === undefined ? "" : `（${n.hex(m.hex)}）`}`;
         case "placeAnnex": return `在 ${n.hex(m.hex)} 放附楼`;
