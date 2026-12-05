@@ -136,7 +136,7 @@ export function MapBoard({ geo, state, name, reach, targets, selected, onHexClic
                     // 两头各往格子里多伸一点，看起来是搭在两岸上
                     const len = Math.hypot(z.x - a.x, z.y - a.y) + 2 * BRIDGE_OVERHANG;
                     const c = color(b.owner);
-                    // 白桥（创新板块"老桥"）：白色木板，两头描主人的颜色
+                    // 白桥（创新板块"老桥"）：白色木板，描主人的颜色，中间一个紫色圆点（1 点能量值）
                     const white = b.neutral === true;
                     return (
                         <g key={i} transform={`translate(${mx.toFixed(1)} ${my.toFixed(1)}) rotate(${angle.toFixed(1)})`} className="bridge">
@@ -144,6 +144,8 @@ export function MapBoard({ geo, state, name, reach, targets, selected, onHexClic
                             <rect x={-len / 2 + 1.5} y={-4} width={len} height={9} rx={2.5} fill="rgba(0,0,0,.45)" />
                             <rect x={-len / 2} y={-5.5} width={len} height={10} rx={2.5} fill={white ? "#F4F0E6" : c} stroke={white ? c : "rgba(0,0,0,.65)"} strokeWidth={white ? 2.2 : 1} />
                             <line x1={-len / 2 + 3} y1={-2.6} x2={len / 2 - 3} y2={-2.6} stroke="rgba(255,255,255,.35)" strokeWidth={1.2} />
+                            {/* 白桥中间一个紫色圆点：组城时这座桥算 1 点能量值（和能量指示物同色） */}
+                            {white && <circle cx={0} cy={-0.5} r={3.4} fill="#7B4DB0" stroke="#21102F" strokeWidth={0.8} />}
                         </g>
                     );
                 })}
