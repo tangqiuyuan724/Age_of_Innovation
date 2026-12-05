@@ -34,8 +34,15 @@ const FACTION_DIY_SPOT: Record<string, Spot> = {
 };
 
 const SPOTS: Partial<Record<AssetKind, Record<string, Spot>>> = {
-    bonus: { spadeAction: BONUS, bridgeAction: BONUS, levelAction: BONUS },
-    competency: { actionPower4: { x: 0.5, y: 0.49, d: 0.65 } },
+    bonus: {
+        spadeAction: BONUS, bridgeAction: BONUS, levelAction: BONUS,
+        // 过去与未来扩展：原图比基础的窄，生成素材时左右补了透明边（make_game_assets.py 的 pad_to_aspect）
+        timeTravelAction: { x: 0.521, y: 0.252, d: 0.66 },
+    },
+    competency: {
+        actionPower4: { x: 0.5, y: 0.49, d: 0.65 },
+        actionGuildVpCoins: { x: 0.52, y: 0.53, d: 0.75 }, // 过去与未来扩展：行会得分
+    },
     palace: {
         1: { x: 0.66, y: 0.48, d: 0.36 },
         2: { x: 0.48, y: 0.48, d: 0.36 },

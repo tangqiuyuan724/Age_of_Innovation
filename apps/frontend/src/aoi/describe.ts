@@ -89,6 +89,9 @@ const REASON: Record<string, string> = {
     toolBridge: "付工具建桥",
     unlock: "用解锁",
     unlockSupply: "解锁的公共储备不够，还回去",
+    finalChrono: "终局计分：版图上的时间旅行板块",
+    palaceLevels: "宫殿板块：学科每前进 1 级 1 分",
+    competencyCity: "能力板块：组成城市",
 };
 
 /** 解锁拿掉叉的那一格写成人看的名字 */
@@ -174,6 +177,7 @@ export function describeDecision(d: Decision, name: (seat: Seat) => string): str
             return `把一座${what}放到任意一个空的家园地形格上（不用在范围内）`;
         }
         case "swapTower": return "刚建了大学：可以把自己的一座塔和一座行会对调位置";
+        case "chrono": return "放一个时间旅行板块：从供应区拿 1 个学者放上去，放在可达范围内一个空格子上";
         case "rewardOrder": return `建宫殿的奖励：选下一份拿哪个（还剩：${d.rewards.map((r) => REWARD_PACKAGE_LABEL[r]).join("、")}）`;
         default: {
             // 穷尽检查：接口里新增了一种决策而这里没处理时，这一行会报类型错误
@@ -231,6 +235,7 @@ export function describeMove(m: Move, n: Namer): string {
                 case "placeBuilding": return "skip" in c ? "不放建筑" : `在 ${n.hex(c.hex)} 放下建筑`;
                 case "rewardOrder": return `先拿：${REWARD_PACKAGE_LABEL[c.next]}`;
                 case "swapTower": return "skip" in c ? "不对调" : `把 ${n.hex(c.tower)} 的塔和 ${n.hex(c.guild)} 的行会对调`;
+                case "chrono": return "skip" in c ? "没有能放的格子，不放时间旅行板块" : `在 ${n.hex(c.hex)} 放时间旅行板块`;
             }
         }
     }
@@ -246,6 +251,8 @@ export function describeEvent(e: GameEvent, n: Namer): string {
         case "phase": return `第 ${e.round} 轮：${PHASE_NAME[e.phase]}`;
         case "areaTileRevealed": return `翻开区域计分板块：中立派系的最大区域算 ${e.area} 座`;
         case "unlockUsed": return `${n.name(e.seat)}用解锁拿掉了${actionSpaceName(e.space, n.diy === true)}的叉`;
+        case "chronoPlaced": return `${n.name(e.seat)}在 ${n.hex(e.hex)} 放了时间旅行板块（供应区的 1 个学者放在上面）`;
+        case "chronoResolved": return `${n.name(e.seat)}在自己的时间旅行板块 ${n.hex(e.hex)} 上建了建筑：板块拿走，学者回到手上`;
         case "turn": return `轮到${n.name(e.seat)}`;
         case "resources": return `${n.name(e.seat)} ${describeDelta(e.delta)}（${REASON[e.reason] ?? e.reason}）`;
         case "terraformed": return `${n.hex(e.hex)}：${TERRAIN_NAME[e.from]} → ${TERRAIN_NAME[e.to]}`;

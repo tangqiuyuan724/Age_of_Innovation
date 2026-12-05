@@ -12,7 +12,7 @@ type Switch = { key: keyof FactionRules; name: string; text: string };
 const EXPANSION: Switch = {
     key: "expansion",
     name: "过去与未来扩展",
-    text: "Future & Past。现在能用：解锁（主行动前花 1 个，拿掉一个行动格上的叉）、能力板块「书和解锁」（能力板块从 13 种里随机拿掉 1 种）、城市板块「6 分 + 1 解锁」。时间旅行、新派系、新板块后面几课陆续加",
+    text: "Future & Past。现在能用：解锁（主行动前花 1 个，拿掉一个行动格上的叉）；时间旅行（放一个板块占住格子、扩大可达范围，以后在上面建造拿回学者，终局每个扣 5 分）；新的回合奖励板块、书本行动、宫殿板块 18~20、城市板块；能力板块 17 种里随机拿掉 5 种。三块新创新板块、新派系后面几课陆续加",
 };
 
 const SWITCHES: Switch[] = [

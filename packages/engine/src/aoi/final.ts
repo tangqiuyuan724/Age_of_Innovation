@@ -1,5 +1,6 @@
 // 终局计分：第 6 轮所有人 pass 以后算，算完游戏结束。
 //  - 区域：自己的建筑里，互相"够得着"的（相邻、过桥、航行范围内隔河；宫殿板块 9 飞得到的也算）连成一片，最大那片有几座。
+//    过去与未来扩展：自己的时间旅行板块可以当中间的连接点，但不算座数
 //    按座数排名，第 1、2、3 名 18、12、6 分，并列的平分（向下取整）
 //  - 学科：每门学科按等级排名，8、4、2 分，并列的平分；0 级不参加
 //  - 资源：金币、工具、书、学者、碗 III 里的能量各算 1 金币，每 5 金币 1 分
@@ -8,7 +9,8 @@ import { AREA_SCORE_POINTS, COINS_PER_VP, DISCIPLINES, SCIENCE_SCORE_POINTS } fr
 import { flightVp } from "./flight.js";
 import { factionOf } from "./faction.js";
 import { flightFrom, groupHexes, reachFrom, tunnelFrom } from "./map.js";
-import { geometryOf, structuresOf } from "./reach.js";
+import { chronoPenalty } from "./chrono.js";
+import { chronoHexesOf, geometryOf, sailingValue, structuresOf } from "./reach.js";
 import { rankPoints } from "./scoring.js";
 import type { Applied } from "./turn.js";
 import type { FinalScore, GameEvent, GameState, HexId, PlayerState, Seat } from "./types.js";
@@ -19,9 +21,11 @@ import type { FinalScore, GameEvent, GameState, HexId, PlayerState, Seat } from 
  */
 export function largestArea(state: GameState, seat: Seat): number {
     const geo = geometryOf(state);
-    const own = structuresOf(state, seat);
+    const buildings = structuresOf(state, seat);
+    // 自己的时间旅行板块可以把两片建筑连起来，但它自己不算一座（过去与未来扩展）
+    const own = [...buildings, ...chronoHexesOf(state, seat)];
     const bridges = state.bridges.filter((b) => b.owner === seat);
-    const sailing = state.players[seat].sailing;
+    const sailing = sailingValue(state.players[seat]); // 能力板块"航运"的 +1 也算
     const fly = flightVp(state.players[seat]) !== null;
     const tunnel = factionOf(state, seat).tunnel !== undefined;
     // 每座建筑够得着的格子：可达范围；有飞行能力的，再加上飞得到的；鼹鼠再加上隔一格的
@@ -30,7 +34,7 @@ export function largestArea(state: GameState, seat: Seat): number {
         return [h, new Set([...near, ...(fly ? flightFrom(geo, h) : []), ...(tunnel ? tunnelFrom(geo, h) : [])])];
     }));
     const linked = (a: HexId, b: HexId) => reach.get(a)!.has(b);
-    return Math.max(0, ...groupHexes(own, linked).map((group) => group.length));
+    return Math.max(0, ...groupHexes(own, linked).map((group) => group.filter((h) => buildings.includes(h)).length));
 }
 
 /** 剩下的资源值多少金币 */
@@ -59,8 +63,11 @@ export function finalScores(state: GameState): FinalScore[] {
             area: area[i],
             science: science[i],
             resources: Math.floor(resourceValue(p) / COINS_PER_VP),
+            // 开了过去与未来扩展才有这一项：版图上每个还放着自己学者的时间旅行板块扣 5 分
+            ...(state.options.expansion === true ? { chrono: -chronoPenalty(state, p.seat) } : {}),
         };
-        return { seat: p.seat, total: breakdown.game + breakdown.area + breakdown.science + breakdown.resources, breakdown };
+        const total = Object.values(breakdown).reduce((sum, v) => sum + v, 0);
+        return { seat: p.seat, total, breakdown };
     });
 }
 
@@ -69,6 +76,7 @@ const FINAL_PARTS = [
     { key: "area", reason: "finalArea" },
     { key: "science", reason: "finalScience" },
     { key: "resources", reason: "finalResources" },
+    { key: "chrono", reason: "finalChrono" }, // 过去与未来扩展：时间旅行板块扣分（负数）
 ] as const;
 
 /** 游戏结束：加上终局分，阶段变成 ended，记下每个人的终局分 */
@@ -77,8 +85,8 @@ export function endGame(state: GameState): Applied {
     const events: GameEvent[] = [];
     for (const s of scores) {
         for (const part of FINAL_PARTS) {
-            const vp = s.breakdown[part.key];
-            if (vp > 0) events.push({ type: "resources", seat: s.seat, delta: { vp }, reason: part.reason });
+            const vp = s.breakdown[part.key] ?? 0;
+            if (vp !== 0) events.push({ type: "resources", seat: s.seat, delta: { vp }, reason: part.reason });
         }
     }
     events.push({ type: "phase", round: state.round, phase: "ended" }, { type: "gameEnded", scores });

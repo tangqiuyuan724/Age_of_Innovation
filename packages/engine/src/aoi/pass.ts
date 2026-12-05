@@ -62,6 +62,13 @@ export function applyPass(state: GameState, seat: Seat, bonusTile: BonusTileId |
             pending.push({ id: `pass-${state.version}-${i}`, seat, kind: "scienceLevels", levels: 1 });
         }
     }
+    // 回合奖励板块"桥"（过去与未来扩展）：自己每座桥几分
+    const bridgeVp = p.bonusTile === null ? 0 : BONUS_TILES[p.bonusTile].passBridgeVp ?? 0;
+    const bridges = state.bridges.filter((b) => b.owner === seat).length;
+    if (bridgeVp > 0 && bridges > 0) {
+        player = { ...player, vp: player.vp + bridgeVp * bridges };
+        events.push({ type: "resources", seat, delta: { vp: bridgeVp * bridges }, reason: "pass" });
+    }
     const fromCompetencies = competencyPassVp(p);
     if (fromCompetencies > 0) {
         player = { ...player, vp: player.vp + fromCompetencies };

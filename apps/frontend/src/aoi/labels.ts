@@ -47,6 +47,10 @@ export const BOOK_ACTION_LABEL: Record<BookActionId, string> = {
     freeGuild: "免费把工坊升级为行会",
     guildVp: "每个行会得 2 分",
     spade3: "免费 3 铲，改造并建造",
+    // 过去与未来扩展
+    scholar1: "获得 1 学者",
+    workshopVp: "每座工坊得 1 分",
+    freeWorkshop: "免费建一座工坊（任意一个空的家园地形格，不用在范围内）",
 };
 
 export const PHASE_NAME: Record<Phase, string> = {
@@ -78,7 +82,7 @@ export const RULE_ERROR_TEXT: Record<RuleError, string> = {
     "insufficient-power": "能量不够",
     "not-in-reach": "这个格子不在你的范围内",
     "not-home-terrain": "只能在家园地形上建造",
-    "hex-occupied": "这里已经有建筑了",
+    "hex-occupied": "这里已经有建筑（或者别人的时间旅行板块）了",
     "no-own-building": "这里没有你的建筑",
     "cannot-upgrade": "这个建筑不能这样升级",
     "limit-reached": "已经达到上限",
@@ -117,6 +121,10 @@ export const COMPETENCY_LABEL: Record<CompetencyId, { short: string; text: strin
     annexes: { short: "附楼", text: "立即：2 个中立附楼。每放一个用一次主行动：放在自己没有附楼的建筑上，能量值 +1，组城时算 2 座" },
     // 过去与未来扩展
     bookUnlock: { short: "书和解锁", text: "立即：1 本任选颜色的书、1 解锁" },
+    timeTravelPowerTool: { short: "时间旅行", text: "立即：拿 1 个时间旅行板块并放下（放 1 个学者上去）；6 能量、1 工具" },
+    cityVpBook: { short: "组城得分", text: "每组成一座城市：4 分、1 本任选颜色的书" },
+    sailingTool: { short: "航行 +1", text: "立即：1 工具；航行范围一直 +1（不动航行轨，终局区域计分也算）" },
+    actionGuildVpCoins: { short: "行会得分", text: "特殊行动：自己的每座行会 1 分、1 金币" },
 };
 
 /** 17 个宫殿板块的效果（收入另外从引擎的 PALACE_TILE_INCOME 算）。宫殿建好以后才生效 */
@@ -138,6 +146,10 @@ export const PALACE_TILE_EFFECT: Record<PalaceTileId, string> = {
     15: "建宫殿时：一次带 2 把免费铲子的改造并建造、免费建 2 座桥、2 本任选颜色的书，顺序自己定",
     16: "建宫殿时：一座行会放到任意一个空的家园地形格上（不用在范围内，不能改造）",
     17: "建宫殿时：10 分",
+    // 过去与未来扩展
+    18: "每在学科上前进 1 级得 1 分",
+    19: "pass 时：每个城市板块 3 分",
+    20: "建宫殿时：1 学者，任选学科一共前进 4 级（一次 1 级，分开选）",
 };
 
 /**
@@ -204,13 +216,18 @@ export const BONUS_TILE_LABEL: Record<BonusTileId, { short: string; text: string
     schoolsPass: { short: "学校", text: "pass 时每座学校任选学科前进 1 级；收入 4 金币" },
     power4coins2: { short: "能量和金币", text: "收入 4 能量、2 金币" },
     coins6: { short: "6 金币", text: "收入 6 金币" },
+    // 过去与未来扩展
+    timeTravelAction: { short: "时间旅行", text: "特殊行动：拿 1 个时间旅行板块并放下（放 1 个学者上去）；收入 4 能量" },
+    bridgePass: { short: "桥", text: "pass 时每座桥 3 分；收入 3 金币" },
+    workshopPass: { short: "工坊", text: "pass 时每座工坊 1 分；收入任选学科前进 1 级" },
 };
 
 /** 回合奖励板块上的特殊行动（橙色八边形）做什么 */
-export const SPECIAL_ACTION_LABEL: Record<"spade" | "bridge" | "level", string> = {
+export const SPECIAL_ACTION_LABEL: Record<"spade" | "bridge" | "level" | "chrono", string> = {
     spade: "免费 1 铲改造并建造",
     bridge: "免费建一座桥",
     level: "任选学科前进 1 级",
+    chrono: "拿 1 个时间旅行板块并放下",
 };
 
 /** 7 种资源转换 */

@@ -6,7 +6,7 @@
 // 先用 zod 把形状不对的挡在外面，引擎就只会看到真正的 Move。
 import z from "zod";
 import {
-    ALL_CITY_TILE_IDS, ALL_COMPETENCY_IDS, BONUS_TILE_IDS, BOOK_ACTION_IDS, CONVERSIONS, DISCIPLINES, FACTION_IDS,
+    ALL_BONUS_TILE_IDS, ALL_BOOK_ACTION_IDS, ALL_CITY_TILE_IDS, ALL_COMPETENCY_IDS, CONVERSIONS, DISCIPLINES, FACTION_IDS,
     INNOVATION_IDS, POWER_ACTION_COST, TERRAIN_WHEEL, UPGRADE_FROM,
     type ConversionId, type Move, type PowerActionId,
 } from "@aoi/engine/aoi";
@@ -26,7 +26,7 @@ const Books = z.partialRecord(Discipline, z.number().int().min(0).max(100));
 const DraftItem = z.discriminatedUnion("category", [
     z.object({ category: z.literal("planning"), id: z.enum(TERRAIN_WHEEL) }),
     z.object({ category: z.literal("faction"), id: z.enum(FACTION_IDS) }),
-    z.object({ category: z.literal("bonusTile"), id: z.enum(BONUS_TILE_IDS) }),
+    z.object({ category: z.literal("bonusTile"), id: z.enum(ALL_BONUS_TILE_IDS) }),
     z.object({ category: z.literal("palaceTile"), id: z.number().int() }),
 ]);
 
@@ -59,12 +59,14 @@ const DecisionChoice = z.union([
     z.object({ kind: z.literal("rewardOrder"), next: z.enum(["spades", "bridges", "books"]) }),
     z.object({ kind: z.literal("swapTower"), tower: HexId, guild: HexId }),
     z.object({ kind: z.literal("swapTower"), skip: z.literal(true) }),
+    z.object({ kind: z.literal("chrono"), hex: HexId }),
+    z.object({ kind: z.literal("chrono"), skip: z.literal(true) }),
 ]);
 
 /** 解锁能拿掉叉的行动格（过去与未来扩展） */
 const ActionSpace = z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("power"), id: z.enum(POWER_ACTION_IDS) }),
-    z.object({ kind: z.literal("book"), id: z.enum(BOOK_ACTION_IDS) }),
+    z.object({ kind: z.literal("book"), id: z.enum(ALL_BOOK_ACTION_IDS) }),
     z.object({ kind: z.literal("special"), source: z.string().max(40) }),
 ]);
 
@@ -80,11 +82,11 @@ export const MoveSchema = z.discriminatedUnion("t", [
     z.object({ t: z.literal("sendScholar"), discipline: Discipline, space: z.union([z.number().int().min(0).max(3), z.literal("return")]) }),
     z.object({ t: z.literal("developInnovation"), tile: z.enum(INNOVATION_IDS), books: Books }),
     z.object({ t: z.literal("powerAction"), id: z.enum(POWER_ACTION_IDS), occupied: z.boolean().optional() }),
-    z.object({ t: z.literal("bookAction"), id: z.enum(BOOK_ACTION_IDS), books: Books, hex: HexId.optional() }),
+    z.object({ t: z.literal("bookAction"), id: z.enum(ALL_BOOK_ACTION_IDS), books: Books, hex: HexId.optional() }),
     z.object({ t: z.literal("specialAction"), source: z.string().max(40), hex: HexId.optional() }),
     z.object({ t: z.literal("placeAnnex"), hex: HexId }),
     z.object({ t: z.literal("toolBridge"), a: HexId, b: HexId }),
-    z.object({ t: z.literal("pass"), bonusTile: z.enum(BONUS_TILE_IDS).nullable() }),
+    z.object({ t: z.literal("pass"), bonusTile: z.enum(ALL_BONUS_TILE_IDS).nullable() }),
     z.object({ t: z.literal("endTurn") }),
     z.object({ t: z.literal("decide"), id: z.string().max(80), choice: DecisionChoice }),
 ]);

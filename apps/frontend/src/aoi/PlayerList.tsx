@@ -1,5 +1,5 @@
 import {
-    DISCIPLINES, LAST_ROUND, TOOLS_PER_SPADE, addBundles, incomeOf, largestArea, scienceBonusOf,
+    DISCIPLINES, LAST_ROUND, TOOLS_PER_SPADE, addBundles, incomeOf, largestArea, sailingValue, scienceBonusOf,
     type GameState, type PlayerState, type ResourceBundle, type Seat,
 } from "@aoi/engine/aoi";
 import { AnimatedNumber } from "./anim.tsx";
@@ -147,7 +147,9 @@ function Holdings({ p, color, status, on, area, base, note, bonus }: {
                 <span className="pcard-area" title="最大区域：互相够得着的建筑连成一片，最大那片有几座（终局按这个排名）">
                     区域 <b className="num"><AnimatedNumber value={area} /></b>
                 </span>
-                <span title="航行轨等级">航行 <b className="num">{p.sailing}</b></span>
+                {sailingValue(p) > p.sailing
+                    ? <span title={`航行轨 ${p.sailing} 级，能力板块「航行 +1」再 +${sailingValue(p) - p.sailing}`}>航行 <b className="num">{sailingValue(p)}</b></span>
+                    : <span title="航行轨等级">航行 <b className="num">{p.sailing}</b></span>}
                 <span title={`改造轨 ${p.terraforming} 级：每铲 ${TOOLS_PER_SPADE[p.terraforming]} 个工具`}>每铲 <b className="num">{TOOLS_PER_SPADE[p.terraforming]}</b> 工具</span>
                 <span title={DISCIPLINES.map((d) => `${DISCIPLINE_NAME[d]} ${p.science[d]} 级`).join("，")}>
                     学科 {DISCIPLINES.map((d) => p.science[d]).join(" / ")}

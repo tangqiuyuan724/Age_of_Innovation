@@ -5,7 +5,7 @@
 // 所有类型都必须能直接 JSON 序列化：不用 class、Map、Set、Date。
 // ============================================================
 
-export const CONTRACT_VERSION = 21;
+export const CONTRACT_VERSION = 23;
 
 // ---------- 基础 ----------
 
@@ -69,7 +69,7 @@ export type FactionId =
     | "psychics";    // 通灵者
 /** 规划板：7 块，每块对应一种家园地形，所以直接用地形当编号 */
 export type PlanningId = Terrain;
-export type PalaceTileId = number; // 宫殿板块 1~17，效果见 content/palaceTiles.ts
+export type PalaceTileId = number; // 宫殿板块 1~17（过去与未来扩展再加 18~20），效果见 content/palaceTiles.ts
 /** 18 种创新板块。效果见 content/innovations.ts。顺序和图片编号 85~102 一样 */
 export type InnovationId =
     | "palace"         // 宫殿：放一座中立宫殿，碗 III 加 3 个能量指示物；收入 6 能量
@@ -105,7 +105,11 @@ export type CompetencyId =
     | "scholarVp"         // #11 派学者（含退回学者）得 2 分
     | "annexes"           // #12 立即：2 个中立附楼，每放一个要用一次主行动
     // ---- 过去与未来扩展 ----
-    | "bookUnlock";       // 立即：1 本任选颜色的书、1 解锁
+    | "bookUnlock"        // 立即：1 本任选颜色的书、1 解锁
+    | "timeTravelPowerTool" // 立即：拿 1 个时间旅行板块并放下；6 能量、1 工具
+    | "cityVpBook"        // 每组成一座城市：4 分、1 本任选颜色的书
+    | "sailingTool"       // 立即：1 工具；航行范围一直 +1（不动航行轨）
+    | "actionGuildVpCoins"; // 特殊行动：每座行会 1 分、1 金币
 /** 7 种城市板块（每种 3 张）。每张都给 1 把钥匙，再加上这里写的分数和奖励 */
 export type CityTileId =
     | "tools"    // 4 分、3 工具
@@ -128,7 +132,11 @@ export type BonusTileId =
     | "levelAction"      // 特殊行动：任选学科前进 1 级；收入 2 工具
     | "schoolsPass"      // pass 时每座学校任选学科前进 1 级；收入 4 金币
     | "power4coins2"     // 收入 4 能量、2 金币
-    | "coins6";          // 收入 6 金币
+    | "coins6"           // 收入 6 金币
+    // ---- 过去与未来扩展 ----
+    | "timeTravelAction"  // 特殊行动：拿 1 个时间旅行板块并放下；收入 4 能量
+    | "bridgePass"        // pass 时每座桥 3 分；收入 3 金币
+    | "workshopPass";     // pass 时每座工坊 1 分；收入任选学科前进 1 级
 /**
  * 12 个回合计分板块。名字 = 左半边（这一轮做什么行动得分）+ 右半边（轮末按哪门学科给科学奖励）。
  * 具体分数和奖励见 content/roundScores.ts
@@ -171,7 +179,11 @@ export type BookActionId =
     | "coins6"   // 2 书：6 金币
     | "freeGuild"// 2 书：免费把一个工坊升级为行会
     | "guildVp"  // 2 书：每个行会 2 分
-    | "spade3";  // 3 书：免费 3 铲改造并建造
+    | "spade3"   // 3 书：免费 3 铲改造并建造
+    // ---- 过去与未来扩展 ----
+    | "scholar1"     // 1 书：1 学者
+    | "workshopVp"   // 2 书：每座工坊 1 分
+    | "freeWorkshop";// 2 书：在任意一个空的家园地形格上免费建一座工坊（不用在可达范围内，不能改造）
 
 /** 资源转换（free action） */
 export type ConversionId =
@@ -236,6 +248,11 @@ export interface Structure {
 export interface HexState {
     terrain: Terrain;
     structure: Structure | null;
+    /**
+     * 时间旅行板块（过去与未来扩展）：哪位玩家放的（板块上有他的 1 个学者）。没有时不写这一项。
+     * 放着时别人不能在这格改造、建造；放的人以后在这格建了建筑，板块拿走、学者回到他手上
+     */
+    chrono?: Seat;
 }
 
 export interface Bridge {
@@ -526,7 +543,8 @@ export type Decision =
      */
     | (DecisionBase & { kind: "placeBuilding"; structure: StructureType; neutral?: boolean })
     | (DecisionBase & { kind: "rewardOrder"; rewards: RewardPackage[] }) // 几份奖励按什么顺序拿（宫殿板块 15）
-    | (DecisionBase & { kind: "swapTower" }); // 奥马尔（DIY）建大学时：要不要把自己的一座塔和一座行会对调位置
+    | (DecisionBase & { kind: "chrono" }) // 放一个时间旅行板块（过去与未来扩展）：没有能放的格子时可以跳过
+    | (DecisionBase & { kind: "swapTower" }) // 奥马尔（DIY）建大学时：要不要把自己的一座塔和一座行会对调位置
 
 /** 宫殿板块 15 的三份奖励：一次带 2 把免费铲子的改造并建造、免费建 2 座桥、2 本任选颜色的书 */
 export type RewardPackage = "spades" | "bridges" | "books";
@@ -555,7 +573,9 @@ export type DecisionChoice =
     | { kind: "placeBuilding"; skip: true }
     | { kind: "rewardOrder"; next: RewardPackage } // 下一份拿哪个
     | { kind: "swapTower"; tower: HexId; guild: HexId } // tower 上的塔和 guild 上的行会对调
-    | { kind: "swapTower"; skip: true };
+    | { kind: "swapTower"; skip: true }
+    | { kind: "chrono"; hex: HexId }
+    | { kind: "chrono"; skip: true }; // 版图上没有能放的格子（或者没有学者、板块用完了）时才能跳过
 
 // ---------- 指令（客户端发给服务器的 move） ----------
 
@@ -629,6 +649,8 @@ export type GameEvent =
     | { type: "downgraded"; seat: Seat; hex: HexId; from: BuildingType; to: BuildingType }  // 建筑降级（宫殿板块 3：学校变回行会）
     | { type: "areaTileRevealed"; area: number }  // 双人局第 6 轮开始时翻开区域计分板块
     | { type: "unlockUsed"; seat: Seat; space: ActionSpace }  // 用解锁拿掉了一个行动格上的叉（过去与未来扩展）
+    | { type: "chronoPlaced"; seat: Seat; hex: HexId }  // 放了时间旅行板块（从供应区拿 1 个学者放在上面）
+    | { type: "chronoResolved"; seat: Seat; hex: HexId }  // 在自己的时间旅行板块上建了建筑：板块拿走，学者回到手上
     | { type: "gameEnded"; scores: FinalScore[] };  // 游戏结束
 
 // ---------- 违规原因（服务器 ctx.reject 的 reason） ----------

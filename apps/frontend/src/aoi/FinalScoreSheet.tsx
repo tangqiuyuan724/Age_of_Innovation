@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import {
-    DISCIPLINES, SCIENCE_SCORE_POINTS, largestArea, rankPoints, resourceValue,
+    CHRONO_PENALTY, DISCIPLINES, SCIENCE_SCORE_POINTS, chronoHexesOf, largestArea, rankPoints, resourceValue,
     type FinalScore, type GameState, type Seat,
 } from "@aoi/engine/aoi";
 import { TERRAIN_COLOR } from "./colors.ts";
@@ -48,6 +48,8 @@ export function FinalScoreSheet({ state, name, onClose }: Props) {
     }, []);
 
     const scores = state.finalScores ?? [];
+    // 过去与未来扩展：时间旅行板块扣分单独一列（没开扩展的局没有这一项）
+    const chrono = state.options.expansion === true;
     const rows = rankFinalScores(scores);
     // 每门学科的名次分，下标 = 座位号。和引擎 finalScores 里的算法一样：双人局中立派系排在最后一起比
     const neutral = state.board.neutral;
@@ -74,6 +76,7 @@ export function FinalScoreSheet({ state, name, onClose }: Props) {
                         <th scope="col">最大区域</th>
                         <th scope="col">学科</th>
                         <th scope="col">剩余资源</th>
+                        {chrono && <th scope="col">时间旅行</th>}
                         <th scope="col">总分</th>
                     </tr>
                 </thead>
@@ -104,6 +107,7 @@ export function FinalScoreSheet({ state, name, onClose }: Props) {
                                     />
                                 </td>
                                 <td><Points n={part("resources")} plus detail={`折合 ${resourceValue(p)} 金币`} /></td>
+                                {chrono && <td><Points n={part("chrono")} detail={`版图上还有 ${chronoHexesOf(state, p.seat).length} 个`} /></td>}
                                 <td className="finalsheet-total num">{score.total}</td>
                             </tr>
                         );
@@ -116,6 +120,7 @@ export function FinalScoreSheet({ state, name, onClose }: Props) {
                     最大区域：自己互相够得着的建筑连成一片，按最大那片的座数排名，18 / 12 / 6 分。
                     学科：每门按等级排名，8 / 4 / 2 分，0 级不算。并列的平分，向下取整。
                     剩余资源：金币、工具、书、学者、碗 III 的能量各算 1 金币，5 金币 1 分。
+                    {chrono && ` 时间旅行：版图上每个还放着自己学者的时间旅行板块扣 ${CHRONO_PENALTY} 分。`}
                     {neutral !== null && (
                         <>
                             {" "}双人局：中立派系也一起排名，但自己不得分。它的最大区域 {neutral.area} 座；

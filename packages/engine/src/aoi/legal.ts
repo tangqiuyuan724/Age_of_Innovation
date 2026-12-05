@@ -4,7 +4,6 @@
 //  - 自由行动（转换、牺牲能量）只列"做 1 次"的；隔河组城每格能用的河一条
 //  - 书本行动、研发创新、选书的颜色列出所有付法 / 分法
 import { BOOK_ACTION_COST, DISCIPLINES, LAST_ROUND, POWER_ACTION_COST, UPGRADE_FROM } from "./constants.js";
-import { COMPETENCIES } from "./content/competencies.js";
 import { innovationDef } from "./content/innovations.js";
 import { PALACE_TILES } from "./content/palaceTiles.js";
 import { activePalace } from "./palace.js";
@@ -12,6 +11,8 @@ import { CONVERSIONS } from "./convert.js";
 import { bridgeOptions } from "./bridge.js";
 import { swapTowerOptions } from "./faction.js";
 import { riverCityOptions } from "./city.js";
+import { competencyHasSpecial } from "./specialActions.js";
+import { chronoOptions, occupiedError } from "./chrono.js";
 import { canPlaceSetupTower, canPlaceSetupWorkshop } from "./setup.js";
 import { innovationCost } from "./innovation.js";
 import { validateMove } from "./move.js";
@@ -128,6 +129,11 @@ function decisionMoves(state: GameState, d: Decision): Move[] {
                 ...swapTowerOptions(state, d.seat).map(({ tower, guild }) => decide({ kind: "swapTower", tower, guild })),
                 decide({ kind: "swapTower", skip: true }),
             ];
+        case "chrono":
+            return [
+                ...chronoOptions(state, d.seat).map((hex) => decide({ kind: "chrono", hex })),
+                decide({ kind: "chrono", skip: true }), // 有能放的格子时 validateMove 会把它筛掉
+            ];
         default: {
             const unhandled: never = d;
             throw new Error(`没处理的决定：${JSON.stringify(unhandled)}`);
@@ -144,7 +150,7 @@ function turnMoves(state: GameState, seat: Seat): Move[] {
     // 每一种都再列一条飞过去的（宫殿板块 9）、一条挖隧道过去的（鼹鼠）
     for (const hex of landHexes(state)) {
         const h = state.hexes[hex];
-        if (h.structure !== null) continue;
+        if (occupiedError(state, seat, hex) !== null) continue;
         const distance = terrainDistance(h.terrain, p.homeTerrain);
         for (let spades = 0; spades <= distance; spades++) {
             if (spades > 0) {
@@ -189,7 +195,7 @@ function turnMoves(state: GameState, seat: Seat): Move[] {
     if (p.bonusTile !== null) moves.push({ t: "specialAction", source: `bonus:${p.bonusTile}` });
     moves.push({ t: "specialAction", source: "faction" });
     for (const c of p.competencies) {
-        if (COMPETENCIES[c].special !== undefined) moves.push({ t: "specialAction", source: `competency:${c}` });
+        if (competencyHasSpecial(c)) moves.push({ t: "specialAction", source: `competency:${c}` });
     }
     for (const i of p.innovations) {
         if (innovationDef(i, state.options).special !== undefined) moves.push({ t: "specialAction", source: `innovation:${i}` });

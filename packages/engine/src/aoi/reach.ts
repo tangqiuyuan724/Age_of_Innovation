@@ -1,4 +1,5 @@
 // 和"某位玩家在地图上能够到哪里"有关的小工具。规则本身都在 map.ts 里，这里只是把 GameState 接上去。
+import { COMPETENCIES } from "./content/competencies.js";
 import { MAPS } from "./content/maps.js";
 import { hexesInReach, parseMap } from "./map.js";
 import type { GameState, HexId, MapGeometry, PlayerState, Seat } from "./types.js";
@@ -18,14 +19,36 @@ export function structuresOf(state: GameState, seat: Seat): HexId[] {
     return Object.keys(state.hexes).filter((id) => state.hexes[id].structure?.owner === seat);
 }
 
-/** 航行范围：航行等级，加上回合奖励板块"河边工坊"的 +1 */
-export function reachRange(p: PlayerState): number {
-    return p.sailing + (p.bonusTile === "riverWorkshop" ? 1 : 0);
+/** 某位玩家放在版图上的时间旅行板块所在的格子（过去与未来扩展） */
+export function chronoHexesOf(state: GameState, seat: Seat): HexId[] {
+    return Object.keys(state.hexes).filter((id) => state.hexes[id].chrono === seat);
 }
 
-/** 这一格在不在这位玩家的可达范围内 */
+/**
+ * 可达范围从哪些格子算起：自己的建筑，再加上自己的时间旅行板块（过去与未来扩展）。
+ * 改造并建造、免费铲子、中立建筑、飞行、挖隧道、建桥、放时间旅行板块都从这些格子算
+ */
+export function reachOrigins(state: GameState, seat: Seat): HexId[] {
+    return Object.keys(state.hexes).filter((id) => {
+        const h = state.hexes[id];
+        return h.structure?.owner === seat || h.chrono === seat;
+    });
+}
+
+/** 航行值：航行等级，加上能力板块"航运"（过去与未来扩展）一直有的 +1。终局区域计分也用这个 */
+export function sailingValue(p: PlayerState): number {
+    return p.sailing + p.competencies.reduce((sum, c) => sum + (COMPETENCIES[c].sailingBonus ?? 0), 0);
+}
+
+/** 航行范围：航行值，加上回合奖励板块"河边工坊"的 +1 */
+export function reachRange(p: PlayerState): number {
+    return sailingValue(p) + (p.bonusTile === "riverWorkshop" ? 1 : 0);
+}
+
+/** 这一格在不在这位玩家的可达范围内。自己的时间旅行板块所在的格子一定算（在上面建造不用再看够不够得着） */
 export function isInReach(state: GameState, seat: Seat, hex: HexId): boolean {
+    if (state.hexes[hex]?.chrono === seat) return true;
     const ownBridges = state.bridges.filter((b) => b.owner === seat);
-    const reach = hexesInReach(geometryOf(state), structuresOf(state, seat), reachRange(state.players[seat]), ownBridges);
+    const reach = hexesInReach(geometryOf(state), reachOrigins(state, seat), reachRange(state.players[seat]), ownBridges);
     return reach.includes(hex);
 }

@@ -7,7 +7,7 @@
 // 写法和宫殿板块 9 的飞行（flight.ts）一样
 import { factionOf } from "./faction.js";
 import { isAdjacent, tunnelFrom } from "./map.js";
-import { geometryOf, structuresOf } from "./reach.js";
+import { geometryOf, reachOrigins } from "./reach.js";
 import { payResources } from "./resources.js";
 import type { Decision, GameEvent, GameState, HexId, PlayerState, RuleError, Seat } from "./types.js";
 
@@ -15,7 +15,8 @@ import type { Decision, GameEvent, GameState, HexId, PlayerState, RuleError, Sea
 export function validateTunnel(state: GameState, seat: Seat, hex: HexId): RuleError | null {
     if (factionOf(state, seat).tunnel === undefined) return "bad-move";
     const geo = geometryOf(state);
-    const own = structuresOf(state, seat);
+    if (state.hexes[hex]?.chrono === seat) return "invalid-choice"; // 自己的时间旅行板块上，不用挖
+    const own = reachOrigins(state, seat); // 自己的建筑和时间旅行板块
     const bridges = state.bridges.filter((b) => b.owner === seat);
     if (own.some((s) => isAdjacent(geo, bridges, s, hex))) return "invalid-choice"; // 相邻的不用挖
     if (!own.some((s) => tunnelFrom(geo, s).includes(hex))) return "not-in-reach";

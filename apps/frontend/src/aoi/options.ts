@@ -4,7 +4,7 @@
 import {
     BONUS_TILES, BOOK_ACTION_COST, BUILD_WORKSHOP_COST, COMPETENCIES, DISCIPLINES, LAST_ROUND, PALACE_TILES,
     SCHOLAR_SPACE_LEVELS, UPGRADE_FROM,
-    activePalace, addBundles, applyMove, innovationDef, bridgeOptions, canPlaceSetupTower, canPlaceSetupWorkshop, factionOf, flightVp, neutralBuildingCost, powerActionCost, spadeCost, spadesBuildCost,
+    activePalace, addBundles, applyMove, competencyHasSpecial, innovationDef, bridgeOptions, canPlaceSetupTower, canPlaceSetupWorkshop, factionOf, flightVp, neutralBuildingCost, powerActionCost, spadeCost, spadesBuildCost,
     terrainDistance, terraformToward, tunnelTools, upgradeCost, validateFlight, validateMove, validateTunnel,
     type BookActionId, type BookPayment, type Decision, type Discipline, type GameState, type HexId, type MapGeometry,
     type Move, type PlayerState, type PowerActionId, type ResourceBundle, type RuleError, type Seat, type Terrain,
@@ -68,6 +68,9 @@ export function hexChoices(state: GameState, seat: Seat, hex: HexId, hexName: (i
                 { t: "decide", id: d.id, choice: { kind: "neutralBuilding", hex } },
                 h.structure === null ? neutralBuildingCost(state, seat, hex) : {})];
         }
+        if (d.kind === "chrono") {
+            return [choice(state, seat, "在这里放时间旅行板块（供应区的 1 个学者放上去）", { t: "decide", id: d.id, choice: { kind: "chrono", hex } })];
+        }
         if (d.kind === "placeBuilding") {
             const what = `${d.neutral === true ? "中立" : ""}${STRUCTURE_NAME[d.structure]}`;
             return [choice(state, seat, `在这里放${what}`, { t: "decide", id: d.id, choice: { kind: "placeBuilding", hex } })];
@@ -82,6 +85,8 @@ export function hexChoices(state: GameState, seat: Seat, hex: HexId, hexName: (i
     }
     if (state.turn?.seat !== seat) return [];
 
+    // 别人的时间旅行板块（过去与未来扩展）：不能改造、建造，只剩鼹鼠建桥
+    if (h.structure === null && h.chrono !== undefined && h.chrono !== seat) return toolBridgeChoices(state, seat, hex, hexName);
     if (h.structure === null) {
         const distance = terrainDistance(h.terrain, p.homeTerrain);
         const result: Choice[] = [];
@@ -205,11 +210,11 @@ function spadeChoices(state: GameState, seat: Seat, hex: HexId, d: Extract<Decis
     return d.flown === true ? [...result, ...tunnel] : [...result, ...flightChoices(state, seat, hex, result), ...tunnel];
 }
 
-/** 待决策是"放初始工坊""用免费铲子""建桥""放中立建筑""放建筑"时，地图上哪些格子可以点 */
+/** 待决策是"放初始工坊""用免费铲子""建桥""放中立建筑""放建筑""放时间旅行板块"时，地图上哪些格子可以点 */
 export function decisionTargets(state: GameState, geo: MapGeometry, seat: Seat): Set<HexId> {
     const d = state.pending[0];
     const targets = new Set<HexId>();
-    if (d === undefined || d.seat !== seat || !["initialWorkshop", "spades", "bridge", "neutralBuilding", "placeBuilding"].includes(d.kind)) return targets;
+    if (d === undefined || d.seat !== seat || !["initialWorkshop", "spades", "bridge", "neutralBuilding", "placeBuilding", "chrono"].includes(d.kind)) return targets;
     for (const h of geo.hexes) {
         if (h.river) continue;
         if (hexChoices(state, seat, h.id).some((c) => c.error === null)) targets.add(h.id);
@@ -320,7 +325,7 @@ export function specialActionChoices(state: GameState, seat: Seat): Choice[] {
         result.push(choice(state, seat, SPECIAL_ACTION_LABEL[special], { t: "specialAction", source: `bonus:${p.bonusTile}` }));
     }
     for (const c of p.competencies) {
-        if (COMPETENCIES[c].special === undefined) continue;
+        if (!competencyHasSpecial(c)) continue;
         result.push(choice(state, seat, `能力板块「${COMPETENCY_LABEL[c].short}」：${COMPETENCY_LABEL[c].text.replace(/^特殊行动：/, "")}`,
             { t: "specialAction", source: `competency:${c}` }));
     }

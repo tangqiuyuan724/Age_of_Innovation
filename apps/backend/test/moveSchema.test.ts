@@ -85,6 +85,47 @@ describe("MoveSchema：指令的格式检查", () => {
         for (const move of bad) expect(MoveSchema.safeParse(move).success, JSON.stringify(move)).toBe(false);
     });
 
+    it("时间旅行（过去与未来扩展）", () => {
+        const good: Move[] = [
+            { t: "decide", id: "special-9", choice: { kind: "chrono", hex: "E5" } },
+            { t: "decide", id: "special-9", choice: { kind: "chrono", skip: true } },
+            { t: "decide", id: "c", choice: { kind: "competency", tile: "timeTravelPowerTool" } },
+            { t: "specialAction", source: "bonus:timeTravelAction" },
+            { t: "pass", bonusTile: "timeTravelAction" },
+            { t: "decide", id: "d", choice: { kind: "draftPick", item: { category: "bonusTile", id: "timeTravelAction" } } },
+        ];
+        for (const move of good) expect(MoveSchema.parse(move)).toEqual(move);
+        const bad: unknown[] = [
+            { t: "decide", id: "special-9", choice: { kind: "chrono" } },
+            { t: "decide", id: "special-9", choice: { kind: "chrono", hex: "river" } },
+            { t: "decide", id: "special-9", choice: { kind: "chrono", skip: false } },
+            { t: "pass", bonusTile: "timeMachine" },
+        ];
+        for (const move of bad) expect(MoveSchema.safeParse(move).success, JSON.stringify(move)).toBe(false);
+    });
+
+    it("过去与未来扩展的新板块（M6-3）", () => {
+        const good: Move[] = [
+            { t: "bookAction", id: "scholar1", books: { banking: 1 } },
+            { t: "bookAction", id: "workshopVp", books: { law: 2 } },
+            { t: "bookAction", id: "freeWorkshop", books: { medicine: 1, law: 1 } },
+            { t: "unlock", space: { kind: "book", id: "freeWorkshop" } },
+            { t: "pass", bonusTile: "bridgePass" },
+            { t: "pass", bonusTile: "workshopPass" },
+            { t: "specialAction", source: "competency:actionGuildVpCoins" },
+            { t: "decide", id: "c", choice: { kind: "competency", tile: "cityVpBook" } },
+            { t: "decide", id: "c", choice: { kind: "competency", tile: "sailingTool" } },
+            { t: "decide", id: "p", choice: { kind: "palaceTile", tile: 20 } },
+        ];
+        for (const move of good) expect(MoveSchema.parse(move)).toEqual(move);
+        const bad: unknown[] = [
+            { t: "bookAction", id: "scholar2", books: { banking: 1 } },
+            { t: "pass", bonusTile: "bridges" },
+            { t: "decide", id: "c", choice: { kind: "competency", tile: "sailing" } },
+        ];
+        for (const move of bad) expect(MoveSchema.safeParse(move).success, JSON.stringify(move)).toBe(false);
+    });
+
     it("放附楼、放中立建筑（或者不放）", () => {
         const good: Move[] = [
             { t: "placeAnnex", hex: "C6" },

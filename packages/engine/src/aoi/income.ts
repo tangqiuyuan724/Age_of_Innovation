@@ -57,6 +57,11 @@ export function collectIncome(state: GameState): GameState {
                 pending.push({ id: `income-${state.round}-${p.seat}-${c}-${i}`, seat: p.seat, kind: "scienceLevels", levels: 1 });
             }
         }
+        // 回合奖励板块"工坊"（过去与未来扩展）：收入任选学科前进 1 级
+        const bonusLevels = p.bonusTile === null ? 0 : BONUS_TILES[p.bonusTile].incomeLevels ?? 0;
+        for (let i = 0; i < bonusLevels; i++) {
+            pending.push({ id: `income-${state.round}-${p.seat}-bonus-${i}`, seat: p.seat, kind: "scienceLevels", levels: 1 });
+        }
         return player;
     });
     return { ...state, players, pending };

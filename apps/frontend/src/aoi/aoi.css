@@ -274,7 +274,7 @@ body:has(.aoi-root.table) { overflow: hidden; }
     font: 600 7.5px var(--sans); fill: #FFF8E6; text-anchor: middle;
     stroke: rgba(20,14,6,.7); stroke-width: 2.2px; paint-order: stroke; opacity: .8; pointer-events: none;
 }
-.mapboard .reach, .mapboard .targets, .mapboard .city-outline, .mapboard .piece, .mapboard .bridge { pointer-events: none; }
+.mapboard .reach, .mapboard .targets, .mapboard .city-outline, .mapboard .piece, .mapboard .bridge, .mapboard .chrono-tokens { pointer-events: none; }
 .mapboard .city-outline path { fill: none; stroke-linejoin: round; stroke-linecap: round; }
 .reach polygon { fill: rgba(255,255,255,.07); stroke: #FFFFFF; stroke-opacity: .75; stroke-width: 1.5; stroke-dasharray: 4 3; }
 .reach text {

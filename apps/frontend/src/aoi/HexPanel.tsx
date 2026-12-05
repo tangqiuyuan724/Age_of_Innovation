@@ -58,12 +58,14 @@ export function HexPanel({ geo, state, hex, name, viewed, actor, send, onClose }
             </header>
 
             <p className="hexpanel-line">
-                {h.structure ? `${name(h.structure.owner)}的${STRUCTURE_NAME[h.structure.type]}` : "空地"}
+                {h.structure ? `${name(h.structure.owner)}的${STRUCTURE_NAME[h.structure.type]}`
+                    : h.chrono !== undefined ? `${name(h.chrono)}的时间旅行板块（上面有 1 个学者；别人不能在这里改造、建造，${name(h.chrono)}在这里建了建筑就拿回学者）`
+                        : "空地"}
                 <span className="muted">　相邻 {near.join(" ")}</span>
             </p>
 
             {/* 改造预览：从现在的地形开始，每多一铲变成什么，一直到正在查看的这位玩家的家园地形 */}
-            {h.structure === null && p !== undefined && h.terrain !== p.homeTerrain && (
+            {h.structure === null && (h.chrono === undefined || h.chrono === viewed) && p !== undefined && h.terrain !== p.homeTerrain && (
                 <div className="steps" aria-label={`改造成${name(viewed)}的家园地形`}>
                     <ol>
                         {terraformSteps(h.terrain, p.homeTerrain).map((t, i) => (

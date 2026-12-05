@@ -2,7 +2,7 @@
 // 规则本身（邻接、可达范围）全部调用引擎函数，这里只负责换算成屏幕坐标。
 import type { CSSProperties } from "react";
 import {
-    MAPS, hexesInReach, neighbors, parseMap, reachRange, structuresOf, terrainDistance, validateFlight, validateTunnel,
+    MAPS, chronoHexesOf, hexesInReach, neighbors, occupiedError, parseMap, reachOrigins, reachRange, terrainDistance, validateFlight, validateTunnel,
     type GameState, type HexId, type MapGeometry, type Seat,
 } from "@aoi/engine/aoi";
 
@@ -152,7 +152,7 @@ export interface ReachableHex {
 
 /**
  * 某个玩家可达范围内、还没有建筑的格子。这是"TA 能在哪建造"的第一步答案。
- * 用的是引擎的 structuresOf 和 reachRange，和引擎判断"够不够得着"的算法完全一样
+ * 用的是引擎的 reachOrigins（自己的建筑和时间旅行板块）和 reachRange，和引擎判断"够不够得着"的算法完全一样
  * （包括回合奖励板块"河边工坊"给的航行 +1）。
  * 有飞行能力（宫殿板块 9）、手上有学者时，再加上只有飞过去才能到的空格；
  * 鼹鼠再加上只有挖隧道才能到的空格（工具够不够不管，到时候按钮会变灰）
@@ -161,9 +161,11 @@ export function reachableEmpty(geo: MapGeometry, state: GameState, seat: Seat): 
     const p = state.players[seat];
     if (p === undefined) return [];   // 开局还没选完，玩家还不存在
     const ownBridges = state.bridges.filter((b) => b.owner === seat);
-    const empty = (id: HexId) => state.hexes[id] !== undefined && state.hexes[id].structure === null;
+    // 空格：没有建筑，也没有别人的时间旅行板块（自己的板块上可以建）
+    const empty = (id: HexId) => state.hexes[id] !== undefined && occupiedError(state, seat, id) === null;
     const spades = (id: HexId) => terrainDistance(state.hexes[id].terrain, p.homeTerrain);
-    const reach = hexesInReach(geo, structuresOf(state, seat), reachRange(p), ownBridges).filter(empty);
+    const own = chronoHexesOf(state, seat).filter(empty);
+    const reach = [...new Set([...hexesInReach(geo, reachOrigins(state, seat), reachRange(p), ownBridges), ...own])].filter(empty);
     const flight = Object.keys(state.hexes)
         .filter((id) => empty(id) && !reach.includes(id) && validateFlight(state, seat, id) === null);
     const tunnel = Object.keys(state.hexes)

@@ -4,6 +4,7 @@
 //  - 12 级每门学科只能有一个人
 // 超过上限的等级作废。
 import { DISCIPLINES, SCIENCE_KEY_THRESHOLD, SCIENCE_MAX, SCIENCE_POWER } from "./constants.js";
+import { PALACE_TILES } from "./content/palaceTiles.js";
 import { gainPower } from "./power.js";
 import type { Applied } from "./turn.js";
 import type { Discipline, GameEvent, GameState, PlayerState, RuleError, Seat } from "./types.js";
@@ -33,15 +34,20 @@ export function advanceScience(state: GameState, seat: Seat, discipline: Discipl
 
     let gained = 0; // 经过的能量格加起来
     for (let level = from + 1; level <= to; level++) gained += SCIENCE_POWER[level] ?? 0;
+    // 宫殿板块 18（过去与未来扩展）：宫殿建好以后，每前进 1 级得分
+    const palace = p.palaceTile !== null && p.buildingsLeft.palace === 0 ? PALACE_TILES[p.palaceTile] : undefined;
+    const vp = (palace?.levelVp ?? 0) * (to - from);
     const player: PlayerState = {
         ...p,
         science: { ...p.science, [discipline]: to },
         power: gainPower(p.power, gained).bowls,
+        vp: p.vp + vp,
     };
     const level12 = to === SCIENCE_MAX ? { ...state.board.level12, [discipline]: seat } : state.board.level12;
 
     const events: GameEvent[] = [{ type: "science", seat, discipline, from, to }];
     if (gained > 0) events.push({ type: "resources", seat, delta: { power: gained }, reason: "science" });
+    if (vp > 0) events.push({ type: "resources", seat, delta: { vp }, reason: "palaceLevels" });
     return {
         state: {
             ...state,

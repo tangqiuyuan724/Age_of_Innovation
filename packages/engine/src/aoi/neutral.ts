@@ -4,6 +4,7 @@
 //  - 放下算"建造"：邻居可以吸能，可以组成城市；不能升级
 //  - 能量值：塔楼 2、纪念碑 4，和玩家建筑同名的就用那种建筑的能量值（STRUCTURE_POWER）
 import { spadeCost } from "./build.js";
+import { occupiedError } from "./chrono.js";
 import { isInReach } from "./reach.js";
 import { negateBundle, payResources } from "./resources.js";
 import { terrainDistance } from "./terrain.js";
@@ -22,7 +23,8 @@ export function validateNeutralBuilding(state: GameState, seat: Seat, hex: HexId
     if (d.seat !== seat) return "not-your-decision";
     const h = state.hexes[hex];
     if (h === undefined) return "bad-move"; // 不存在的格子，或者是河流
-    if (h.structure !== null) return "hex-occupied";
+    const occupied = occupiedError(state, seat, hex); // 有建筑，或者有别人的时间旅行板块
+    if (occupied !== null) return occupied;
     if (!isInReach(state, seat, hex)) return "not-in-reach";
     if (payResources(state.players[seat], neutralBuildingCost(state, seat, hex)) === null) return "insufficient-resources";
     return null;

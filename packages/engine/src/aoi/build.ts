@@ -1,5 +1,6 @@
 // 主行动"改造并建造"：把一格的地形朝自己的家园地形改造，改成家园地形后可以建工坊。
 import { BUILD_WORKSHOP_COST, TOOLS_PER_SPADE } from "./constants.js";
+import { occupiedError } from "./chrono.js";
 import { payFlight, validateFlight } from "./flight.js";
 import { isInReach } from "./reach.js";
 import { addBundles, negateBundle, payResources } from "./resources.js";
@@ -21,7 +22,8 @@ export function validateTerraformAndBuild(
     const p = state.players[seat];
     const h = state.hexes[hex];
     if (h === undefined) return "bad-move";
-    if (h.structure !== null) return "hex-occupied";
+    const occupied = occupiedError(state, seat, hex); // 有建筑，或者有别人的时间旅行板块
+    if (occupied !== null) return occupied;
     if (flight && tunnel) return "bad-move"; // 不能又飞又挖
     if (tunnel) {
         const tunnelError = validateTunnel(state, seat, hex);
@@ -86,7 +88,7 @@ export function applyTerraformAndBuild(
     return {
         state: {
             ...state,
-            hexes: { ...state.hexes, [hex]: { terrain, structure } },
+            hexes: { ...state.hexes, [hex]: { ...h, terrain, structure } }, // 只改造不建时，自己的时间旅行板块还留着
             players: state.players.map((q) => (q.seat === seat ? player : q)),
             pending,
             turn: { ...turn, mainActionDone: true, builtHexes: build ? [...turn.builtHexes, hex] : turn.builtHexes },

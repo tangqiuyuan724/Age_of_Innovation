@@ -8,7 +8,7 @@
 import { PALACE_TILES } from "./content/palaceTiles.js";
 import { flightFrom, isAdjacent } from "./map.js";
 import { activePalace } from "./palace.js";
-import { geometryOf, structuresOf } from "./reach.js";
+import { geometryOf, reachOrigins } from "./reach.js";
 import { payResources } from "./resources.js";
 import type { GameEvent, GameState, HexId, PlayerState, RuleError, Seat } from "./types.js";
 
@@ -25,7 +25,8 @@ export function validateFlight(state: GameState, seat: Seat, hex: HexId): RuleEr
     if (flightVp(p) === null) return "bad-move";
     if (p.scholars < 1) return "insufficient-resources";
     const geo = geometryOf(state);
-    const own = structuresOf(state, seat);
+    if (state.hexes[hex]?.chrono === seat) return "invalid-choice"; // 自己的时间旅行板块上，不用飞
+    const own = reachOrigins(state, seat); // 自己的建筑和时间旅行板块
     const bridges = state.bridges.filter((b) => b.owner === seat);
     if (own.some((s) => isAdjacent(geo, bridges, s, hex))) return "invalid-choice"; // 相邻的不用飞
     if (!own.some((s) => flightFrom(geo, s).includes(hex))) return "not-in-reach";

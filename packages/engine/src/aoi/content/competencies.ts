@@ -13,9 +13,11 @@ export const COMPETENCY_IDS: readonly CompetencyId[] = [
 
 /**
  * 过去与未来扩展的能力板块。开了扩展时和上面 12 种混在一起洗，取前 12 种摆上展示区，剩下的这局不用。
- * 一课一课往里加：效果做好了的才放进来（M6-1 只有"书和解锁"）
+ * 5 种全都做好了（M6-1"书和解锁"，M6-2"时间旅行、能量、工具"，M6-3 另外 3 种）：开了扩展是 17 种里拿掉 5 种
  */
-export const EXPANSION_COMPETENCY_IDS: readonly CompetencyId[] = ["bookUnlock"];
+export const EXPANSION_COMPETENCY_IDS: readonly CompetencyId[] = [
+    "bookUnlock", "timeTravelPowerTool", "cityVpBook", "sailingTool", "actionGuildVpCoins",
+];
 
 /** 所有能力板块（基础 + 扩展），给格式检查、找板块效果用 */
 export const ALL_COMPETENCY_IDS: readonly CompetencyId[] = [...COMPETENCY_IDS, ...EXPANSION_COMPETENCY_IDS];
@@ -49,6 +51,14 @@ export interface CompetencyDef {
     pass?: "lowestScience" | "cityTiles";
     /** 特殊行动（每轮一次，不用付东西）：获得这些 */
     special?: ResourceBundle;
+    /** 拿到时拿 1 个时间旅行板块并放下（过去与未来扩展） */
+    chrono?: true;
+    /** 每组成一座城市获得这些（灰色的书要选颜色）（过去与未来扩展"建城"） */
+    city?: ResourceBundle;
+    /** 航行范围一直加这么多，不动航行轨（过去与未来扩展"航运"） */
+    sailingBonus?: number;
+    /** 特殊行动：自己每座行会获得这些（过去与未来扩展"行会收入"） */
+    specialPerGuild?: ResourceBundle;
 }
 
 export const COMPETENCIES: Record<CompetencyId, CompetencyDef> = {
@@ -65,4 +75,8 @@ export const COMPETENCIES: Record<CompetencyId, CompetencyDef> = {
     scholarVp: { id: "scholarVp", action: { action: "scholar", vp: 2 } },
     annexes: { id: "annexes", annexes: 2 },
     bookUnlock: { id: "bookUnlock", bonus: { books: { gray: 1 }, unlocks: 1 } },
+    timeTravelPowerTool: { id: "timeTravelPowerTool", bonus: { power: 6, tools: 1 }, chrono: true },
+    cityVpBook: { id: "cityVpBook", city: { vp: 4, books: { gray: 1 } } },
+    sailingTool: { id: "sailingTool", bonus: { tools: 1 }, sailingBonus: 1 },
+    actionGuildVpCoins: { id: "actionGuildVpCoins", specialPerGuild: { vp: 1, coins: 1 } },
 };

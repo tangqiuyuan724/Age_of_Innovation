@@ -5,7 +5,7 @@ import { STRUCTURE_NAME, TERRAIN_NAME } from "./labels.ts";
 import "./boards.css";
 import { HEX_R, HEX_W, boardLabels, boardOf, facingCorner, hexCenter, hexPoints, outlinePath, type ReachableHex } from "./mapView.ts";
 import { useChangedHexes } from "./anim.tsx";
-import { Annex, Piece } from "./pieces.tsx";
+import { Annex, Piece, Scholar } from "./pieces.tsx";
 
 /** 地形图是 214 × 248 像素，宽对齐格子宽度，高按比例 */
 const TILE_H = HEX_W * (248 / 214);
@@ -61,7 +61,8 @@ export function MapBoard({ geo, state, name, reach, targets, selected, onHexClic
                     const hs = state.hexes[h.id];
                     const terrain = hs ? hs.terrain : h.terrain!;
                     const changed = terrain !== h.terrain;
-                    const owner = hs?.structure ? `，${name(hs.structure.owner)}的${STRUCTURE_NAME[hs.structure.type]}` : "";
+                    const owner = hs?.structure ? `，${name(hs.structure.owner)}的${STRUCTURE_NAME[hs.structure.type]}`
+                        : hs?.chrono !== undefined ? `，${name(hs.chrono)}的时间旅行板块` : "";
                     const title = `${labels[h.id]}：${TERRAIN_NAME[terrain]}${changed ? `（原来是${TERRAIN_NAME[h.terrain!]}）` : ""}${owner}`;
                     const url = assetUrl("terrain", terrain);
                     return (
@@ -160,6 +161,25 @@ export function MapBoard({ geo, state, name, reach, targets, selected, onHexClic
                             <Piece type={s.type} color={s.neutral ? undefined : color(s.owner)} x={c.x} y={c.y + 2} scale={1.45} />
                             {/* 附楼：紫色楔形块，贴在建筑右下角 */}
                             {s.annex && <Annex x={c.x + 17} y={c.y + 17} scale={1.3} />}
+                        </g>
+                    );
+                })}
+            </g>
+
+            {/* 第 6.2 层：时间旅行板块（过去与未来扩展）。圆片上站着放的人的 1 个学者 */}
+            <g aria-hidden className="chrono-tokens">
+                {land.map((h) => {
+                    const seat = state.hexes[h.id]?.chrono;
+                    if (seat === undefined) return null;
+                    const c = hexCenter(h.row, h.col);
+                    const r = HEX_R * 0.62;
+                    const url = assetUrl("token", "timeTravel");
+                    return (
+                        <g key={`${h.id}-chrono`} className={justChanged.has(h.id) ? "piece-drop" : undefined}>
+                            <circle cx={c.x + 1.5} cy={c.y + 2.5} r={r} fill="rgba(0,0,0,.45)" />
+                            <image href={url} x={c.x - r} y={c.y - r} width={2 * r} height={2 * r} onError={() => reportMissing(url)} />
+                            <circle cx={c.x} cy={c.y} r={r} fill="none" stroke={color(seat)} strokeWidth={3} />
+                            <Scholar color={color(seat)} x={c.x} y={c.y + 6} h={26} />
                         </g>
                     );
                 })}

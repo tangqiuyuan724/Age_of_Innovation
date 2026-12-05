@@ -39,6 +39,7 @@ export const POWER_ACTION_COST: Record<PowerActionId, number> = {
 
 export const BOOK_ACTION_COST: Record<BookActionId, number> = {
     power5: 1, levels2: 1, coins6: 2, freeGuild: 2, guildVp: 2, spade3: 3,
+    scholar1: 1, workshopVp: 2, freeWorkshop: 2, // 过去与未来扩展
 };
 
 /** 开局能量分布：默认 5/7/0，沼泽 3/9/0，森林 4/8/0。来源：规则书"玩家设置" */
@@ -52,6 +53,10 @@ export const SCHOLARS_TOTAL = 7;
 export const BRIDGES_TOTAL = 3;
 /** 过去与未来扩展：解锁的公共储备一共几个 */
 export const UNLOCKS_TOTAL = 9;
+/** 过去与未来扩展：时间旅行板块的公共储备一共几个 */
+export const CHRONO_TOTAL = 9;
+/** 过去与未来扩展：终局时版图上每个还放着自己学者的时间旅行板块扣几分 */
+export const CHRONO_PENALTY = 5;
 /** 过去与未来扩展：能力板块展示区摆几种（17 种里随机拿掉 5 种） */
 export const COMPETENCY_SLOTS = 12;
 /** 每人最多研发 3 块创新板块（规划板右边只有 3 格）；还没建宫殿的人研发时另付 5 金币。来源：规则书"研发创新" */

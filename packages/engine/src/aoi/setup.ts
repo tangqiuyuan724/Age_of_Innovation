@@ -3,16 +3,17 @@ import {
     AREA_SCORE_TILES, BRIDGES_TOTAL, BUILDINGS_TOTAL, COMPETENCY_COPIES, COMPETENCY_SLOTS, DISCIPLINES, DRAFT_EXTRA, DRAFT_PLANNING, SCHOLARS_TOTAL, STARTING_POWER,
     STARTING_VP,
 } from "./constants.js";
-import { BONUS_TILE_IDS } from "./content/bonusTiles.js";
+import { BONUS_TILE_IDS, EXPANSION_BONUS_TILE_IDS } from "./content/bonusTiles.js";
 import { FACTION_IDS, factionDef, type FactionRules } from "./content/factions.js";
 import { MAPS } from "./content/maps.js";
-import { PALACE_TILE_ALWAYS, PALACE_TILE_IDS } from "./content/palaceTiles.js";
+import { EXPANSION_PALACE_TILE_IDS, PALACE_TILE_ALWAYS, PALACE_TILE_IDS } from "./content/palaceTiles.js";
 import { PLANNING_DISPLAYS, PLANNING_IDS } from "./content/planning.js";
-import { BOOK_ACTION_IDS } from "./content/tiles.js";
+import { BOOK_ACTION_IDS, EXPANSION_BOOK_ACTION_IDS } from "./content/tiles.js";
 import { FINAL_ROUND_SCORE_IDS, ROUND_SCORE_IDS, pickFinalRoundScore, pickRoundScores } from "./content/roundScores.js";
 import { ALL_CITY_TILE_IDS, CITY_TILE_COPIES, CITY_TILE_IDS } from "./content/cityTiles.js";
 import { COMPETENCY_IDS, EXPANSION_COMPETENCY_IDS, layCompetencies } from "./content/competencies.js";
 import { INNOVATION_IDS, layInnovations } from "./content/innovations.js";
+import { occupiedError } from "./chrono.js";
 import { competencyOptions } from "./competency.js";
 import { factionOf } from "./faction.js";
 import { initialHexes, parseMap } from "./map.js";
@@ -50,7 +51,10 @@ export function createGame(options: SetupOptions, seed: string): GameState {
     const turnOrder = Array.from({ length: n }, (_, i) => (start + i) % n);
 
     // 两种开局方式摆的东西不一样
-    const otherPalaces = PALACE_TILE_IDS.filter((id) => id !== PALACE_TILE_ALWAYS);
+    // 开了过去与未来扩展：扩展的板块也混进随机池（没开时和以前一模一样）
+    const expansion = options.expansion === true;
+    const otherPalaces = [...PALACE_TILE_IDS, ...(expansion ? EXPANSION_PALACE_TILE_IDS : [])].filter((id) => id !== PALACE_TILE_ALWAYS);
+    const bonusPool = expansion ? [...BONUS_TILE_IDS, ...EXPANSION_BONUS_TILE_IDS] : BONUS_TILE_IDS;
     let setupSets: SetupSet[] = [];
     let draft: DraftPool | null = null;
     let bonusOnBoard: BonusTileId[] = [];
@@ -58,11 +62,12 @@ export function createGame(options: SetupOptions, seed: string): GameState {
     if (options.setupMode.kind === "sets") {
         // 7 块规划板旁边各放 1 个随机派系和 1 个随机回合奖励板块；剩下 3 个回合奖励板块放到场上
         const factions = take(FACTION_IDS);
-        const bonusTiles = take(BONUS_TILE_IDS);
+        const bonusTiles = take(bonusPool);
         setupSets = PLANNING_IDS.map((planning, i): SetupSet => ({
             id: i, planning, faction: factions[i], bonusTile: bonusTiles[i], takenBy: null,
         }));
-        bonusOnBoard = bonusTiles.slice(PLANNING_IDS.length);
+        // 场上的个数和基础游戏一样是 3 个（开了扩展时多出来的这局不用）
+        bonusOnBoard = bonusTiles.slice(PLANNING_IDS.length, BONUS_TILE_IDS.length);
         // 宫殿板块：17 号每局都在，另外随机放"人数 + 1"个，升级宫殿时再选
         palaceTiles = [PALACE_TILE_ALWAYS, ...take(otherPalaces).slice(0, n + 1)];
     } else {
@@ -74,7 +79,7 @@ export function createGame(options: SetupOptions, seed: string): GameState {
         draft = {
             planning: lay(PLANNING_IDS, DRAFT_PLANNING),
             faction: lay(FACTION_IDS, n + DRAFT_EXTRA.faction),
-            bonusTile: lay(BONUS_TILE_IDS, n + DRAFT_EXTRA.bonusTile),
+            bonusTile: lay(bonusPool, n + DRAFT_EXTRA.bonusTile),
             palaceTile: lay(otherPalaces, n + DRAFT_EXTRA.palaceTile),
             picks: Array.from({ length: n }, (): DraftPicks => ({
                 planning: null, faction: null, bonusTile: null, palaceTile: null,
@@ -83,12 +88,11 @@ export function createGame(options: SetupOptions, seed: string): GameState {
     }
 
     // 下面三样按原来的顺序洗（洗的顺序一变，同一个种子开出来的局就不一样了）
-    const bookActions = take(BOOK_ACTION_IDS).slice(0, 3);
+    const bookActions = take(expansion ? [...BOOK_ACTION_IDS, ...EXPANSION_BOOK_ACTION_IDS] : BOOK_ACTION_IDS).slice(0, 3);
     const roundScores = pickRoundScores(take(ROUND_SCORE_IDS));
     // 终局回合计分板块不能和第 6 轮的回合计分板块是同一种建筑
     const finalRoundScore = pickFinalRoundScore(take(FINAL_ROUND_SCORE_IDS), roundScores[5]);
     // 能力板块：没开扩展时洗基础的 12 种（和以前一样）；开了扩展时连扩展的一起洗，取前 12 种，剩下的这局不用
-    const expansion = options.expansion === true;
     const competencyOrder = take(expansion ? [...COMPETENCY_IDS, ...EXPANSION_COMPETENCY_IDS] : COMPETENCY_IDS);
     const competencyGrid = layCompetencies(competencyOrder);
     const competenciesOut = competencyOrder.slice(COMPETENCY_SLOTS);
@@ -411,7 +415,8 @@ export function validateInitialWorkshop(state: GameState, seat: Seat, hex: HexId
     if (tower ? !canPlaceSetupTower(state, seat) : !canPlaceSetupWorkshop(state, seat)) return "invalid-choice";
     const h = state.hexes[hex];
     if (h === undefined) return "invalid-choice"; // 不存在的格子，或者是河流
-    if (h.structure !== null) return "hex-occupied";
+    const occupied = occupiedError(state, seat, hex); // 有建筑，或者有别人的时间旅行板块（未来人开局放的）
+    if (occupied !== null) return occupied;
     if (h.terrain !== state.players[seat].homeTerrain) return "not-home-terrain";
     return null;
 }

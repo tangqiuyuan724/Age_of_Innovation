@@ -3,7 +3,7 @@
 import { describe, it, expect } from "vitest";
 import {
     BRIDGES_TOTAL, BUILDINGS_TOTAL, DISCIPLINES, SCHOLARS_TOTAL, SCIENCE_MAX, UNLOCKS_TOTAL,
-    applyMove, createGame, getLegalMoves, unlocksLeft,
+    applyMove, chronoLeft, createGame, getLegalMoves, unlocksLeft, CHRONO_TOTAL,
     type BuildingType, type GameState, type Move, type PlayerState, type SetupMode,
 } from "../../src/aoi/index.ts";
 
@@ -67,9 +67,10 @@ function checkInvariants(state: GameState, label: string) {
                 .filter((h) => h.structure?.owner === p.seat && h.structure.type === b && !h.structure.neutral).length;
             expect(p.buildingsLeft[b] + onMap, `${who} 的${b}数不对`).toBe(BUILDINGS_TOTAL[b]);
         }
-        // 学者：手上 + 供应区 + 学科板上 = 7
+        // 学者：手上 + 供应区 + 学科板上 + 时间旅行板块上 = 7
         const onBoard = DISCIPLINES.reduce((n, d) => n + state.board.scholarSpaces[d].filter((s) => s === p.seat).length, 0);
-        expect(p.scholars + p.scholarsInSupply + onBoard, `${who} 的学者数不对`).toBe(SCHOLARS_TOTAL);
+        const onChrono = Object.values(state.hexes).filter((h) => h.chrono === p.seat).length;
+        expect(p.scholars + p.scholarsInSupply + onBoard + onChrono, `${who} 的学者数不对`).toBe(SCHOLARS_TOTAL);
         // 桥：手上 + 地图上 = 3
         const bridges = state.bridges.filter((b) => b.owner === p.seat).length;
         expect(p.bridges + bridges, `${who} 的桥数不对`).toBe(BRIDGES_TOTAL);
@@ -77,6 +78,11 @@ function checkInvariants(state: GameState, label: string) {
     // 解锁（扩展）：大家手上的加起来不超过 9 个，谁手上都不是负数
     expect(unlocksLeft(state), `${label} 解锁超过 ${UNLOCKS_TOTAL} 个`).toBeGreaterThanOrEqual(0);
     for (const p of state.players) expect(p.unlocks, `${label} 座位 ${p.seat} 的解锁是负数`).toBeGreaterThanOrEqual(0);
+    // 时间旅行（扩展）：版图上不超过 9 个；放着时间旅行板块的格子上没有建筑
+    expect(chronoLeft(state), `${label} 时间旅行板块超过 ${CHRONO_TOTAL} 个`).toBeGreaterThanOrEqual(0);
+    for (const [id, h] of Object.entries(state.hexes)) {
+        if (h.chrono !== undefined) expect(h.structure, `${label} ${id} 上同时有时间旅行板块和建筑`).toBeNull();
+    }
     // 每门学科 12 级最多一个人
     for (const d of DISCIPLINES) {
         expect(state.players.filter((p) => p.science[d] === SCIENCE_MAX).length, `${label} ${d} 有两个人 12 级`).toBeLessThanOrEqual(1);
@@ -142,12 +148,21 @@ describe("随机对局", () => {
             expect(state.finalScores).toHaveLength(playerCount);
         });
     });
-    // 开了过去与未来扩展也各打几局（M6-1：扩展的能力板块、城市板块、解锁）
+    // 开了过去与未来扩展也各打几局（M6-1：扩展的能力板块、城市板块、解锁；M6-2：时间旅行；M6-3：别的新板块）
     [[2, 601, false], [3, 602, false], [4, 603, true], [5, 604, false]].forEach(([playerCount, seed, diy]) => {
         it(`${playerCount} 人、过去与未来扩展${diy ? "、DIY 平衡" : ""}、种子 ${seed}：打到第 6 轮结束`, () => {
             const { state } = playOut(playerCount as number, { kind: "sets" }, seed as number, diy as boolean, "aoi-base", true);
             expect(state.round).toBe(6);
             expect(state.finalScores).toHaveLength(playerCount as number);
+        });
+    });
+    // 扩展 + 全摆轮抽：扩展的回合奖励板块一定摆出来，时间旅行的特殊行动更容易被用到
+    [[3, 605], [4, 606]].forEach(([playerCount, seed]) => {
+        it(`${playerCount} 人、过去与未来扩展、全摆轮抽、种子 ${seed}：打到第 6 轮结束`, () => {
+            const { state } = playOut(playerCount, { kind: "draft", order: "snake", all: true }, seed, false, "aoi-base", true);
+            expect(state.round).toBe(6);
+            expect(state.finalScores).toHaveLength(playerCount);
+            expect(state.finalScores![0].breakdown.chrono).toBeLessThanOrEqual(0);
         });
     });
     // 开了 DIY 平衡（创新板块用 DIY 版）也各打几局

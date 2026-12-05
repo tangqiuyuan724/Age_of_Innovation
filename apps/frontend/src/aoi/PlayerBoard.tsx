@@ -1,5 +1,5 @@
 import {
-    BUILDINGS_TOTAL, COMPETENCIES, DISCIPLINES, PLANNING_DISPLAYS, TOOLS_PER_SPADE, addBundles,
+    BONUS_TILES, BUILDINGS_TOTAL, COMPETENCIES, DISCIPLINES, PLANNING_DISPLAYS, TOOLS_PER_SPADE, addBundles,
     type BuildingType, type Move, type PlayerState, type ResourceBundle, type SetupOptions,
 } from "@aoi/engine/aoi";
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
@@ -206,8 +206,9 @@ function Income({ p, color, base, note, bonus }: { p: PlayerState; color: string
     // 书：四种颜色的分开写；任选颜色的（能力板块、宫殿板块、轮末科学奖励常给这种）用灰白的书。一本都没有时写"书 +0"
     const books = DISCIPLINES.filter((d) => (income.books?.[d] ?? 0) > 0);
     const anyBooks = income.books?.gray ?? 0;
-    // 能力板块"收入时任选学科前进 1 级"：不在资源里，单独数
-    const levels = p.competencies.reduce((sum, c) => sum + (COMPETENCIES[c].incomeLevels ?? 0), 0);
+    // 能力板块、回合奖励板块"工坊"（过去与未来扩展）"收入时任选学科前进 1 级"：不在资源里，单独数
+    const levels = p.competencies.reduce((sum, c) => sum + (COMPETENCIES[c].incomeLevels ?? 0), 0)
+        + (p.bonusTile === null ? 0 : BONUS_TILES[p.bonusTile].incomeLevels ?? 0);
     return (
         <div className="pboard-zone pboard-income" aria-label="收入" title={title}>
             <h4 className="pboard-zone-title">收入</h4>

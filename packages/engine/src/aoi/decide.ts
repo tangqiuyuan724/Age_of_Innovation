@@ -2,6 +2,7 @@
 // 这里还放着两种决策：选书的颜色、免费铲子（沙漠开局、能量行动、书本行动、特殊行动都会给）。
 import { applyBridge, validateBridge } from "./bridge.js";
 import { spadeCost } from "./build.js";
+import { applyChrono, occupiedError, validateChrono } from "./chrono.js";
 import { applyCityTile, validateCityTile } from "./city.js";
 import { applyCompetency, validateCompetency } from "./competency.js";
 import { BUILD_WORKSHOP_COST, DISCIPLINES } from "./constants.js";
@@ -62,6 +63,7 @@ export function validateDecide(state: GameState, seat: Seat, id: string, choice:
         case "swapTower":
             if ("skip" in choice) return d.seat === seat ? null : "not-your-decision";
             return validateSwapTower(state, seat, choice.tower, choice.guild);
+        case "chrono": return validateChrono(state, seat, "skip" in choice ? null : choice.hex);
         default: {
             const unhandled: never = choice;
             return unhandled;
@@ -100,6 +102,7 @@ export function applyDecide(state: GameState, seat: Seat, choice: DecisionChoice
         }
         case "rewardOrder": return applyRewardOrder(state, seat, choice.next);
         case "swapTower": return "skip" in choice ? applySkip(state) : applySwapTower(state, seat, choice.tower, choice.guild);
+        case "chrono": return applyChrono(state, seat, "skip" in choice ? null : choice.hex);
         default: {
             const unhandled: never = choice;
             throw new Error(`不认识的决策：${JSON.stringify(unhandled)}`);
@@ -182,7 +185,8 @@ export function validateSpades(
     const p = state.players[seat];
     const h = state.hexes[hex];
     if (h === undefined) return "bad-move";
-    if (h.structure !== null) return "hex-occupied";
+    const occupied = occupiedError(state, seat, hex); // 有建筑，或者有别人的时间旅行板块
+    if (occupied !== null) return occupied;
     const distance = terrainDistance(h.terrain, p.homeTerrain);
     // 已经是家园地形，铲子没地方用。蜥蜴的免费工坊要等铲子用掉或者放弃了（spades 为 0）才能直接建在家园地形上
     if (distance === 0 && !(build && d.freeWorkshop === true && d.spades === 0)) return "invalid-choice";
@@ -284,7 +288,7 @@ export function applySpades(
     return {
         state: {
             ...state,
-            hexes: { ...state.hexes, [hex]: { terrain, structure } },
+            hexes: { ...state.hexes, [hex]: { ...h, terrain, structure } }, // 只改造不建时，自己的时间旅行板块还留着
             players: state.players.map((q) => (q.seat === seat ? player : q)),
             turn,
             pending,

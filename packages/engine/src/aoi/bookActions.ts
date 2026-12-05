@@ -61,10 +61,18 @@ export function applyBookAction(
         const guilds = structuresOf(state, seat).filter((h) => state.hexes[h].structure!.type === "guild").length;
         gain = { vp: 2 * guilds };
     }
+    // 过去与未来扩展
+    if (id === "scholar1" && state.players[seat].scholarsInSupply > 0) gain = { scholars: 1 }; // 7 个学者都拿出来了：行动照做，学者拿不到
+    if (id === "workshopVp") {
+        const workshops = structuresOf(state, seat).filter((h) => state.hexes[h].structure!.type === "workshop").length;
+        gain = { vp: workshops };
+    }
     player = gainResources(player, gain).player;
 
     if (id === "levels2") pending.push({ id: `levels-${state.version}`, seat, kind: "scienceLevels", levels: 2 });
     if (id === "spade3") pending.push({ id: `spades-${state.version}`, seat, kind: "spades", spades: 3, canBuild: true });
+    // 免费工坊（过去与未来扩展）：任意一个空的家园地形格，不用在可达范围内，不能改造；可以不放
+    if (id === "freeWorkshop") pending.push({ id: `workshop-${state.version}`, seat, kind: "placeBuilding", structure: "workshop" });
     if (id === "freeGuild" && hex !== undefined) {
         // 和升级一样：行会从规划板上拿走，工坊放回去；算作建造，回合结束时邻居可以吸能
         const h = state.hexes[hex];

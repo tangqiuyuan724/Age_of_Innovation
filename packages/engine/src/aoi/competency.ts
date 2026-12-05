@@ -2,6 +2,7 @@
 // 拿到的学科奖励由它在展示区的位置决定：哪一列就是哪门学科，第几行决定几级、几本书。
 // 板块本身的效果见 content/competencies.ts。这里处理"拿到时立刻生效"的那些（M3-1）；
 // 收入、pass、行动得分、特殊行动分别在 income.ts、pass.ts、roundScore.ts、specialActions.ts。
+import { chronoDecision } from "./chrono.js";
 import { COMPETENCY_ROW_REWARD, DISCIPLINES } from "./constants.js";
 import { COMPETENCIES } from "./content/competencies.js";
 import { gainResources } from "./resources.js";
@@ -87,6 +88,7 @@ function competencyBonus(state: GameState, seat: Seat, tile: CompetencyId): Appl
     // 开局（发明家、僧侣）拿到的铲子马上用，不能顺带建工坊
     if (spades !== undefined) next.push({ id: `${tile}-${state.version}`, seat, kind: "spades", spades, canBuild: state.phase === "actions" });
     if (def.neutral !== undefined) next.push({ id: `${tile}-${state.version}`, seat, kind: "neutralBuilding", structure: def.neutral });
+    if (def.chrono === true) next.push(chronoDecision(`${tile}-${state.version}-chrono`, seat));
     if (bookChoices > 0) next.push({ id: `${tile}-${state.version}-books`, seat, kind: "bookColor", count: bookChoices });
     return {
         state: {

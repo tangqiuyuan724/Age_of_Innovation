@@ -4,7 +4,7 @@
 // 鼹鼠另外有主行动"付 1 工具建桥"（toolBridge），这种桥可以跨过陆地格（M3-5）。
 import { factionOf } from "./faction.js";
 import { bridgeSpots } from "./map.js";
-import { geometryOf, structuresOf } from "./reach.js";
+import { geometryOf, reachOrigins } from "./reach.js";
 import { payResources } from "./resources.js";
 import { checkMainAction, type Applied } from "./turn.js";
 import type { GameState, HexId, RuleError, Seat } from "./types.js";
@@ -15,12 +15,12 @@ function hasBridge(state: GameState, a: HexId, b: HexId): boolean {
 }
 
 /**
- * 这位玩家现在能建的所有桥：至少一头是自己的建筑，地形上能架桥，那里还没有桥。
+ * 这位玩家现在能建的所有桥：至少一头是自己的建筑（或者自己的时间旅行板块），地形上能架桥，那里还没有桥。
  * overLand 为真时（鼹鼠付工具建的桥）可以跨过陆地格
  */
 export function bridgeOptions(state: GameState, seat: Seat, overLand = false): { a: HexId; b: HexId }[] {
     const geo = geometryOf(state);
-    const own = structuresOf(state, seat);
+    const own = reachOrigins(state, seat); // 自己的建筑和时间旅行板块
     const result: { a: HexId; b: HexId }[] = [];
     for (const a of own) {
         for (const b of bridgeSpots(geo, a, overLand)) {
@@ -42,7 +42,7 @@ export function validateBridge(state: GameState, seat: Seat, a: HexId, b: HexId)
     if (geo.byId[a].river || geo.byId[b].river) return "bad-move"; // 桥的两头都要是陆地
     if (!bridgeSpots(geo, a).includes(b)) return "invalid-choice";
     if (hasBridge(state, a, b)) return "invalid-choice";
-    const own = structuresOf(state, seat);
+    const own = reachOrigins(state, seat); // 自己的建筑和时间旅行板块
     if (!own.includes(a) && !own.includes(b)) return "no-own-building";
     if (state.players[seat].bridges === 0) return "limit-reached";
     return null;
@@ -72,7 +72,7 @@ export function validateToolBridge(state: GameState, seat: Seat, a: HexId, b: He
     if (geo.byId[a].river || geo.byId[b].river) return "bad-move";
     if (!bridgeSpots(geo, a, true).includes(b)) return "invalid-choice";
     if (hasBridge(state, a, b)) return "invalid-choice";
-    const own = structuresOf(state, seat);
+    const own = reachOrigins(state, seat); // 自己的建筑和时间旅行板块
     if (!own.includes(a) && !own.includes(b)) return "no-own-building";
     const p = state.players[seat];
     if (p.bridges === 0) return "limit-reached";

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
-    DISCIPLINES, bridgeOptions, canPlaceSetupTower, canPlaceSetupWorkshop, swapTowerOptions, validateMove,
+    DISCIPLINES, bridgeOptions, canPlaceSetupTower, chronoLeft, chronoOptions, canPlaceSetupWorkshop, swapTowerOptions, validateMove,
     type Decision, type DecisionChoice, type Discipline, type GameState, type HexId, type Move, type Seat,
 } from "@aoi/engine/aoi";
 import { MyTurn } from "./ActionMenu.tsx";
@@ -188,6 +188,18 @@ function DecisionControls({ state, d, hexName, send }: {
                     {option("skip", { kind: "swapTower", skip: true }, "不对调")}
                 </span>
             );
+        case "chrono": {
+            // 版图上没有能放的格子（或者供应区没有学者、9 个都放出去了）才能跳过
+            const none = chronoOptions(state, d.seat).length === 0;
+            return (
+                <span className="prompt-buttons">
+                    {none ? hint(state.players[d.seat].scholarsInSupply === 0 ? "供应区没有学者了，放不了"
+                        : chronoLeft(state) === 0 ? "9 个时间旅行板块都放出去了，放不了" : "可达范围内没有空格子，放不了")
+                        : hint("在地图上点一个亮框格子放时间旅行板块（供应区的 1 个学者放上去）")}
+                    {none && option("skip", { kind: "chrono", skip: true }, "放不了，跳过")}
+                </span>
+            );
+        }
         case "rewardOrder":
             return <span className="prompt-buttons">{d.rewards.map((r) => option(r, { kind: "rewardOrder", next: r }, REWARD_PACKAGE_LABEL[r]))}</span>;
         case "pickSet":

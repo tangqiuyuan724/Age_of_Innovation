@@ -670,6 +670,35 @@ EXPANSION_TOOL_ART = {
 }
 
 
+# 扩展的板块图（开局工具里的）和基础的尺寸差一点。统一成基础的尺寸，桌面上摆在一起一样大，
+# 特殊行动八边形的位置也能按同一个比例算（前端 specials.tsx 的 ASPECT）
+BASE_SIZE = {"bonus": (239, 640), "competency": (260, 251), "palace": (400, 195), "bookAction": (320, 164)}
+
+
+def pad_to_aspect(img: Image.Image, aspect: float) -> Image.Image:
+    """左右补透明边，让宽 / 高等于 aspect（本来就够宽的不动）"""
+    width = round(img.height * aspect)
+    if img.width >= width:
+        return img
+    canvas = Image.new("RGBA", (width, img.height), (0, 0, 0, 0))
+    canvas.paste(img.convert("RGBA"), ((width - img.width) // 2, 0))
+    return canvas
+
+
+def to_base_size(kind: str, img: Image.Image) -> Image.Image:
+    """
+    统一成基础板块的尺寸：比例差得不多（6% 以内）直接缩放过去，看不出变形；
+    差得多的（扩展的回合奖励板块窄了 16%）左右补透明边，不拉变形
+    """
+    if kind not in BASE_SIZE:
+        return img
+    w, h = BASE_SIZE[kind]
+    ratio = (img.width / img.height) / (w / h)
+    if abs(ratio - 1) > 0.06:
+        img = pad_to_aspect(img, w / h)
+    return img.resize((w, h), Image.Resampling.LANCZOS)
+
+
 def make_expansion(save: Callable[[str, str, Image.Image], None], missing: list[str]) -> None:
     Image.MAX_IMAGE_PIXELS = None   # A3 配件图有 1700 多万像素，超过 Pillow 默认的警告线
     path = EXPANSION_DIR / EXPANSION_FACTIONS
@@ -707,7 +736,7 @@ def make_expansion(save: Callable[[str, str, Image.Image], None], missing: list[
             if key not in art:
                 missing.append(f"开局工具里的 {key}：扩展的 {kind}/{asset_id}")
                 continue
-            save(kind, asset_id, art[key])
+            save(kind, asset_id, to_base_size(kind, art[key]))
 
 
 def main() -> int:

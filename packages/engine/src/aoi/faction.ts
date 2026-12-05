@@ -6,6 +6,7 @@
 // 哲学家、通灵者的特殊行动在 specialActions.ts。
 import { competencyOptions, competencyPosition } from "./competency.js";
 import { BUILDINGS_TOTAL } from "./constants.js";
+import { COMPETENCIES } from "./content/competencies.js";
 import { factionDef, type FactionDef } from "./content/factions.js";
 import { gainResources, scaleBundle } from "./resources.js";
 import { geometryOf } from "./reach.js";
@@ -96,15 +97,25 @@ export function workshopsOnMap(state: GameState, seat: Seat): number {
 
 /**
  * 组成城市时的派系能力：任选学科前进几次、几本任选颜色的书（猫人族）；几能量，再来一次改造并建造（蜥蜴）。
+ * 能力板块"建城"（过去与未来扩展）的 4 分、1 本书也在这里给。
  * 地图上组成城市时由 factionTriggers 调用；宫殿板块 11 直接拿城市板块（算组成了一座城市，cityId 是 -1）时由 palaceBonus 调用。
  * 要选的排在这座城市"选城市板块"的决策后面
  */
 export function factionCityRewards(state: GameState, seat: Seat, cityId: number, id: string): Applied {
-    const def = factionOf(state, seat).city;
-    if (def === undefined) return { state, events: [] };
+    const def = factionOf(state, seat).city ?? {};
     let player = state.players[seat];
     const events: GameEvent[] = [];
     const decisions: Decision[] = [];
+    // 能力板块"建城"（过去与未来扩展）：每组成一座城市 4 分、1 本任选颜色的书
+    for (const c of player.competencies) {
+        const reward = COMPETENCIES[c].city;
+        if (reward === undefined) continue;
+        const gained = gainResources(player, reward);
+        player = gained.player;
+        events.push({ type: "resources", seat, delta: reward, reason: "competencyCity" });
+        if (gained.bookChoices > 0) decisions.push({ id: `${id}-${c}-books`, seat, kind: "bookColor", count: gained.bookChoices });
+    }
+    if (events.length === 0 && Object.keys(def).length === 0) return { state, events: [] };
     for (let i = 0; i < (def.levels ?? 0); i++) {
         decisions.push({ id: `${id}-level-${i}`, seat, kind: "scienceLevels", levels: 1 });
     }

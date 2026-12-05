@@ -3,6 +3,7 @@
 //  - 建宫殿时的奖励：palaceBonus。固定组合开局是"升级宫殿 → 选宫殿板块"时给，轮抽开局是升级宫殿时给
 //  - 两种新决策：placeBuilding（宫殿板块 16 放行会）、rewardOrder（宫殿板块 15 三份奖励的顺序）
 // 特殊行动在 specialActions.ts，pass 在 pass.ts，行动得分在 roundScore.ts，组城条件在 city.ts。
+import { occupiedError } from "./chrono.js";
 import { ALL_CITY_TILE_IDS } from "./content/cityTiles.js";
 import { PALACE_TILES } from "./content/palaceTiles.js";
 import { competencyOptions } from "./competency.js";
@@ -45,6 +46,8 @@ export function palaceBonus(state: GameState, seat: Seat): Applied {
         const options = ALL_CITY_TILE_IDS.filter((t) => (state.board.cityTilesLeft[t] ?? 0) > 0);
         if (options.length > 0) next.push({ id, seat, kind: "cityTile", cityId: -1, options });
     }
+    // 宫殿板块 20（过去与未来扩展）：任选学科一共前进几级，一次 1 级分开选
+    for (let i = 0; i < (def.bonusLevels ?? 0); i++) next.push({ id: `${id}-level-${i}`, seat, kind: "scienceLevels", levels: 1 });
     if (def.bonusExtra === "guildAnywhere") next.push({ id, seat, kind: "placeBuilding", structure: "guild" });
     if (def.bonusExtra === "spadesBridgesBooks") next.push({ id, seat, kind: "rewardOrder", rewards: ["spades", "bridges", "books"] });
     let after: GameState = {
@@ -72,7 +75,8 @@ export function validatePlaceBuilding(state: GameState, seat: Seat, hex: HexId):
     if (d.neutral !== true && p.buildingsLeft[d.structure as BuildingType] === 0) return "limit-reached";
     const h = state.hexes[hex];
     if (h === undefined) return "bad-move";
-    if (h.structure !== null) return "hex-occupied";
+    const occupied = occupiedError(state, seat, hex); // 有建筑，或者有别人的时间旅行板块
+    if (occupied !== null) return occupied;
     if (h.terrain !== p.homeTerrain) return "not-home-terrain"; // 不能改造
     return null; // 不用在可达范围内
 }
@@ -166,8 +170,12 @@ export function applyRewardOrder(state: GameState, seat: Seat, next: RewardPacka
 /** 宫殿板块的 pass 奖励：自己地图上每座某种建筑得几分 */
 export function palacePassVp(state: GameState, seat: Seat): number {
     const tile = activePalace(state.players[seat]);
-    const pass = tile === null ? undefined : PALACE_TILES[tile].pass;
-    if (pass === undefined) return 0;
+    if (tile === null) return 0;
+    const def = PALACE_TILES[tile];
+    // 宫殿板块 19（过去与未来扩展）：每个城市板块几分
+    const cityVp = (def.passCityTileVp ?? 0) * state.players[seat].cityTiles.length;
+    const pass = def.pass;
+    if (pass === undefined) return cityVp;
     const count = Object.values(state.hexes).filter((h) => h.structure?.owner === seat && h.structure.type === pass.building).length;
-    return count * pass.vp;
+    return cityVp + count * pass.vp;
 }

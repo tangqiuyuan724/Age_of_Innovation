@@ -1,4 +1,4 @@
-// 17 个宫殿板块。收入照中文版宫殿板块抄录；效果来自规则书附录 IV，和 Images 里的 52~68 号图核对过。
+// 17 个宫殿板块（过去与未来扩展再加 18~20）。收入照中文版宫殿板块抄录；效果来自规则书附录 IV，和 Images 里的 52~68 号图核对过。
 // 宫殿板块只有宫殿建好以后才生效（收入、特殊行动、pass、行动得分、组城条件）；
 // "建宫殿时"的奖励在宫殿建好的那一刻给（轮抽开局一开始就有宫殿板块，也要等宫殿建好）。
 import type { BuildingType, PalaceTileId, ResourceBundle } from "../types.js";
@@ -22,11 +22,19 @@ export const PALACE_TILE_INCOME: Record<PalaceTileId, ResourceBundle> = {
     15: { power: 6 },
     16: { power: 2, books: { gray: 1 } },
     17: { power: 2 },
+    // 过去与未来扩展
+    18: { power: 4, scholars: 1 },
+    19: { power: 2, books: { gray: 1 } },
+    20: { power: 4, coins: 4 },
 };
 
 /** 宫殿板块 1~17；17 号（红色背面）每局都在 */
 export const PALACE_TILE_IDS: readonly PalaceTileId[] = Array.from({ length: 17 }, (_, i) => i + 1);
 export const PALACE_TILE_ALWAYS: PalaceTileId = 17;
+/** 过去与未来扩展的宫殿板块 18~20。开了扩展才和 1~16 一起洗 */
+export const EXPANSION_PALACE_TILE_IDS: readonly PalaceTileId[] = [18, 19, 20];
+/** 所有宫殿板块（基础 + 扩展） */
+export const ALL_PALACE_TILE_IDS: readonly PalaceTileId[] = [...PALACE_TILE_IDS, ...EXPANSION_PALACE_TILE_IDS];
 
 /** 宫殿板块的特殊行动（每轮一次，不用付东西）。没有的项不写 */
 export interface PalaceSpecial {
@@ -66,6 +74,12 @@ export interface PalaceTileDef {
     freeSailing?: number;
     /** 组成城市时可以无视一格河（city.ts） */
     riverCity?: boolean;
+    /** 每在学科上前进 1 级得几分（science.ts）（过去与未来扩展 18） */
+    levelVp?: number;
+    /** pass 时每个城市板块得几分（过去与未来扩展 19） */
+    passCityTileVp?: number;
+    /** 建宫殿时任选学科一共前进几级（一次 1 级，分开选）（过去与未来扩展 20） */
+    bonusLevels?: number;
 }
 
 export const PALACE_TILES: Record<PalaceTileId, PalaceTileDef> = {
@@ -86,4 +100,8 @@ export const PALACE_TILES: Record<PalaceTileId, PalaceTileDef> = {
     15: { id: 15, bonusExtra: "spadesBridgesBooks" },
     16: { id: 16, bonusExtra: "guildAnywhere" },
     17: { id: 17, bonus: { vp: 10 } },
+    // 过去与未来扩展
+    18: { id: 18, levelVp: 1 },
+    19: { id: 19, passCityTileVp: 3 },
+    20: { id: 20, bonus: { scholars: 1 }, bonusLevels: 4 },
 };

@@ -4,6 +4,7 @@ import { applyPlaceAnnex, validatePlaceAnnex } from "./annex.js";
 import { applyBookAction, validateBookAction } from "./bookActions.js";
 import { applyToolBridge, validateToolBridge } from "./bridge.js";
 import { applyTerraformAndBuild, validateTerraformAndBuild } from "./build.js";
+import { resolveChronos } from "./chrono.js";
 import { applyRiverCity, updateCities, validateRiverCity } from "./city.js";
 import { DISCIPLINES } from "./constants.js";
 import { convert } from "./convert.js";
@@ -66,6 +67,7 @@ export function validateMove(state: GameState, seat: Seat, original: Move): Rule
 
 /**
  * 执行指令。调用前必须先用 validateMove 检查。执行完以后：
+ *  0. 在自己的时间旅行板块上建了建筑的，板块拿走、学者回到手上
  *  1. 建了建筑、升级了建筑、建了桥、放了附楼的人，整理城市（可能组成新城市）
  *  2. 派系能力：看这一步发生了哪些事，给派系的奖励（faction.ts）
  *  3. 按这一步发生的事件加行动分（回合计分板块、回合奖励板块）
@@ -75,7 +77,10 @@ export function validateMove(state: GameState, seat: Seat, original: Move): Rule
  */
 export function applyMove(state: GameState, seat: Seat, original: Move): Applied {
     const move = upgradeLegacyMove(state, seat, original);
-    const result = dispatch(state, seat, move);
+    const dispatched = dispatch(state, seat, move);
+    // 在自己的时间旅行板块上建了建筑：板块拿走，学者回到手上（chrono.ts）
+    const chrono = resolveChronos(state, dispatched.state);
+    const result = { state: chrono.state, events: [...dispatched.events, ...chrono.events] };
     const cities = settleCities(result.state, result.events);
     const faction = factionTriggers(cities.state, [...result.events, ...cities.events]);
     const points = actionPoints(faction.state, [...result.events, ...cities.events]);

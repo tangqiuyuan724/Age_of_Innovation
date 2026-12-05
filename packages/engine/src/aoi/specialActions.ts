@@ -1,18 +1,20 @@
 // 主行动"特殊行动"：橙色八边形，每轮一次，不用付任何东西。source 说明是哪一个：
 //  - "bonus:板块编号"：回合奖励板块上的，有 3 个：免费 1 铲改造并建造、免费建桥、任选学科前进 1 级
-//  - "competency:板块编号"：能力板块上的，现在只有"获得 4 能量"
+//    （过去与未来扩展再加一个：拿 1 个时间旅行板块并放下）
+//  - "competency:板块编号"：能力板块上的："获得 4 能量"；过去与未来扩展的"每座行会 1 分、1 金币"
 //  - "palace:板块编号"：宫殿板块上的，宫殿建好以后才能用。宫殿板块 3、4 要用 hex 说明对哪座建筑做
 //  - "innovation:板块编号"：创新板块上的，有 2 个：1 铲改造并建造、1 学者和 3 分
 //  - "faction"：派系板上的：哲学家 1 本任选颜色的书；通灵者 5 能量（DIY 6 能量），不算主行动
 //    （魔术师 DIY 的特殊行动是"做一个已经有人做过的能量行动"，写在 powerActions.ts）
 // 特殊行动随时能做（每轮一次），排出来的铲子、建桥、学科前进的决策都可以选放弃。
+import { chronoDecision } from "./chrono.js";
 import { BONUS_TILES } from "./content/bonusTiles.js";
 import { COMPETENCIES } from "./content/competencies.js";
 import { innovationDef, type InnovationDef } from "./content/innovations.js";
 import { PALACE_TILES, type PalaceSpecial } from "./content/palaceTiles.js";
 import { factionOf } from "./faction.js";
 import { activePalace } from "./palace.js";
-import { gainResources } from "./resources.js";
+import { gainResources, scaleBundle } from "./resources.js";
 import { checkMainAction, type Applied } from "./turn.js";
 import type {
     BonusTileId, CompetencyId, Decision, GameEvent, GameState, HexId, HexState, PlayerState, RuleError, Seat,
@@ -46,13 +48,18 @@ function factionSpecialOf(state: GameState, seat: Seat, source: string) {
     return source === "faction" ? factionOf(state, seat).special : undefined;
 }
 
+/** 能力板块上有没有特殊行动："4 能量"，过去与未来扩展的"每座行会 1 分 1 金币" */
+export function competencyHasSpecial(c: CompetencyId): boolean {
+    return COMPETENCIES[c].special !== undefined || COMPETENCIES[c].specialPerGuild !== undefined;
+}
+
 /** 这个来源有没有特殊行动 */
 function hasSpecial(state: GameState, seat: Seat, source: string): boolean {
     if (factionSpecialOf(state, seat, source) !== undefined) return true;
     const tile = bonusTileOf(state, seat, source);
     if (tile !== null) return BONUS_TILES[tile].special !== undefined;
     const competency = competencyOf(state, seat, source);
-    if (competency !== null) return COMPETENCIES[competency].special !== undefined;
+    if (competency !== null) return competencyHasSpecial(competency);
     if (palaceSpecialOf(state, seat, source) !== undefined) return true;
     return innovationSpecialOf(state, seat, source) !== undefined;
 }
@@ -119,8 +126,15 @@ export function applySpecialAction(state: GameState, seat: Seat, source: string,
         if (special === "spade") pending.push({ id, seat, kind: "spades", spades: 1, canBuild: true });
         if (special === "bridge") pending.push({ id, seat, kind: "bridge" });
         if (special === "level") pending.push({ id, seat, kind: "scienceLevels", levels: 1 });
+        if (special === "chrono") pending.push(chronoDecision(id, seat)); // 过去与未来扩展：拿 1 个时间旅行板块并放下
     } else if (competency !== null) {
-        gain(COMPETENCIES[competency].special!);
+        const def = COMPETENCIES[competency];
+        if (def.special !== undefined) gain(def.special);
+        if (def.specialPerGuild !== undefined) {
+            // 行会收入（过去与未来扩展）：自己每座行会（中立的也算）
+            const guilds = Object.values(state.hexes).filter((h) => h.structure?.owner === seat && h.structure.type === "guild").length;
+            if (guilds > 0) gain(scaleBundle(def.specialPerGuild, guilds));
+        }
     } else if (palace !== undefined) {
         if (palace.gain !== undefined) gain(palace.gain);
         if (palace.spades !== undefined) pending.push({ id, seat, kind: "spades", spades: palace.spades, canBuild: true });
