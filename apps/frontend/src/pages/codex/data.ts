@@ -7,7 +7,7 @@ import {
     PALACE_TILE_IDS, PALACE_TILE_INCOME, PLANNING_DISPLAYS, PLANNING_IDS, POWER_ACTION_COST, ROUND_SCORE_IDS,
     type FactionId, type PlanningId, type PowerActionId,
 } from "@aoi/engine/aoi";
-import { assetUrl } from "../../aoi/assets.ts";
+import { assetUrl, factionArt } from "../../aoi/assets.ts";
 import { TERRAIN_COLOR } from "../../aoi/colors.ts";
 import { describeBundle, factionAbilityLines } from "../../aoi/describe.ts";
 import {
@@ -99,7 +99,7 @@ const factions: CodexItem[] = FACTION_IDS.map((id) => {
     return {
         id, name: factionName(id), note: official.join("；"), lines: official, img: assetUrl("faction", id),
         versions: {
-            enhanced: { img: assetUrl("faction", id), lines: factionLines(id, { enhanced: true, diyBalance: false }) },
+            enhanced: { img: assetUrl(factionArt({ enhanced: true }, id), id), lines: factionLines(id, { enhanced: true, diyBalance: false }) },
             diy: { img: assetUrl("factionDiy", id), lines: factionLines(id, { enhanced: false, diyBalance: true }) },
         },
     };

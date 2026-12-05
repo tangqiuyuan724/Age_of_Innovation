@@ -7,6 +7,7 @@ import {
 import { TERRAIN_COLOR } from "./colors.ts";
 import { factionRulesText, factionTitle, palaceTitle } from "./describe.ts";
 import { BONUS_TILE_LABEL, DRAFT_CATEGORY_NAME, TERRAIN_NAME } from "./labels.ts";
+import { factionArt } from "./assets.ts";
 import { Art } from "./pieces.tsx";
 
 interface Props {
@@ -157,7 +158,7 @@ function ItemButton({ item, can, pick, children }: ItemButtonProps) {
 
 /** 派系板：开了"DIY 平衡"用开局工具里的 DIY 派系板，否则用官方的；鼠标悬停显示这局的派系能力 */
 export function FactionCard({ id, options }: { id: FactionId; options: SetupOptions }) {
-    return <Art kind={options.diyBalance === true ? "factionDiy" : "faction"} id={id} alt={factionTitle(id, options)} className="setup-faction" />;
+    return <Art kind={factionArt(options, id)} id={id} alt={factionTitle(id, options)} className="setup-faction" />;
 }
 
 /** 规划板的小卡片（家园地形 + 规划板上的特殊之处），轮抽时用，比整张规划板小、好认 */

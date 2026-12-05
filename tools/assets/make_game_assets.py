@@ -176,6 +176,7 @@ ASSETS: dict[str, list[tuple[str, str]]] = {
 MAX_SIZE: dict[str, tuple[int, int]] = {
     "faction": (520, 520),
     "factionDiy": (750, 750),
+    "factionEnhanced": (520, 520),
     "competency": (260, 260),
     "planning": (1400, 1400),
     "palace": (400, 400),
@@ -607,6 +608,30 @@ def make_diy_factions(save: Callable[[str, str, Image.Image], None], missing: li
         save("factionDiy", faction, img)
 
 
+# ---------- 派系强化包：官方素材-种族修正.pdf 里改过的 3 块派系板 ----------
+# PDF 先渲染成图（300 dpi），只裁派系板本体（不含德文名字栏），放在 素材/expansions/种族修正/<派系>.png。
+# 这里把它缩放后贴到官方派系板名字栏下面，名字栏还用中文版的，大小、位置和官方派系板完全一样
+ENHANCED_DIR = ROOT / "素材" / "expansions" / "种族修正"
+ENHANCED_FACTIONS = ["moles", "navigators", "illusionists"]
+# 官方派系板（520 × 352）上，名字栏下面的板子本体从第 58 行开始
+FACTION_BODY_TOP = 58 / 352
+
+
+def make_enhanced_factions(save: Callable[[str, str, Image.Image], None], missing: list[str]) -> None:
+    suffixes = dict(ASSETS["faction"])
+    for faction in ENHANCED_FACTIONS:
+        body_path = ENHANCED_DIR / f"{faction}.png"
+        src = find(suffixes[faction])
+        if not body_path.is_file() or src is None:
+            missing.append(f"素材/expansions/种族修正/{faction}.png：派系强化包的派系板")
+            continue
+        with Image.open(src) as official, Image.open(body_path) as body:
+            board = official.convert("RGBA")
+            top = round(board.height * FACTION_BODY_TOP)
+            board.paste(body.convert("RGBA").resize((board.width, board.height - top), Image.Resampling.LANCZOS), (0, top))
+            save("factionEnhanced", faction, board)
+
+
 # ---------- 过去与未来扩展 ----------
 # 派系板：素材/expansions/扩展种族.jpg，2 列 3 行，每块顶上带名字（和基础派系板一样）。
 # 蜻蜓人、未来人的专属板块：素材/expansions/大创扩高清：A3尺寸.png（官方扩展的整张配件图，白底）。
@@ -720,6 +745,7 @@ def main() -> int:
     make_city_tiles(save, missing)
     make_skins(save, missing)
     make_diy_factions(save, missing)
+    make_enhanced_factions(save, missing)
     make_brand(save, missing)
     make_planning_cards(save, missing)
     make_expansion(save, missing)

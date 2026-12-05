@@ -4,7 +4,7 @@
 import { create } from "zustand";
 
 export type AssetKind =
-    | "faction" | "factionDiy" | "planning" | "planningCard" | "competency" | "palace" | "bonus" | "bookAction"
+    | "faction" | "factionDiy" | "factionEnhanced" | "planning" | "planningCard" | "competency" | "palace" | "bonus" | "bookAction"
     | "roundScore" | "finalRound" | "marker" | "book" | "board" | "terrain" | "powerAction" | "cityTile" | "innovation" | "innovationDiy"
     | "brand" | "token";
 
@@ -16,6 +16,19 @@ export function assetUrl(kind: AssetKind, id: string | number): string {
 /** 创新板块的图：开了"DIY 平衡"用 DIY 版（innovationDiy），没开用基础版（innovation） */
 export function innovationArt(options: { diyBalance?: boolean }): "innovation" | "innovationDiy" {
     return options.diyBalance === true ? "innovationDiy" : "innovation";
+}
+
+/** 派系强化包改了派系板的派系（官方素材-种族修正.pdf 里的 3 块）：只有它们有 factionEnhanced 的图 */
+const ENHANCED_ART: readonly string[] = ["moles", "navigators", "illusionists"];
+
+/**
+ * 派系板的图：开了"DIY 平衡"用 DIY 版（factionDiy）；只开"派系强化包"时，改过的 3 个派系用种族修正版（factionEnhanced）；
+ * 别的用官方的（faction）
+ */
+export function factionArt(options: { enhanced?: boolean; diyBalance?: boolean }, faction: string): "faction" | "factionDiy" | "factionEnhanced" {
+    if (options.diyBalance === true) return "factionDiy";
+    if (options.enhanced === true && ENHANCED_ART.includes(faction)) return "factionEnhanced";
+    return "faction";
 }
 
 /** 加载失败的图片地址。有一个就在页面顶上提示一次 */
