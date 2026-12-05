@@ -92,6 +92,7 @@ const REASON: Record<string, string> = {
     finalChrono: "终局计分：版图上的时间旅行板块",
     palaceLevels: "宫殿板块：学科每前进 1 级 1 分",
     competencyCity: "能力板块：组成城市",
+    innovationCity: "创新板块「老桥」：城里的桥",
 };
 
 /** 解锁拿掉叉的那一格写成人看的名字 */
@@ -164,7 +165,7 @@ export function describeDecision(d: Decision, name: (seat: Seat) => string): str
         case "spades":
             if (d.spades === 0) return "免费建一座工坊（建在可达范围内的家园地形上，不花钱）";
             return `使用 ${d.spades} 把免费铲子${d.canBuild ? (d.freeWorkshop === true ? "，可以顺带建工坊（工坊不花钱）" : "，可以顺带建工坊") : ""}`;
-        case "bridge": return "选择桥的位置";
+        case "bridge": return d.neutral === true ? "建一座白桥（创新板块「老桥」，不占自己 3 座桥的名额）：选择位置" : "选择桥的位置";
         case "scienceLevels": return `选择一门学科前进 ${d.levels} 级`;
         case "competency": return "选择一个能力板块";
         case "palaceTile": return "选择一个宫殿板块";

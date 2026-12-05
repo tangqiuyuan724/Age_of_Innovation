@@ -6,6 +6,7 @@ import { competencyOptions } from "./competency.js";
 import { DISCIPLINES, INNOVATION_COINS_WITHOUT_PALACE, MAX_INNOVATIONS } from "./constants.js";
 import { innovationDef, type InnovationCount, type InnovationDef } from "./content/innovations.js";
 import { PLANNING_DISPLAYS } from "./content/planning.js";
+import { structurePower } from "./city.js";
 import { groupHexes, isAdjacent } from "./map.js";
 import { geometryOf, structuresOf } from "./reach.js";
 import { addBundles, gainResources, negateBundle, payResources } from "./resources.js";
@@ -113,6 +114,13 @@ export function innovationCount(state: GameState, seat: Seat, count: InnovationC
         }
         case "building":
             return own.length;
+        case "largestGroup": {
+            const geo = geometryOf(state);
+            const bridges = state.bridges.filter((b) => b.owner === seat);
+            return Math.max(0, ...groupHexes(own, (a, b) => isAdjacent(geo, bridges, a, b)).map((g) => g.length));
+        }
+        case "power":
+            return own.reduce((sum, h) => sum + structurePower(state.hexes[h].structure!), 0);
     }
 }
 
@@ -154,6 +162,8 @@ export function innovationBonus(state: GameState, seat: Seat, tile: InnovationId
         player = { ...player, power: [player.power[0], player.power[1], player.power[2] + (def.tokens ?? 3)] };
     }
     if (def.neutral !== undefined) next.push({ id: `${id}-neutral`, seat, kind: "neutralBuilding", structure: def.neutral });
+    // 老桥（过去与未来扩展）：建一座白桥，不占名额；没地方建可以放弃
+    if (def.bonusExtra === "whiteBridge") next.push({ id: `${id}-bridge`, seat, kind: "bridge", neutral: true });
     if (def.bonusExtra === "competency") {
         const options = competencyOptions(state, seat);
         if (options.length > 0) next.push({ id: `${id}-competency`, seat, kind: "competency", options });

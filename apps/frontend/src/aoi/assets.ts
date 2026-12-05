@@ -13,8 +13,12 @@ export function assetUrl(kind: AssetKind, id: string | number): string {
     return `/game-assets/${kind}/${id}.webp`;
 }
 
-/** 创新板块的图：开了"DIY 平衡"用 DIY 版（innovationDiy），没开用基础版（innovation） */
-export function innovationArt(options: { diyBalance?: boolean }): "innovation" | "innovationDiy" {
+/** 过去与未来扩展的创新板块只有一个版本，图放在 innovation 里 */
+const EXPANSION_INNOVATION_ART: readonly string[] = ["ponteVecchio", "metropolis", "constitution"];
+
+/** 创新板块的图：开了"DIY 平衡"用 DIY 版（innovationDiy），没开用基础版（innovation）；扩展的 3 块都用 innovation */
+export function innovationArt(options: { diyBalance?: boolean }, tile?: string): "innovation" | "innovationDiy" {
+    if (tile !== undefined && EXPANSION_INNOVATION_ART.includes(tile)) return "innovation";
     return options.diyBalance === true ? "innovationDiy" : "innovation";
 }
 

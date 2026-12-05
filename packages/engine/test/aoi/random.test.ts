@@ -71,8 +71,8 @@ function checkInvariants(state: GameState, label: string) {
         const onBoard = DISCIPLINES.reduce((n, d) => n + state.board.scholarSpaces[d].filter((s) => s === p.seat).length, 0);
         const onChrono = Object.values(state.hexes).filter((h) => h.chrono === p.seat).length;
         expect(p.scholars + p.scholarsInSupply + onBoard + onChrono, `${who} 的学者数不对`).toBe(SCHOLARS_TOTAL);
-        // 桥：手上 + 地图上 = 3
-        const bridges = state.bridges.filter((b) => b.owner === p.seat).length;
+        // 桥：手上 + 地图上的木桥 = 3（白桥不占名额）
+        const bridges = state.bridges.filter((b) => b.owner === p.seat && b.neutral !== true).length;
         expect(p.bridges + bridges, `${who} 的桥数不对`).toBe(BRIDGES_TOTAL);
     }
     // 解锁（扩展）：大家手上的加起来不超过 9 个，谁手上都不是负数

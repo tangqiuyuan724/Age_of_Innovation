@@ -1,4 +1,4 @@
-// 18 种创新板块。开局按人数摆在创新展示区的上半部分（layInnovations），研发时付书（没建宫殿再加 5 金币）拿走。
+// 18 种创新板块（过去与未来扩展再加 3 种）。开局按人数摆在创新展示区的上半部分（layInnovations），研发时付书（没建宫殿再加 5 金币）拿走。
 // 两套数值：INNOVATIONS 是 DIY 平衡版（你给的新版板块截图，开了"DIY 平衡"开关才用）；
 // Images 里 85~102 号扫描图是基础版（规则书附录里的数值，不开 DIY 开关时用），有 11 块和 DIY 不一样，写在 INNOVATIONS_BASE 里。
 // innovationDef(id, options) 按开关挑哪一套。
@@ -11,6 +11,12 @@ export const INNOVATION_IDS: readonly InnovationId[] = [
     "university", "monument", "guild", "deusExMachina", "tradingRoutes", "professors",
     "communications", "architecture", "steamPower", "leagueOfCities", "sewerage", "census",
 ];
+
+/** 过去与未来扩展的 3 块创新板块（只有一个版本，开不开"DIY 平衡"都一样）。开了扩展才和基础的一起洗 */
+export const EXPANSION_INNOVATION_IDS: readonly InnovationId[] = ["ponteVecchio", "metropolis", "constitution"];
+
+/** 所有创新板块（基础 + 扩展） */
+export const ALL_INNOVATION_IDS: readonly InnovationId[] = [...INNOVATION_IDS, ...EXPANSION_INNOVATION_IDS];
 
 // ---------- 展示区 ----------
 
@@ -51,8 +57,10 @@ export function layInnovations(order: readonly InnovationId[], playerCount: numb
  *  - bridge：几座桥连着自己的建筑（一头连着就算）
  *  - group：建筑分成几组（直接相邻、过桥连在一起的算一组）
  *  - building：一共几座建筑
+ *  - largestGroup：最大一组有几座建筑（分组和上面一样）（过去与未来扩展"大都会"）
+ *  - power：自己所有建筑的能量值加起来（附楼 +1）（过去与未来扩展"宪法"）
  */
-export type InnovationCount = "school" | "workshop" | "cityTile" | "topTwoLevels" | "bridge" | "group" | "building";
+export type InnovationCount = "school" | "workshop" | "cityTile" | "topTwoLevels" | "bridge" | "group" | "building" | "largestGroup" | "power";
 
 /** 一种创新板块的效果。没有的项不写 */
 export interface InnovationDef {
@@ -70,8 +78,9 @@ export interface InnovationDef {
      *  - levelsPerShape：地图上有几种不同形状的建筑，就任选学科前进几次，每次 1 级
      *  - tracks：航行轨、改造轨各免费前进 1 格，照常拿奖励
      *  - powerTokens：碗 III 里加 tokens 个能量指示物
+     *  - whiteBridge：免费建一座白桥（不占自己 3 座桥的名额）（过去与未来扩展"老桥"）
      */
-    bonusExtra?: "competency" | "levelsEach" | "levelsPerShape" | "tracks" | "powerTokens";
+    bonusExtra?: "competency" | "levelsEach" | "levelsPerShape" | "tracks" | "powerTokens" | "whiteBridge";
     /** powerTokens 加几个能量指示物（宫殿：DIY 版 3 个，基础版 2 个） */
     tokens?: number;
     /** levelsEach 每门学科前进几级（机械神：DIY 版 2 级，基础版扭转乾坤 1 级） */
@@ -85,6 +94,11 @@ export interface InnovationDef {
     pass?: { building: StructureType; each?: number; tiers?: [number, number][] };
     /** 特殊行动（每轮一次，不用付东西）：获得这些 / 一次带这么多把免费铲子的改造并建造 */
     special?: { gain?: ResourceBundle; spades?: number };
+    /**
+     * 老桥（过去与未来扩展）：组城时自己的每座桥算能量值 1（不算座数）；
+     * 每组成一座城市，城里的每座桥（至少一头是这座城市的建筑，另一头是空地也算）：coins 金币、任选一门学科前进 levels 级
+     */
+    bridgeCity?: { coins: number; levels: number };
 }
 
 export const INNOVATIONS: Record<InnovationId, InnovationDef> = {
@@ -106,6 +120,10 @@ export const INNOVATIONS: Record<InnovationId, InnovationDef> = {
     leagueOfCities: { id: "leagueOfCities", points: { count: "cityTile", each: 6 } },
     sewerage: { id: "sewerage", points: { count: "workshop", each: 2 } },
     census: { id: "census", points: { count: "building", tiers: [[13, 24], [11, 18], [9, 12]] } },
+    // 过去与未来扩展
+    ponteVecchio: { id: "ponteVecchio", bonusExtra: "whiteBridge", bridgeCity: { coins: 2, levels: 2 } },
+    metropolis: { id: "metropolis", points: { count: "largestGroup", tiers: [[8, 24], [7, 18], [6, 12]] } },
+    constitution: { id: "constitution", points: { count: "power", each: 1 } },
 };
 
 /**

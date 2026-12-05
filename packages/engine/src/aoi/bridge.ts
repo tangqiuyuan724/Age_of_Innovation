@@ -44,12 +44,20 @@ export function validateBridge(state: GameState, seat: Seat, a: HexId, b: HexId)
     if (hasBridge(state, a, b)) return "invalid-choice";
     const own = reachOrigins(state, seat); // 自己的建筑和时间旅行板块
     if (!own.includes(a) && !own.includes(b)) return "no-own-building";
-    if (state.players[seat].bridges === 0) return "limit-reached";
+    if (d.neutral !== true && state.players[seat].bridges === 0) return "limit-reached"; // 白桥不占名额
     return null;
 }
 
 /** 建桥，决策移出队列。调用前先用 validateBridge 检查 */
 export function applyBridge(state: GameState, seat: Seat, a: HexId, b: HexId): Applied {
+    const d = state.pending[0];
+    if (d.kind === "bridge" && d.neutral === true) {
+        // 白桥（创新板块"老桥"）：不从手上的 3 座桥里拿
+        return {
+            state: { ...state, bridges: [...state.bridges, { owner: seat, a, b, neutral: true }], pending: state.pending.slice(1) },
+            events: [{ type: "bridgeBuilt", seat, a, b }],
+        };
+    }
     return {
         state: {
             ...state,

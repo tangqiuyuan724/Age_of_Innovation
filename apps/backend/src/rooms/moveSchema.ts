@@ -7,7 +7,7 @@
 import z from "zod";
 import {
     ALL_BONUS_TILE_IDS, ALL_BOOK_ACTION_IDS, ALL_CITY_TILE_IDS, ALL_COMPETENCY_IDS, CONVERSIONS, DISCIPLINES, FACTION_IDS,
-    INNOVATION_IDS, POWER_ACTION_COST, TERRAIN_WHEEL, UPGRADE_FROM,
+    ALL_INNOVATION_IDS, POWER_ACTION_COST, TERRAIN_WHEEL, UPGRADE_FROM,
     type ConversionId, type Move, type PowerActionId,
 } from "@aoi/engine/aoi";
 
@@ -80,7 +80,7 @@ export const MoveSchema = z.discriminatedUnion("t", [
     z.object({ t: z.literal("upgrade"), hex: HexId, to: z.enum(UPGRADE_TO) }),
     z.object({ t: z.literal("advanceTrack"), track: z.enum(["sailing", "terraforming"]) }),
     z.object({ t: z.literal("sendScholar"), discipline: Discipline, space: z.union([z.number().int().min(0).max(3), z.literal("return")]) }),
-    z.object({ t: z.literal("developInnovation"), tile: z.enum(INNOVATION_IDS), books: Books }),
+    z.object({ t: z.literal("developInnovation"), tile: z.enum(ALL_INNOVATION_IDS), books: Books }),
     z.object({ t: z.literal("powerAction"), id: z.enum(POWER_ACTION_IDS), occupied: z.boolean().optional() }),
     z.object({ t: z.literal("bookAction"), id: z.enum(ALL_BOOK_ACTION_IDS), books: Books, hex: HexId.optional() }),
     z.object({ t: z.literal("specialAction"), source: z.string().max(40), hex: HexId.optional() }),

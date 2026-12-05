@@ -5,7 +5,7 @@
 // 所有类型都必须能直接 JSON 序列化：不用 class、Map、Set、Date。
 // ============================================================
 
-export const CONTRACT_VERSION = 23;
+export const CONTRACT_VERSION = 24;
 
 // ---------- 基础 ----------
 
@@ -89,7 +89,11 @@ export type InnovationId =
     | "steamPower"     // 蒸汽动力：1 学者，航行轨、改造轨各免费前进 1 格
     | "leagueOfCities" // 城市联盟：每个城市板块 6 分
     | "sewerage"       // 排水系统：每座工坊 2 分
-    | "census";        // 人口普查：9~10 / 11~12 / 13+ 座建筑得 12 / 18 / 24 分
+    | "census"         // 人口普查：9~10 / 11~12 / 13+ 座建筑得 12 / 18 / 24 分
+    // ---- 过去与未来扩展 ----
+    | "ponteVecchio"   // 老桥：立即建一座白桥；组城时自己的桥各算能量值 1；组城后城里每座桥 2 金币、任选一门学科前进 2 级
+    | "metropolis"     // 大都会：最大一组建筑 6 / 7 / 8+ 座得 12 / 18 / 24 分
+    | "constitution";  // 宪法：自己所有建筑的能量值加起来，多少就得多少分
 /** 12 种能力板块（每种 4 张）。效果见 content/competencies.ts。顺序和图片编号 #1~#12 一样 */
 export type CompetencyId =
     | "incomeBookPower"   // #1 收入：1 本任选颜色的书、1 能量
@@ -259,6 +263,8 @@ export interface Bridge {
     owner: Seat;
     a: HexId;
     b: HexId;
+    /** 白桥（过去与未来扩展创新板块"老桥"给的中立桥）：不占自己 3 座桥的名额，别的和木桥一样。木桥不写这一项 */
+    neutral?: true;
 }
 
 export interface City {
@@ -528,7 +534,7 @@ export type Decision =
      */
     // built：这次免费铲子已经在前面一格建过工坊了（剩下的铲子不能再建，但还能付工具改到家园地形）
     | (DecisionBase & { kind: "spades"; spades: number; canBuild: boolean; flown?: boolean; tunneled?: boolean; freeWorkshop?: boolean; built?: boolean })
-    | (DecisionBase & { kind: "bridge" })   // 建桥
+    | (DecisionBase & { kind: "bridge"; neutral?: true })   // 建桥；neutral：建的是白桥（创新板块"老桥"），不占名额
     | (DecisionBase & { kind: "scienceLevels"; levels: number })    // 选科学轨前进
     | (DecisionBase & { kind: "competency"; options: CompetencyId[] })  // 选能力板块
     | (DecisionBase & { kind: "palaceTile"; options: PalaceTileId[] })  // 选宫殿板块

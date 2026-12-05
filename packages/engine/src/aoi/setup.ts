@@ -12,7 +12,7 @@ import { BOOK_ACTION_IDS, EXPANSION_BOOK_ACTION_IDS } from "./content/tiles.js";
 import { FINAL_ROUND_SCORE_IDS, ROUND_SCORE_IDS, pickFinalRoundScore, pickRoundScores } from "./content/roundScores.js";
 import { ALL_CITY_TILE_IDS, CITY_TILE_COPIES, CITY_TILE_IDS } from "./content/cityTiles.js";
 import { COMPETENCY_IDS, EXPANSION_COMPETENCY_IDS, layCompetencies } from "./content/competencies.js";
-import { INNOVATION_IDS, layInnovations } from "./content/innovations.js";
+import { EXPANSION_INNOVATION_IDS, INNOVATION_IDS, layInnovations } from "./content/innovations.js";
 import { occupiedError } from "./chrono.js";
 import { competencyOptions } from "./competency.js";
 import { factionOf } from "./faction.js";
@@ -97,7 +97,7 @@ export function createGame(options: SetupOptions, seed: string): GameState {
     const competencyGrid = layCompetencies(competencyOrder);
     const competenciesOut = competencyOrder.slice(COMPETENCY_SLOTS);
     // 创新板块最后洗：放在别的东西后面，同一个种子开出来的局别的地方都和以前一样
-    const innovationDisplay = layInnovations(take(INNOVATION_IDS), n);
+    const innovationDisplay = layInnovations(take(expansion ? [...INNOVATION_IDS, ...EXPANSION_INNOVATION_IDS] : INNOVATION_IDS), n);
     // 双人局再抽一块区域计分板块，摆好中立派系（twoPlayer.ts）。放在最后抽，3~5 人局开出来的和以前一样
     const neutral = n === 2 ? neutralFaction(take(AREA_SCORE_TILES)[0], roundScores) : null;
 

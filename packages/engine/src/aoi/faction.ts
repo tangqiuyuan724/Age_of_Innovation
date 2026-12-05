@@ -7,6 +7,7 @@
 import { competencyOptions, competencyPosition } from "./competency.js";
 import { BUILDINGS_TOTAL } from "./constants.js";
 import { COMPETENCIES } from "./content/competencies.js";
+import { innovationDef } from "./content/innovations.js";
 import { factionDef, type FactionDef } from "./content/factions.js";
 import { gainResources, scaleBundle } from "./resources.js";
 import { geometryOf } from "./reach.js";
@@ -97,7 +98,7 @@ export function workshopsOnMap(state: GameState, seat: Seat): number {
 
 /**
  * 组成城市时的派系能力：任选学科前进几次、几本任选颜色的书（猫人族）；几能量，再来一次改造并建造（蜥蜴）。
- * 能力板块"建城"（过去与未来扩展）的 4 分、1 本书也在这里给。
+ * 能力板块"建城"的 4 分、1 本书，创新板块"老桥"城里每座桥的金币和学科（过去与未来扩展）也在这里给。
  * 地图上组成城市时由 factionTriggers 调用；宫殿板块 11 直接拿城市板块（算组成了一座城市，cityId 是 -1）时由 palaceBonus 调用。
  * 要选的排在这座城市"选城市板块"的决策后面
  */
@@ -115,7 +116,18 @@ export function factionCityRewards(state: GameState, seat: Seat, cityId: number,
         events.push({ type: "resources", seat, delta: reward, reason: "competencyCity" });
         if (gained.bookChoices > 0) decisions.push({ id: `${id}-${c}-books`, seat, kind: "bookColor", count: gained.bookChoices });
     }
-    if (events.length === 0 && Object.keys(def).length === 0) return { state, events: [] };
+    // 创新板块"老桥"（过去与未来扩展）：城里的每座桥（至少一头是这座城市的建筑，另一头是空地也算）2 金币、任选一门学科前进 2 级
+    const city = state.cities.find((c) => c.id === cityId);
+    for (const i of player.innovations) {
+        const reward = innovationDef(i, state.options).bridgeCity;
+        if (reward === undefined || city === undefined) continue;
+        const n = state.bridges.filter((b) => b.owner === seat && (city.hexes.includes(b.a) || city.hexes.includes(b.b))).length;
+        if (n === 0) continue;
+        player = { ...player, coins: player.coins + reward.coins * n };
+        events.push({ type: "resources", seat, delta: { coins: reward.coins * n }, reason: "innovationCity" });
+        for (let k = 0; k < n; k++) decisions.push({ id: `${id}-${i}-${k}`, seat, kind: "scienceLevels", levels: reward.levels });
+    }
+    if (events.length === 0 && decisions.length === 0 && Object.keys(def).length === 0) return { state, events: [] };
     for (let i = 0; i < (def.levels ?? 0); i++) {
         decisions.push({ id: `${id}-level-${i}`, seat, kind: "scienceLevels", levels: 1 });
     }

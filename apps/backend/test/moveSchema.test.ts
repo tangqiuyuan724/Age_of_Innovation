@@ -126,6 +126,16 @@ describe("MoveSchema：指令的格式检查", () => {
         for (const move of bad) expect(MoveSchema.safeParse(move).success, JSON.stringify(move)).toBe(false);
     });
 
+    it("过去与未来扩展的创新板块（M6-4）", () => {
+        const good: Move[] = [
+            { t: "developInnovation", tile: "ponteVecchio", books: { banking: 2, law: 3 } },
+            { t: "developInnovation", tile: "metropolis", books: { law: 5 } },
+            { t: "developInnovation", tile: "constitution", books: { medicine: 5 } },
+        ];
+        for (const move of good) expect(MoveSchema.parse(move)).toEqual(move);
+        expect(MoveSchema.safeParse({ t: "developInnovation", tile: "oldBridge", books: { law: 5 } }).success).toBe(false);
+    });
+
     it("放附楼、放中立建筑（或者不放）", () => {
         const good: Move[] = [
             { t: "placeAnnex", hex: "C6" },

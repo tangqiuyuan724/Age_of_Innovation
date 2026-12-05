@@ -175,6 +175,10 @@ export const INNOVATION_LABEL: Record<InnovationId, { name: string; text: string
     leagueOfCities: { name: "城市联盟", text: "立即：每个城市板块 6 分" },
     sewerage: { name: "排水系统", text: "立即：每座工坊 2 分" },
     census: { name: "人口普查", text: "立即：建筑一共 9~10 / 11~12 / 13 座以上，得 12 / 18 / 24 分" },
+    // 过去与未来扩展（只有一个版本）
+    ponteVecchio: { name: "老桥", text: "立即：免费建一座白桥（不占自己 3 座桥的名额，别的和木桥一样）；组城时自己的每座桥算 1 点能量值（不算座数）；以后每组成一座城市，城里每座桥：2 金币，任选一门学科前进 2 级" },
+    metropolis: { name: "大都会", text: "立即：最大的一组建筑（相邻、过桥连着的算一组）有 6 / 7 / 8 座以上，得 12 / 18 / 24 分" },
+    constitution: { name: "宪法", text: "立即：自己所有建筑的能量值加起来（附楼 +1），有多少得多少分" },
 };
 
 /** 基础版（没开"DIY 平衡"时用）和 DIY 版不一样的：名字照基础版扫描图上印的，效果照引擎的 INNOVATIONS_BASE */

@@ -112,9 +112,9 @@ export function PlayerBoard({ p, name, isMe, options, income, incomeNote, bonus 
                 {p.innovations.map((tile, i) => (
                     <g key={tile}>
                         <title>{innovationTitle(tile, options)}</title>
-                        <image href={assetUrl(innovationArt(options), tile)} {...xywh(INNOVATION_SLOTS[i])} preserveAspectRatio="xMidYMid meet" className="pboard-innov" />
-                        {specialUsed(p, innovationArt(options), tile) && <UsedXSvg kind={innovationArt(options)} id={tile} box={INNOVATION_SLOTS[i]} />}
-                        <SpecialHotSvg p={p} kind={innovationArt(options)} id={tile} box={INNOVATION_SLOTS[i]} />
+                        <image href={assetUrl(innovationArt(options, tile), tile)} {...xywh(INNOVATION_SLOTS[i])} preserveAspectRatio="xMidYMid meet" className="pboard-innov" />
+                        {specialUsed(p, innovationArt(options, tile), tile) && <UsedXSvg kind={innovationArt(options, tile)} id={tile} box={INNOVATION_SLOTS[i]} />}
+                        <SpecialHotSvg p={p} kind={innovationArt(options, tile)} id={tile} box={INNOVATION_SLOTS[i]} />
                     </g>
                 ))}
 

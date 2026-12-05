@@ -1,5 +1,6 @@
 import { CITY_MIN_BUILDINGS, CITY_MIN_POWER, DISCIPLINES, STRUCTURE_POWER } from "./constants.js";
 import { ALL_CITY_TILE_IDS, CITY_TILES } from "./content/cityTiles.js";
+import { innovationDef } from "./content/innovations.js";
 import { PALACE_TILES } from "./content/palaceTiles.js";
 import { activePalace } from "./palace.js";
 import { groupHexes, isAdjacent, neighbors } from "./map.js";
@@ -31,13 +32,24 @@ function freeStructures(hexes: Record<HexId, HexState>, seat: Seat): HexId[] {
         .sort();
 }
 
+/** 连着这组格子的桥：至少一头在这组里（另一头是空地也算） */
+export function bridgesWithin(bridges: Bridge[], group: HexId[]): Bridge[] {
+    return bridges.filter((b) => group.includes(b.a) || group.includes(b.b));
+}
+
+/** 组城时自己的每座桥算几点能量值：有创新板块"老桥"（过去与未来扩展）1，没有 0 */
+export function cityBridgePower(state: GameState, seat: Seat): number {
+    return state.players[seat].innovations.some((i) => innovationDef(i, state.options).bridgeCity !== undefined) ? 1 : 0;
+}
+
 /**
  * 这一组建筑满不满足组城条件：能量值合计 ≥ minPower，且座数 ≥ 要求：
- * 一般 4 座；组里有大学 3 座；组里有纪念碑 2 座
+ * 一般 4 座；组里有大学 3 座；组里有纪念碑 2 座。
+ * bridgePower：连着这组的每座桥（至少一头在组里）另算几点能量值（老桥），桥不算座数
  */
-function isCityGroup(hexes: Record<HexId, HexState>, group: HexId[], minPower: number): boolean {
+function isCityGroup(hexes: Record<HexId, HexState>, group: HexId[], minPower: number, bridges: Bridge[] = [], bridgePower = 0): boolean {
     const structures = group.map((id) => hexes[id].structure!);
-    const power = structures.reduce((sum, s) => sum + structurePower(s), 0);
+    const power = structures.reduce((sum, s) => sum + structurePower(s), 0) + bridgePower * bridgesWithin(bridges, group).length;
     const count = structures.reduce((sum, s) => sum + structureCount(s), 0);
     let required = CITY_MIN_BUILDINGS;
     if (structures.some((s) => s.type === "university")) required = 3;
@@ -55,9 +67,10 @@ export function findCityCandidate(
     bridges: Bridge[],
     seat: Seat,
     minPower = CITY_MIN_POWER,
+    bridgePower = 0,
 ): HexId[] | null {
     const groups = groupHexes(freeStructures(hexes, seat), (a, b) => isAdjacent(geo, bridges, a, b));
-    return groups.find((group) => isCityGroup(hexes, group, minPower)) ?? null;
+    return groups.find((group) => isCityGroup(hexes, group, minPower, bridges, bridgePower)) ?? null;
 }
 
 /** 组成城市要多少能量值：平常 7，宫殿板块 8 只要 6（M3-2） */
@@ -97,7 +110,7 @@ export function riverCityOptions(state: GameState, seat: Seat): HexId[] {
         .map((h) => h.id)
         .filter((river) => {
             const group = riverGroup(geo, state.hexes, bridges, seat, river);
-            return group !== null && isCityGroup(state.hexes, group, cityMinPower(p));
+            return group !== null && isCityGroup(state.hexes, group, cityMinPower(p), bridges, cityBridgePower(state, seat));
         });
 }
 
@@ -170,7 +183,8 @@ export function updateCities(state: GameState, seat: Seat): Applied {
     // 2. 组成新的城市
     const events: GameEvent[] = [];
     const decisions: Decision[] = [];
-    let group = findCityCandidate(geo, hexes, bridges, seat, minPower);
+    const bridgePower = cityBridgePower(state, seat);
+    let group = findCityCandidate(geo, hexes, bridges, seat, minPower, bridgePower);
     while (group !== null) {
         const id = cities.length;
         hexes = joinCity(hexes, group, id);
@@ -178,7 +192,7 @@ export function updateCities(state: GameState, seat: Seat): Applied {
         events.push({ type: "cityFounded", seat, cityId: id, hexes: group });
         const tile = cityTileDecision(state, seat, id);
         if (tile !== null) decisions.push(tile);
-        group = findCityCandidate(geo, hexes, bridges, seat, minPower);
+        group = findCityCandidate(geo, hexes, bridges, seat, minPower, bridgePower);
     }
 
     if (hexes === state.hexes) return { state, events: [] };

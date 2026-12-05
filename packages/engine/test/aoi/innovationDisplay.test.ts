@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-    INNOVATIONS, INNOVATION_IDS, PLANNING_DISPLAYS, PLANNING_IDS, createGame, innovationCosts, layInnovations,
+    ALL_INNOVATION_IDS, INNOVATIONS, INNOVATION_IDS, PLANNING_DISPLAYS, PLANNING_IDS, createGame, innovationCosts, layInnovations,
     type BookColor, type SetupOptions,
 } from "../../src/aoi/index.ts";
 
@@ -10,9 +10,9 @@ function total(books: Partial<Record<BookColor, number>>): number {
 }
 
 describe("数据", () => {
-    it("18 种，不重复；效果表里每种都有，编号和键一样", () => {
+    it("18 种，不重复；效果表里每种都有（加上扩展的 3 种），编号和键一样", () => {
         expect(new Set(INNOVATION_IDS).size).toBe(18);
-        expect(Object.keys(INNOVATIONS).sort()).toEqual([...INNOVATION_IDS].sort());
+        expect(Object.keys(INNOVATIONS).sort()).toEqual([...ALL_INNOVATION_IDS].sort());
         for (const id of INNOVATION_IDS) expect(INNOVATIONS[id].id).toBe(id);
     });
     it("6 种给中立建筑，形状各不一样", () => {

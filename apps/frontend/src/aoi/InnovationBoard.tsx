@@ -116,7 +116,7 @@ export function InnovationBoard({ state, name, actor = null, picking }: Props) {
                         // 已经被人研发走了：板块画成灰暗的，上面放研发者的派系头像和名字
                         const owner = state.players[takenBy];
                         const color = owner ? TERRAIN_COLOR[owner.homeTerrain] : "#888888";
-                        const url = assetUrl(innovationArt(state.options), tile);
+                        const url = assetUrl(innovationArt(state.options, tile), tile);
                         return (
                             <g key={tile} className="innov-taken">
                                 <title>{`${name(takenBy)}研发了：${innovationTitle(tile, state.options)}`}</title>
@@ -133,7 +133,7 @@ export function InnovationBoard({ state, name, actor = null, picking }: Props) {
                     const text = `${innovationTitle(tile, state.options)}。研发：${costText}`;
                     const can = picking !== null && picking.tiles.includes(tile);
                     const picked = picking?.selected === tile;
-                    const url = assetUrl(innovationArt(state.options), tile);
+                    const url = assetUrl(innovationArt(state.options, tile), tile);
                     return (
                         <g
                             key={tile}
