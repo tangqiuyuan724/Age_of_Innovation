@@ -111,11 +111,12 @@ function Holdings({ p, color, status, on, area, base, note, bonus }: {
                     <PowerIcon size={16} />
                     <b className="num"><AnimatedNumber value={p.power[0]} /></b><b className="num"><AnimatedNumber value={p.power[1]} /></b><b className="num pcard-power-ready"><AnimatedNumber value={p.power[2]} /></b>
                 </span>
+                {/* 第 1 排：能量、钥匙、桥；第 2 排：工具（靠右，正好在碗 III 的能量下面）、金币、学者 */}
                 <span title="钥匙"><KeyIcon size={16} /><b className="num"><AnimatedNumber value={p.keys} /></b></span>
-                <span title="工具"><ToolIcon size={16} /><b className="num"><AnimatedNumber value={p.tools} /></b></span>
+                <span title="还没用的桥"><BridgeIcon color={color} size={22} /><b className="num"><AnimatedNumber value={p.bridges} /></b></span>
+                <span title="工具" className="pcard-tools"><ToolIcon size={16} /><b className="num"><AnimatedNumber value={p.tools} /></b></span>
                 <span title="金币"><CoinIcon size={16} /><b className="num"><AnimatedNumber value={p.coins} /></b></span>
                 <span title="手上的学者"><ScholarIcon color={color} size={16} /><b className="num"><AnimatedNumber value={p.scholars} /></b></span>
-                <span title="还没用的桥"><BridgeIcon color={color} size={22} /><b className="num"><AnimatedNumber value={p.bridges} /></b></span>
             </span>
 
             <span className="pcard-books">

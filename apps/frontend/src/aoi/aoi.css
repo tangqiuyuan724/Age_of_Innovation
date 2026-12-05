@@ -240,6 +240,7 @@ body:has(.aoi-root.table) { overflow: hidden; }
 .pcard-power b { padding: 0 3px; border-radius: 3px; color: #FFFFFF; background: rgba(139, 92, 246, .35); font-size: 12px; }
 .pcard-power b + b { margin-left: 2px; }
 .pcard-power .pcard-power-ready { background: var(--power); }
+.pcard-grid > .pcard-tools { justify-self: end; }   /* 第 2 排第 1 格靠右：工具对着上面碗 III 的能量 */
 .pcard-books .icon-book { height: 15px; }
 .pcard-book-none { opacity: .35; }
 .pcard-levels { font-size: 11px; color: var(--text-2); }
