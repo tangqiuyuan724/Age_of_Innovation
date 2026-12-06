@@ -185,8 +185,12 @@ function spadesSteps(free: number, distance: number, build: boolean, how: Spades
  *  - 只改造：use 把（不填就是能用的都用上），朝家园地形改几步，不付工具
  *  - toHome：不建工坊，缺的铲子付工具，直接改成家园地形（只有行动阶段的免费铲子能这样）
  *  - build：改成家园地形后顺带建一个工坊，缺的铲子付工具
- * 一格用不完的免费铲子留给下一格；一次免费铲子只能建一座工坊。
- * singleHex 为真（行动给的铲子）时只能改造一格，用不完的作废。
+ * 顺序（不管铲子从哪来）：
+ *  - 第一格：朝家园地形改。行动阶段的铲子（canBuild）缺的可以买（toHome、build），开局、轮末奖励的不能买。
+ *    没有多的铲子时，建不建就在这一步选；改成家园地形还有多的铲子时，这一步不能建（build），要等多的铲子用完
+ *  - 多的铲子（决策带 firstHex）：用在别的格子，只能改造，不能买铲子、不能建；那一格也改成家园地形了还有多的，再下一格
+ *  - 行动阶段的铲子都用完或放弃了（带 firstHex、spades 为 0）：只能回应"在 firstHex 建工坊"，或者 skip 不建
+ * 一格没改到家园地形（只用了几把，或者铲子不够）时，没用的铲子作废；一次免费铲子只能建一座工坊。
  * flight 为真时飞过去（宫殿板块 9），这次改造并建造已经飞过的不能再飞；
  * tunnel 为真时挖隧道过去（鼹鼠），只有行动阶段拿到的铲子能挖，一次改造并建造只能挖一次
  */
@@ -203,11 +207,20 @@ export function validateSpades(
     const occupied = occupiedError(state, seat, hex); // 有建筑，或者有别人的时间旅行板块
     if (occupied !== null) return occupied;
     const distance = terrainDistance(h.terrain, p.homeTerrain);
+    // 多的铲子都用完了：只剩在第一格建工坊（那一格当初怎么够着的不再查）
+    const lastBuild = d.firstHex !== undefined && d.spades === 0;
+    if (lastBuild && (!build || hex !== d.firstHex || flight || tunnel)) return "invalid-choice";
     // 已经是家园地形，铲子没地方用。蜥蜴的免费工坊要等铲子用掉或者放弃了（spades 为 0）才能直接建在家园地形上
-    if (distance === 0 && !(build && d.freeWorkshop === true && d.spades === 0)) return "invalid-choice";
+    if (distance === 0 && !lastBuild && !(build && d.freeWorkshop === true && d.spades === 0)) return "invalid-choice";
     // 蜥蜴的铲子已经用在别的格子上了，剩下的免费工坊只能建在家园地形上
     if (d.spades === 0 && distance > 0) return "invalid-choice";
     if (flight && tunnel) return "bad-move";
+    if (!lastBuild) {
+        // 第一格改成家园地形还有多的铲子：先把多的用完（或放弃），再决定建不建
+        if (d.firstHex === undefined && build && distance < d.spades) return "invalid-choice";
+        // 多的铲子用在别的格子：只能改造，不能建，不能另外买铲子
+        if (d.firstHex !== undefined && (build || how.toHome === true)) return "invalid-choice";
+    }
     if (how.use !== undefined) {
         if (build || how.toHome === true) return "bad-move";
         if (!Number.isInteger(how.use) || how.use < 1 || how.use > Math.min(d.spades, distance)) return "invalid-choice";
@@ -215,7 +228,7 @@ export function validateSpades(
     if (how.toHome === true) {
         if (build) return "bad-move";
         // 开局、轮末学科奖励的铲子不能另外买铲子
-        if (!d.canBuild && d.built !== true) return "invalid-choice";
+        if (!d.canBuild) return "invalid-choice";
     }
     if (tunnel) {
         if (state.phase !== "actions") return "invalid-choice"; // 开局、科学奖励的铲子不能挖隧道
@@ -226,7 +239,7 @@ export function validateSpades(
         if (d.flown === true) return "invalid-choice";
         const flightError = validateFlight(state, seat, hex);
         if (flightError !== null) return flightError;
-    } else if (!isInReach(state, seat, hex)) {
+    } else if (!lastBuild && !isInReach(state, seat, hex)) {
         return "not-in-reach";
     }
     const tools = tunnel ? { tools: tunnelTools(state, seat) } : {};
@@ -243,8 +256,9 @@ export function validateSpades(
 
 /**
   * 在 hex 用免费铲子，build 为真时顺带建工坊，flight 为真时飞过去，tunnel 为真时挖隧道过去。
- * 一格用不完的铲子排成新的决策，留给下一格；下一格只能改造，不能再建工坊（飞过了不能再飞，挖过了不能再挖）。
- * singleHex 为真（行动给的铲子）时用不完的作废，不排新决策。
+ * 这一格改成家园地形了，多的铲子才排成新的决策留给下一格（不然作废）；下一格只能改造（飞过了不能再飞，挖过了不能再挖）。
+ * 行动阶段的铲子：多的都用完以后，第一格还能建工坊的话，排一个"要不要在第一格建工坊"的决策（spadesBuildQuestion）。
+ * 第一格没有多的铲子时不排：建不建在第一格那一步就选了。
  */
 export function applySpades(
     state: GameState, seat: Seat, hex: HexId, build: boolean, flight = false, tunnel = false, how: SpadesHow = {},
@@ -288,19 +302,26 @@ export function applySpades(
         rest = [...dug.decisions, ...rest];
     }
 
-    // 一格用不完的铲子留给下一格：这一格没建工坊的话下一格还能建，建过了就不能再建。
+    // 这一格改成家园地形了，多的铲子才能用到下一格；没改到家园地形，没用的作废
+    const left = steps < distance ? 0 : d.spades - used;
+    // 第一格：改成家园地形以后还有多的铲子才记。多的铲子都用完以后，问要不要在这一格建工坊。
+    // （没有多的铲子时，建不建在这一步就选了：build 是建，只改造、toHome 是不建，不用再问）
+    const firstHex = d.firstHex ?? (left > 0 ? hex : undefined);
     // 蜥蜴的那一次：先用铲子（或者放弃铲子），再放免费工坊。用铲子的这一格可以顺带建；
     // 没建的话免费工坊留着（spades 为 0），可以建在可达范围内任意一格家园地形上
-    const left = d.singleHex === true ? 0 : d.spades - used; // 行动给的铲子只能用在这一格，剩下的作废
     const keepWorkshop = d.freeWorkshop === true && !build;
     const { freeWorkshop: _free, ...base } = d;
-    const pending: Decision[] = left > 0 || keepWorkshop
-        ? [{
-            ...base, id: `${d.id}-rest`, spades: left, canBuild: d.canBuild && !build,
-            ...(keepWorkshop ? { freeWorkshop: true } : {}),
-            ...(build ? { built: true } : {}), ...(flight ? { flown: true } : {}), ...(tunnel ? { tunneled: true } : {}),
-        }, ...rest]
-        : rest;
+    const marks = {
+        ...(firstHex !== undefined ? { firstHex } : {}), ...(flight ? { flown: true } : {}), ...(tunnel ? { tunneled: true } : {}),
+    };
+    let next: Decision | null = null;
+    if (left > 0 || keepWorkshop) {
+        next = { ...base, id: `${d.id}-rest`, spades: left, ...(keepWorkshop ? { freeWorkshop: true } : {}), ...marks };
+    } else if (!build && firstHex !== undefined) {
+        const empty = firstHex === hex || state.hexes[firstHex].structure === null;
+        next = spadesBuildQuestion({ ...base, ...marks }, empty, player);
+    }
+    const pending: Decision[] = next === null ? rest : [next, ...rest];
     return {
         state: {
             ...state,
@@ -314,11 +335,26 @@ export function applySpades(
 }
 
 /**
+ * 多的铲子都用完（或放弃）以后：要不要在第一格建工坊。只有行动阶段的铲子（canBuild）才问。
+ * 第一格（d.firstHex：改成家园地形以后还有多的铲子才记）还空着、规划板上还有工坊时才问；都不满足返回 null。
+ * 付不付得起留到回应时再查（按钮上会写原因）
+ */
+function spadesBuildQuestion(d: Extract<Decision, { kind: "spades" }>, empty: boolean, p: PlayerState): Decision | null {
+    if (d.firstHex === undefined || !d.canBuild || !empty || p.buildingsLeft.workshop === 0) return null;
+    return { ...d, id: `${d.id}-build`, spades: 0 };
+}
+
+/**
  * 放弃免费铲子。蜥蜴那一次还没用铲子时，放弃的只是铲子：免费工坊留着，接着在家园地形上放（spades 为 0 的决策）；
+ * 放弃的是多的那几把（第一格已经改成家园地形了）：行动阶段的铲子接着问要不要在第一格建工坊；
  * 别的情况和 applySkip 一样，整个决策移出队列
  */
 export function applySkipSpades(state: GameState): Applied {
     const d = state.pending[0];
+    if (d.kind === "spades" && d.firstHex !== undefined && d.spades > 0) {
+        const question = spadesBuildQuestion(d, state.hexes[d.firstHex].structure === null, state.players[d.seat]);
+        if (question !== null) return { state: { ...state, pending: [question, ...state.pending.slice(1)] }, events: [] };
+    }
     if (d.kind === "spades" && d.freeWorkshop === true && d.spades > 0 && d.canBuild) {
         return { state: { ...state, pending: [{ ...d, id: `${d.id}-rest`, spades: 0 }, ...state.pending.slice(1)] }, events: [] };
     }

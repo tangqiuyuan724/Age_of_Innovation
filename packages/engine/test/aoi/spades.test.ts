@@ -72,121 +72,176 @@ describe("只改造、不建", () => {
     });
 });
 
-describe("一格用不完的铲子", () => {
-    it("2 把铲子在 D5 建工坊只用掉 1 把：剩下 1 把排成新决策，不能再建", () => {
-        const { state } = use(withSpades(game, 2, true), "D5", true);
-        expect(state.pending).toEqual([{ id: "sp-rest", seat: plains, kind: "spades", spades: 1, canBuild: false, built: true }]);
+// 顺序（不管铲子从哪来）：先把第一格改成家园地形，多的铲子才能用到下一格；下一格只能改造，不能买铲子。
+// 行动阶段的铲子（canBuild）：第一格缺的铲子可以买；多的都用完以后，再决定要不要在第一格建工坊。
+type SpadesChoice = { hex: HexId; build: boolean; use?: number; toHome?: boolean };
+const checkIn = (state: GameState, c: SpadesChoice) => validateDecide(state, plains, state.pending[0].id, { kind: "spades", ...c });
+const act = (state: GameState, c: SpadesChoice) => {
+    expect(checkIn(state, c)).toBeNull();
+    return applyDecide(state, plains, { kind: "spades", ...c }).state;
+};
+const skip = (state: GameState) => applyDecide(state, plains, { kind: "spades", skip: true }).state;
+/** 多的铲子：第一格是 D5 */
+const rest = (spades: number, canBuild = true, id = "sp-rest") => ({ id, seat: plains, kind: "spades", spades, canBuild, firstHex: "D5" });
+/** 要不要在第一格建工坊 */
+const question = (id: string) => ({ id, seat: plains, kind: "spades", spades: 0, canBuild: true, firstHex: "D5" });
+
+describe("铲子比第一格需要的多：先把第一格改成家园地形，多的才能去下一格", () => {
+    it("3 把铲子、D5 只差 1 铲：这一步不能直接建（多的铲子要先用完）", () => {
+        expect(checkIn(withSpades(game, 3, true), { hex: "D5", build: true })).toBe("invalid-choice");
     });
-    it("剩下的铲子用在 D6：变成沙漠；想在那里建工坊：invalid-choice", () => {
-        const { state } = use(withSpades(game, 2, true), "D5", true);
-        const again = (hex: HexId, build: boolean) =>
-            validateDecide(state, plains, "sp-rest", { kind: "spades", hex, build });
-        expect(again("D6", true)).toBe("invalid-choice");
-        expect(again("D6", false)).toBeNull();
-        const { state: after } = applyDecide(state, plains, { kind: "spades", hex: "D6", build: false });
+    it("D5 改成平原，多的 2 把留给下一格；下一格只能改造，不能建、不能另外买铲子", () => {
+        const s = act(withSpades(game, 3, true), { hex: "D5", build: false });
+        expect(s.hexes.D5).toEqual({ terrain: "plains", structure: null });
+        expect(s.pending).toEqual([rest(2)]);
+        expect(checkIn(s, { hex: "D6", build: true })).toBe("invalid-choice");
+        expect(checkIn(s, { hex: "C5", build: false, toHome: true })).toBe("invalid-choice"); // C5 差 3 铲，要买 1 把
+        expect(checkIn(s, { hex: "D6", build: false })).toBeNull();
+    });
+    it("第一格没改到家园地形（只用了几把）：没用的铲子作废，去不了下一格", () => {
+        const s = act(withSpades(game, 2, true), { hex: "D6", build: false, use: 1 }); // D6 差 2 铲，只用 1 把
+        expect(s.hexes.D6.terrain).toBe("desert");
+        expect(s.pending).toEqual([]);
+    });
+    it("第一格铲子不够、不买：停在中间的地形，铲子用完了", () => {
+        const s = act(withSpades(game, 2, true), { hex: "C5", build: false }); // C5 差 3 铲
+        expect(s.hexes.C5.terrain).not.toBe("plains");
+        expect(s.hexes.C5.terrain).not.toBe(game.hexes.C5.terrain);
+        expect(s.players[plains].tools).toBe(10);
+        expect(s.pending).toEqual([]);
+    });
+    it("第二格也改成家园地形了还有多的：再下一格；第二格没改到家园地形就到此为止", () => {
+        // 把 D6 换成沙漠（差 1 铲）：D5 用 1 把、D6 用 1 把，还剩 1 把
+        const near: GameState = { ...game, hexes: { ...game.hexes, D6: { ...game.hexes.D6, terrain: "desert" } } };
+        const s2 = act(act(withSpades(near, 3, true), { hex: "D5", build: false }), { hex: "D6", build: false });
+        expect(s2.hexes.D6.terrain).toBe("plains");
+        expect(s2.pending).toEqual([rest(1, true, "sp-rest-rest")]);
+        // 原来的地图：D6 差 2 铲，多的 2 把里只用 1 把，没改到平原，剩下的 1 把作废
+        const stop = act(act(withSpades(game, 3, true), { hex: "D5", build: false }), { hex: "D6", build: false, use: 1 });
+        expect(stop.hexes.D6.terrain).toBe("desert");
+        expect(stop.pending.map((d) => d.id)).toEqual(["sp-rest-build"]); // 不再有多的铲子，直接问第一格建不建
+    });
+});
+
+describe("行动阶段的铲子：多的都用完以后，才决定要不要在第一格建工坊", () => {
+    it("多的铲子用完以后问；建了付 1 工具 2 金币，算建造", () => {
+        const s1 = act(withSpades(game, 3, true), { hex: "D5", build: false });
+        const s2 = act(s1, { hex: "D6", build: false });
+        expect(s2.hexes.D6).toEqual({ terrain: "plains", structure: null });
+        expect(s2.pending).toEqual([question("sp-rest-build")]);
+        // 只能建在第一格：D6 也是平原了，但不行；也不能再改造
+        expect(checkIn(s2, { hex: "D6", build: true })).toBe("invalid-choice");
+        expect(checkIn(s2, { hex: "D5", build: false })).toBe("invalid-choice");
+        expect(checkIn(s2, { hex: "C5", build: false })).toBe("invalid-choice");
+        expect(checkIn(s2, { hex: "D5", build: true })).toBeNull();
+        const { state, events } = applyDecide(s2, plains, { kind: "spades", hex: "D5", build: true });
+        expect(state.hexes.D5.structure).toMatchObject({ owner: plains, type: "workshop" });
+        expect(state.players[plains].tools).toBe(9);
+        expect(state.players[plains].coins).toBe(18);
+        expect(state.turn!.builtHexes).toEqual(["D5"]);
+        expect(state.pending).toEqual([]);
+        expect(events).toEqual([
+            { type: "built", seat: plains, hex: "D5", structure: "workshop" },
+            { type: "resources", seat: plains, delta: { tools: -1, coins: -2 }, reason: "build" },
+        ]);
+    });
+    it("可以不建：决策移出队列，什么都不变", () => {
+        const s = act(act(withSpades(game, 3, true), { hex: "D5", build: false }), { hex: "D6", build: false });
+        const after = skip(s);
+        expect(after.pending).toEqual([]);
+        expect(after.hexes.D5.structure).toBeNull();
+        expect(after.players[plains]).toEqual(s.players[plains]);
+    });
+    it("多的铲子不够把下一格改成家园地形：能改几步改几步，然后问第一格建不建", () => {
+        const s = act(act(withSpades(game, 3, true), { hex: "D5", build: false }), { hex: "C5", build: false }); // C5 差 3 铲，只有 2 把
+        expect(s.hexes.C5.terrain).not.toBe("plains");
+        expect(s.pending).toEqual([question("sp-rest-build")]);
+    });
+    it("放弃多的铲子：接着问第一格建不建", () => {
+        expect(skip(act(withSpades(game, 3, true), { hex: "D5", build: false })).pending).toEqual([question("sp-rest-build")]);
+    });
+    it("没有多的铲子时可以一步改造并建工坊（铲子这一步就用完了）；选了只改造就不再问", () => {
+        const built = act(withSpades(game, 2, true), { hex: "D6", build: true }); // 正好 2 铲
+        expect(built.hexes.D6.structure).toMatchObject({ type: "workshop" });
+        expect(built.pending).toEqual([]);
+        expect(act(withSpades(game, 2, true), { hex: "D6", build: false }).pending).toEqual([]);
+        expect(act(withSpades(game, 1, true), { hex: "D5", build: false }).pending).toEqual([]);
+    });
+    it("规划板上没有工坊了：不问", () => {
+        const left = { ...game.players[plains].buildingsLeft, workshop: 0 };
+        const none = withPlayer(game, plains, { buildingsLeft: left });
+        expect(skip(act(withSpades(none, 2, true), { hex: "D5", build: false })).pending).toEqual([]);
+    });
+    it("钱不够也问，回应建工坊时才说资源不够", () => {
+        const poor = withPlayer(game, plains, { tools: 0, coins: 0 });
+        const s = skip(act(withSpades(poor, 2, true), { hex: "D5", build: false }));
+        expect(s.pending).toEqual([question("sp-rest-build")]);
+        expect(checkIn(s, { hex: "D5", build: true })).toBe("insufficient-resources");
+        expect(skip(s).pending).toEqual([]);
+    });
+});
+
+describe("开局、轮末奖励的铲子（canBuild 为 false）：不能建，不能买铲子", () => {
+    it("顺序一样：D5 改成平原，多的 1 把留给下一格", () => {
+        const s = act(withSpades(game, 2, false), { hex: "D5", build: false });
+        expect(s.pending).toEqual([rest(1, false)]);
+        const after = act(s, { hex: "D6", build: false });
         expect(after.hexes.D6.terrain).toBe("desert");
         expect(after.pending).toEqual([]);
     });
-    it("前面一格没建工坊：剩下的铲子还能建（城市板块的双铲）", () => {
-        const { state } = use(withSpades(game, 3, true), "D5", false);
-        expect(state.hexes.D5).toEqual({ terrain: "plains", structure: null });
-        expect(state.pending).toEqual([{ id: "sp-rest", seat: plains, kind: "spades", spades: 2, canBuild: true }]);
-        expect(validateDecide(state, plains, "sp-rest", { kind: "spades", hex: "D6", build: true })).toBeNull();
-        const { state: after } = applyDecide(state, plains, { kind: "spades", hex: "D6", build: true });
-        expect(after.hexes.D6.structure).toMatchObject({ type: "workshop" });
-        expect(after.players[plains].tools).toBe(9); // 2 把免费铲子正好够，只付工坊
+    it("铲子都用完了也不问建不建：两格都改成平原，放弃多的铲子也一样", () => {
+        const near: GameState = { ...game, hexes: { ...game.hexes, D6: { ...game.hexes.D6, terrain: "desert" } } };
+        const s1 = act(withSpades(near, 2, false), { hex: "D5", build: false });
+        expect(act(s1, { hex: "D6", build: false }).pending).toEqual([]);
+        expect(skip(s1).pending).toEqual([]);
     });
-    it("开局、轮末学科奖励的铲子（不能建的）剩下的也不能建", () => {
-        const { state } = use(withSpades(game, 2, false), "D5", false);
-        expect(state.pending).toEqual([{ id: "sp-rest", seat: plains, kind: "spades", spades: 1, canBuild: false }]);
+    it("第一格没改到家园地形：没用的作废", () => {
+        expect(act(withSpades(game, 2, false), { hex: "D6", build: false, use: 1 }).pending).toEqual([]);
+    });
+    it("不能建、不能买缺的铲子：invalid-choice", () => {
+        const s = withSpades(game, 1, false);
+        expect(checkIn(s, { hex: "D5", build: true })).toBe("invalid-choice");
+        expect(checkIn(s, { hex: "C5", build: false, toHome: true })).toBe("invalid-choice");
     });
 });
 
 describe("每格自己定用几把（use）", () => {
-    const pick = (state: GameState, id: string, hex: HexId, n: number) =>
-        ({ v: validateDecide(state, plains, id, { kind: "spades", hex, build: false, use: n }), a: () => applyDecide(state, plains, { kind: "spades", hex, build: false, use: n }) });
-
-    it("2 把铲子在 D6（差 2 铲）只用 1 把：变成沙漠，剩 1 把还能建", () => {
-        const { v, a } = pick(withSpades(game, 2, true), "sp", "D6", 1);
-        expect(v).toBeNull();
-        const { state } = a();
-        expect(state.hexes.D6.terrain).toBe("desert");
-        expect(state.pending).toEqual([{ id: "sp-rest", seat: plains, kind: "spades", spades: 1, canBuild: true }]);
-    });
-    it("用的比剩下的多、比还差的多、或者 0 把：invalid-choice", () => {
+    it("用的比手上的多、比还差的多、或者 0 把：invalid-choice", () => {
         const s = withSpades(game, 2, true);
-        expect(pick(s, "sp", "D6", 3).v).toBe("invalid-choice");
-        expect(pick(s, "sp", "D5", 2).v).toBe("invalid-choice"); // D5 只差 1 铲
-        expect(pick(s, "sp", "D6", 0).v).toBe("invalid-choice");
+        expect(checkIn(s, { hex: "D6", build: false, use: 3 })).toBe("invalid-choice");
+        expect(checkIn(s, { hex: "D5", build: false, use: 2 })).toBe("invalid-choice"); // D5 只差 1 铲
+        expect(checkIn(s, { hex: "D6", build: false, use: 0 })).toBe("invalid-choice");
+    });
+    it("use 正好把这一格改成家园地形：和不填一样，多的留给下一格", () => {
+        const s = act(withSpades(game, 3, true), { hex: "D5", build: false, use: 1 });
+        expect(s.pending).toEqual([rest(2)]);
     });
     it("use 和 build / toHome 一起填：bad-move", () => {
         const s = withSpades(game, 2, true);
-        expect(validateDecide(s, plains, "sp", { kind: "spades", hex: "D6", build: true, use: 1 })).toBe("bad-move");
-        expect(validateDecide(s, plains, "sp", { kind: "spades", hex: "D6", build: false, use: 1, toHome: true })).toBe("bad-move");
+        expect(checkIn(s, { hex: "D6", build: true, use: 1 })).toBe("bad-move");
+        expect(checkIn(s, { hex: "D6", build: false, use: 1, toHome: true })).toBe("bad-move");
     });
 });
 
-describe("付工具改到家园地形、不建工坊（toHome）", () => {
-    const home = (state: GameState, id: string, hex: HexId) =>
-        ({ v: validateDecide(state, plains, id, { kind: "spades", hex, build: false, toHome: true }), a: () => applyDecide(state, plains, { kind: "spades", hex, build: false, toHome: true }) });
-
-    it("1 把铲子用在 C5（差 3 铲）：缺的 2 铲付 6 工具，变成平原，不建工坊", () => {
-        const { v, a } = home(withSpades(game, 1, true), "sp", "C5");
-        expect(v).toBeNull();
-        const { state, events } = a();
+describe("付工具改到家园地形、不建工坊（toHome，只有行动阶段的铲子、只有第一格）", () => {
+    it("1 把铲子用在 C5（差 3 铲）：缺的 2 铲付 6 工具，变成平原，不建工坊，不再问", () => {
+        const s = withSpades(game, 1, true);
+        expect(checkIn(s, { hex: "C5", build: false, toHome: true })).toBeNull();
+        const { state, events } = applyDecide(s, plains, { kind: "spades", hex: "C5", build: false, toHome: true });
         expect(state.hexes.C5).toEqual({ terrain: "plains", structure: null });
         expect(state.players[plains].tools).toBe(4);
         expect(state.players[plains].buildingsLeft).toEqual(game.players[plains].buildingsLeft);
         expect(state.pending).toEqual([]);
         expect(events).toContainEqual({ type: "resources", seat: plains, delta: { tools: -6 }, reason: "terraform" });
     });
-    it("免费铲子够：不付工具，剩下的留给下一格", () => {
-        const { state } = home(withSpades(game, 3, true), "sp", "D5").a();
-        expect(state.hexes.D5.terrain).toBe("plains");
-        expect(state.players[plains].tools).toBe(10);
-        expect(state.pending).toEqual([{ id: "sp-rest", seat: plains, kind: "spades", spades: 2, canBuild: true }]);
+    it("免费铲子够：不付工具，多的留给下一格", () => {
+        const s = act(withSpades(game, 3, true), { hex: "D5", build: false, toHome: true });
+        expect(s.hexes.D5.terrain).toBe("plains");
+        expect(s.players[plains].tools).toBe(10);
+        expect(s.pending).toEqual([rest(2)]);
     });
-    it("前面一格建过工坊，剩下的铲子还能付工具改到家园地形", () => {
-        const { state } = use(withSpades(game, 2, true), "D5", true);
-        expect(home(state, "sp-rest", "C5").v).toBeNull();
-        expect(home(state, "sp-rest", "C5").a().state.hexes.C5.terrain).toBe("plains");
-    });
-    it("开局、轮末学科奖励的铲子：invalid-choice；工具不够：insufficient-resources", () => {
-        expect(home(withSpades(game, 1, false), "sp", "C5").v).toBe("invalid-choice");
-        expect(home(withSpades(withPlayer(game, plains, { tools: 5 }), 1, true), "sp", "C5").v).toBe("insufficient-resources");
-    });
-    it("toHome 和 build 一起填：bad-move", () => {
-        expect(validateDecide(withSpades(game, 1, true), plains, "sp", { kind: "spades", hex: "C5", build: true, toHome: true })).toBe("bad-move");
-    });
-});
-
-describe("行动给的铲子只能改造一格（singleHex）", () => {
-    /** 能量行动、书本行动、特殊行动给的铲子 */
-    function actionSpades(spades: number): GameState {
-        const d: Decision = { id: "sp", seat: plains, kind: "spades", spades, canBuild: true, singleHex: true };
-        return { ...game, pending: [d] };
-    }
-    it("3 把铲子在 D5 建工坊只用掉 1 把：剩下 2 把作废，不排新决策", () => {
-        const { state } = use(actionSpades(3), "D5", true);
-        expect(state.hexes.D5.structure).toMatchObject({ type: "workshop" });
-        expect(state.pending).toEqual([]);
-    });
-    it("只改造用不完：剩下的也作废", () => {
-        const { state } = use(actionSpades(3), "D5", false);
-        expect(state.hexes.D5).toEqual({ terrain: "plains", structure: null });
-        expect(state.pending).toEqual([]);
-    });
-    it("只用几把（use）：剩下的作废", () => {
-        const { state } = applyDecide(actionSpades(2), plains, { kind: "spades", hex: "D6", build: false, use: 1 });
-        expect(state.hexes.D6.terrain).toBe("desert");
-        expect(state.pending).toEqual([]);
-    });
-    it("铲子正好够、不够付工具：和原来一样", () => {
-        const { state } = use(actionSpades(2), "D6", true);
-        expect(state.hexes.D6).toMatchObject({ terrain: "plains", structure: { type: "workshop" } });
-        expect(state.players[plains].tools).toBe(9);
-        const { state: s2 } = use(actionSpades(1), "D6", true); // 差 1 铲，付 3 工具
-        expect(s2.players[plains].tools).toBe(6);
-        expect(s2.pending).toEqual([]);
+    it("工具不够：insufficient-resources；和 build 一起填：bad-move", () => {
+        expect(checkIn(withSpades(withPlayer(game, plains, { tools: 5 }), 1, true), { hex: "C5", build: false, toHome: true })).toBe("insufficient-resources");
+        expect(checkIn(withSpades(game, 1, true), { hex: "C5", build: true, toHome: true })).toBe("bad-move");
     });
 });

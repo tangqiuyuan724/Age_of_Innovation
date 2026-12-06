@@ -123,7 +123,7 @@ export function applySpecialAction(state: GameState, seat: Seat, source: string,
         gain(faction.gain);
     } else if (tile !== null) {
         const special = BONUS_TILES[tile].special;
-        if (special === "spade") pending.push({ id, seat, kind: "spades", spades: 1, canBuild: true, singleHex: true });
+        if (special === "spade") pending.push({ id, seat, kind: "spades", spades: 1, canBuild: true });
         if (special === "bridge") pending.push({ id, seat, kind: "bridge" });
         if (special === "level") pending.push({ id, seat, kind: "scienceLevels", levels: 1 });
         if (special === "chrono") pending.push(chronoDecision(id, seat)); // 过去与未来扩展：拿 1 个时间旅行板块并放下
@@ -137,7 +137,7 @@ export function applySpecialAction(state: GameState, seat: Seat, source: string,
         }
     } else if (palace !== undefined) {
         if (palace.gain !== undefined) gain(palace.gain);
-        if (palace.spades !== undefined) pending.push({ id, seat, kind: "spades", spades: palace.spades, canBuild: true, singleHex: true });
+        if (palace.spades !== undefined) pending.push({ id, seat, kind: "spades", spades: palace.spades, canBuild: true });
         if (palace.levels !== undefined) pending.push({ id, seat, kind: "scienceLevels", levels: palace.levels });
         if (palace.building === "downgradeSchool") {
             hexes = { ...hexes, [hex!]: toGuild(hex!) };
@@ -150,7 +150,7 @@ export function applySpecialAction(state: GameState, seat: Seat, source: string,
         }
     } else if (innovation !== undefined) {
         if (innovation.gain !== undefined) gain(innovation.gain);
-        if (innovation.spades !== undefined) pending.push({ id, seat, kind: "spades", spades: innovation.spades, canBuild: true, singleHex: true });
+        if (innovation.spades !== undefined) pending.push({ id, seat, kind: "spades", spades: innovation.spades, canBuild: true });
     }
     return {
         state: {

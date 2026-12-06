@@ -161,7 +161,34 @@ function DecisionControls({ state, d, hexName, send }: {
                 </span>
             );
         case "spades":
-            return <span className="prompt-buttons">{hint(d.spades === 0 ? "在地图上点一个亮框的家园地形格子，免费建工坊" : `在地图上点一个亮框格子${d.canBuild ? (d.freeWorkshop === true ? "，可以顺带建工坊（工坊不花钱）；只改造不建，或者放弃铲子，接着还能把免费工坊建在家园地形上" : "，可以顺带建工坊") : ""}${d.spades > 1 ? (d.singleHex === true ? "；只能用在一格上，可以只用几把，用不完的作废" : "；每格可以只用几把，剩下的留给下一格") : ""}`)}{option("skip", { kind: "spades", skip: true }, d.freeWorkshop === true ? (d.spades > 0 ? "放弃铲子" : "不建工坊") : "放弃")}</span>;
+            if (d.firstHex !== undefined) {
+                // 第一格已经改成家园地形了：多的铲子用在别的格子；行动阶段的铲子都用完了，就问要不要在第一格建工坊
+                if (d.spades === 0) {
+                    return (
+                        <span className="prompt-buttons">
+                            {hint(`铲子都用完了：要不要在 ${hexName(d.firstHex)} 建工坊？`)}
+                            {option("build", { kind: "spades", hex: d.firstHex, build: true }, "建工坊", true)}
+                            {option("skip", { kind: "spades", skip: true }, "不建")}
+                        </span>
+                    );
+                }
+                return (
+                    <span className="prompt-buttons">
+                        {hint(`还多 ${d.spades} 把铲子：在地图上点另一个亮框格子（只能改造，不能另外买铲子）${d.canBuild ? `。用完或者放弃以后，再决定要不要在 ${hexName(d.firstHex)} 建工坊` : ""}`)}
+                        {option("skip", { kind: "spades", skip: true }, "放弃多的铲子")}
+                    </span>
+                );
+            }
+            if (d.spades === 0) {
+                // 蜥蜴组成城市以后的免费工坊：铲子用掉或者放弃了
+                return <span className="prompt-buttons">{hint("在地图上点一个亮框的家园地形格子，免费建工坊")}{option("skip", { kind: "spades", skip: true }, "不建工坊")}</span>;
+            }
+            return (
+                <span className="prompt-buttons">
+                    {hint(`在地图上点一个亮框格子${!d.canBuild ? "" : d.freeWorkshop === true ? "，可以顺带建工坊（工坊不花钱）；只改造不建，或者放弃铲子，接着还能把免费工坊建在家园地形上" : "，可以顺带建工坊"}${d.spades > 1 ? `；先把一格改成家园地形，多的铲子才能用到下一格${d.canBuild ? "，全部用完再决定要不要在第一格建工坊" : ""}` : ""}`)}
+                    {option("skip", { kind: "spades", skip: true }, d.freeWorkshop === true ? "放弃铲子" : "放弃")}
+                </span>
+            );
         case "bridge": {
             // 能架的桥一般没几座，直接列成按钮；也可以在地图上点桥的一头
             const options = bridgeOptions(state, d.seat);

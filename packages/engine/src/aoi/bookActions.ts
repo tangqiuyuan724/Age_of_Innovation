@@ -70,7 +70,7 @@ export function applyBookAction(
     player = gainResources(player, gain).player;
 
     if (id === "levels2") pending.push({ id: `levels-${state.version}`, seat, kind: "scienceLevels", levels: 2 });
-    if (id === "spade3") pending.push({ id: `spades-${state.version}`, seat, kind: "spades", spades: 3, canBuild: true, singleHex: true });
+    if (id === "spade3") pending.push({ id: `spades-${state.version}`, seat, kind: "spades", spades: 3, canBuild: true });
     // 免费工坊（过去与未来扩展）：任意一个空的家园地形格，不用在可达范围内，不能改造；可以不放
     if (id === "freeWorkshop") pending.push({ id: `workshop-${state.version}`, seat, kind: "placeBuilding", structure: "workshop" });
     if (id === "freeGuild" && hex !== undefined) {

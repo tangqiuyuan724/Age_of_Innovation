@@ -166,6 +166,11 @@ export function describeDecision(d: Decision, name: (seat: Seat) => string): str
         case "leech":
             return `${name(d.from)}在旁边建造：可以获得 ${d.power} 点能量，扣 ${d.vpCost} 分`;
         case "spades":
+            // 第一格已经改成家园地形了：多的铲子用在别的格子；行动阶段的铲子都用完了再问建不建
+            if (d.firstHex !== undefined) {
+                if (d.spades === 0) return "铲子都用完了：决定要不要在第一格建工坊";
+                return `还多 ${d.spades} 把免费铲子，可以用在别的格子（只能改造）${d.canBuild ? "；用完再决定要不要在第一格建工坊" : ""}`;
+            }
             if (d.spades === 0) return "免费建一座工坊（建在可达范围内的家园地形上，不花钱）";
             return `使用 ${d.spades} 把免费铲子${d.canBuild ? (d.freeWorkshop === true ? "，可以顺带建工坊（工坊不花钱）" : "，可以顺带建工坊") : ""}`;
         case "bridge": return d.id.startsWith("setup-bridge-") ? "河流守卫开局：免费建一座桥（用自己的桥），选择位置"
@@ -232,7 +237,10 @@ export function describeMove(m: Move, n: Namer): string {
                 case "draftPick": return `轮抽拿了${DRAFT_CATEGORY_NAME[c.item.category]}：${draftItemName(c.item)}`;
                 case "initialWorkshop": return c.tower === true ? `在 ${n.hex(c.hex)} 放中立塔` : `在 ${n.hex(c.hex)} 放初始工坊`;
                 case "leech": return c.accept ? "接受吸能" : "不要这次吸能";
-                case "spades": return "skip" in c ? "不用免费铲子" : `${c.flight ? "飞过去，" : c.tunnel ? "挖隧道过去，" : ""}用免费铲子改造 ${n.hex(c.hex)}${c.build ? "并建工坊" : c.toHome ? "（付工具改成家园地形）" : c.use !== undefined ? `（用 ${c.use} 把）` : ""}`;
+                case "spades":
+                    // 多的铲子都用完以后的那一步（决策编号以 -build 结尾）：在第一格建工坊，或者不建
+                    if (m.id.endsWith("-build")) return "skip" in c ? "不建工坊" : `在 ${n.hex(c.hex)} 建工坊`;
+                    return "skip" in c ? "不用免费铲子" : `${c.flight ? "飞过去，" : c.tunnel ? "挖隧道过去，" : ""}用免费铲子改造 ${n.hex(c.hex)}${c.build ? "并建工坊" : c.toHome ? "（付工具改成家园地形）" : c.use !== undefined ? `（用 ${c.use} 把）` : ""}`;
                 case "bridge": return "skip" in c ? "放弃建桥" : `在 ${n.hex(c.a)} 和 ${n.hex(c.b)} 之间建桥`;
                 case "scienceLevels": return "skip" in c ? "放弃学科前进" : `选学科：${DISCIPLINE_NAME[c.discipline]}`;
                 case "bookColor": return `选书：${describeBundle({ books: c.books })}`;

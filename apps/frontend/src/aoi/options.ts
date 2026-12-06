@@ -172,7 +172,9 @@ function flightChoices(state: GameState, seat: Seat, hex: HexId, base: Choice[])
 
 /**
  * 免费铲子用在 hex 的两种做法：只改造（只用免费铲子，能改多少改多少），改到家园地形再建工坊（铲子不够用工具补）。
- * 按钮上写清楚会变成什么地形、会不会剩铲子。这次改造并建造还没飞过的话，再加上飞过去的版本
+ * 按钮上写清楚会变成什么地形、会不会剩铲子。这次改造并建造还没飞过的话，再加上飞过去的版本。
+ * 顺序（不管铲子从哪来）：这一格改成家园地形了，多的才能用到下一格；多的铲子只能改造，不能买铲子；
+ * 行动阶段的铲子：第一格有多的铲子时这一步不给"并建工坊"，多的都用完以后在第一格上给"建工坊"
  */
 function spadeChoices(state: GameState, seat: Seat, hex: HexId, d: Extract<Decision, { kind: "spades" }>): Choice[] {
     const { id, spades, canBuild } = d;
@@ -181,6 +183,11 @@ function spadeChoices(state: GameState, seat: Seat, hex: HexId, d: Extract<Decis
     const distance = terrainDistance(h.terrain, p.homeTerrain);
     const move: Move = { t: "decide", id, choice: { kind: "spades", hex, build: false } };
     const free = d.freeWorkshop === true; // 蜥蜴组成城市以后的那一次：建工坊不花钱
+    const extra = d.firstHex !== undefined; // 第一格已经改成家园地形了：现在用的是多的铲子，或者只剩建不建
+    if (extra && spades === 0) {
+        // 铲子都用完了：只能在第一格建工坊（不建的按钮在提示栏里）
+        return hex === d.firstHex ? [choice(state, seat, "建工坊", { t: "decide", id, choice: { kind: "spades", hex, build: true } }, BUILD_WORKSHOP_COST)] : [];
+    }
     if (distance === 0) {
         // 蜥蜴的免费工坊：铲子用掉或者放弃了以后，才能直接建在家园地形上
         if (!free || spades > 0) return [choice(state, seat, free ? "先用掉或者放弃免费铲子，才能在这里建免费工坊" : "这里已经是家园地形，铲子用不上", move)];
@@ -188,8 +195,14 @@ function spadeChoices(state: GameState, seat: Seat, hex: HexId, d: Extract<Decis
     }
     if (spades === 0) return []; // 蜥蜴的铲子已经用掉了，免费工坊只能建在家园地形上
     const most = Math.min(spades, distance);
-    // 行动给的铲子只能用在一格上，剩下的作废；别的来源剩下的留给下一格
-    const leftText = (used: number) => (spades - used > 0 ? (d.singleHex === true ? `，剩 ${spades - used} 把作废` : `，剩 ${spades - used} 把下一格用`) : "");
+    // 这一格改成家园地形了，多的才能用到下一格，不然作废
+    const leftText = (used: number) => {
+        const left = spades - used;
+        if (left <= 0) return "";
+        if (used < distance) return `，剩 ${left} 把作废`;
+        // 行动阶段的铲子的第一格：多的铲子用完以后，再决定这里建不建工坊
+        return !extra && canBuild ? `，剩 ${left} 把下一格用（用完再决定这里建不建工坊）` : `，剩 ${left} 把下一格用`;
+    };
     const rest = leftText(most);
     // 只改造：用 1 把、2 把……最多用到"剩下的"和"还差的"里小的那个；用满的那一项就是不填 use 的写法
     const result: Choice[] = [];
@@ -199,12 +212,13 @@ function spadeChoices(state: GameState, seat: Seat, hex: HexId, d: Extract<Decis
         result.push(choice(state, seat, `只改造 ${k} 铲：变成${TERRAIN_NAME[after]}${leftText(k)}`, m));
     }
     // 付工具直接改成家园地形、不建工坊：免费铲子不够时才有意义；开局、轮末学科奖励的铲子不行
-    if ((canBuild || d.built === true) && distance > spades) {
+    if (canBuild && distance > spades && !extra) {
         result.push(choice(state, seat, `付工具改成${TERRAIN_NAME[p.homeTerrain]}，不建工坊（另买 ${distance - spades} 铲）`,
             { t: "decide", id, choice: { kind: "spades", hex, build: false, toHome: true } },
             spadeCost(p, distance - spades)));
     }
-    if (canBuild) {
+    // 有多的铲子时先不能建（用完再问）；多的铲子用在别的格子时也不能建
+    if (canBuild && !extra && distance >= spades) {
         const bought = Math.max(0, distance - spades);
         result.push(choice(state, seat,
             `改成${TERRAIN_NAME[p.homeTerrain]}并建工坊${free ? "（工坊不花钱）" : ""}${bought > 0 ? `（另买 ${bought} 铲）` : ""}${rest}`,
