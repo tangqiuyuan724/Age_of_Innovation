@@ -2,10 +2,12 @@
 //  - 升到 3、5、7、12 级时获得能量
 //  - 升到 8 级以上要有城市钥匙，而且每门学科各要一把
 //  - 12 级每门学科只能有一个人
+//  - 9 级及以上每轮收入阶段有额外收入（income.ts）；收入阶段里才前进到 9 级的，当场补上这一笔
 // 超过上限的等级作废。
-import { DISCIPLINES, SCIENCE_KEY_THRESHOLD, SCIENCE_MAX, SCIENCE_POWER } from "./constants.js";
+import { DISCIPLINES, SCIENCE_INCOME, SCIENCE_INCOME_LEVEL, SCIENCE_KEY_THRESHOLD, SCIENCE_MAX, SCIENCE_POWER } from "./constants.js";
 import { PALACE_TILES } from "./content/palaceTiles.js";
 import { gainPower } from "./power.js";
+import { gainResources } from "./resources.js";
 import type { Applied } from "./turn.js";
 import type { Discipline, GameEvent, GameState, PlayerState, RuleError, Seat } from "./types.js";
 
@@ -25,6 +27,8 @@ export function scienceCap(state: GameState, seat: Seat, discipline: Discipline)
 /**
  * 在一门学科上前进 levels 级，超过上限的部分作废。
  * 经过 3、5、7、12 级时拿能量；升到 12 级时占住这门学科的 12 级。
+ * 收入阶段、这一轮的收入已经发过了（turn 已经填好）以后才前进到 9 级的：当场拿这门学科 9 级的收入。
+ * 规则书附录 VIII（能力板块"1 工具 + 任选学科前进 1 级"）：前进到 9 级的话，紧接着拿对应的收入。
  */
 export function advanceScience(state: GameState, seat: Seat, discipline: Discipline, levels: number): Applied {
     const p = state.players[seat];
@@ -37,17 +41,21 @@ export function advanceScience(state: GameState, seat: Seat, discipline: Discipl
     // 宫殿板块 18（过去与未来扩展）：宫殿建好以后，每前进 1 级得分
     const palace = p.palaceTile !== null && p.buildingsLeft.palace === 0 ? PALACE_TILES[p.palaceTile] : undefined;
     const vp = (palace?.levelVp ?? 0) * (to - from);
-    const player: PlayerState = {
+    let player: PlayerState = {
         ...p,
         science: { ...p.science, [discipline]: to },
         power: gainPower(p.power, gained).bowls,
         vp: p.vp + vp,
     };
+    // 这一轮发收入时还不到 9 级，没拿到这门学科的收入；现在到了，补上
+    const lateIncome = state.phase === "income" && state.turn !== null && from < SCIENCE_INCOME_LEVEL && to >= SCIENCE_INCOME_LEVEL;
+    if (lateIncome) player = gainResources(player, SCIENCE_INCOME[discipline]).player;
     const level12 = to === SCIENCE_MAX ? { ...state.board.level12, [discipline]: seat } : state.board.level12;
 
     const events: GameEvent[] = [{ type: "science", seat, discipline, from, to }];
     if (gained > 0) events.push({ type: "resources", seat, delta: { power: gained }, reason: "science" });
     if (vp > 0) events.push({ type: "resources", seat, delta: { vp }, reason: "palaceLevels" });
+    if (lateIncome) events.push({ type: "resources", seat, delta: SCIENCE_INCOME[discipline], reason: "scienceIncome" });
     return {
         state: {
             ...state,

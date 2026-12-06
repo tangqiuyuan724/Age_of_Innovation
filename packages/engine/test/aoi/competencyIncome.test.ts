@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-    COMPETENCIES, COMPETENCY_IDS, addBundles, applyMove, collectIncome, getLegalMoves, incomeOf, startRound,
+    COMPETENCIES, COMPETENCY_IDS, addBundles, advanceScience, applyMove, collectIncome, getLegalMoves, incomeOf, startRound,
     type CompetencyId, type GameState,
 } from "../../src/aoi/index.ts";
 import { readyGame, seatOf, turnOf, withPlayer } from "./fixtures.ts";
@@ -71,5 +71,55 @@ describe("收入阶段的选择做完，才开始行动阶段", () => {
         const { state, events } = startRound({ ...base, phase: "income", turn: null });
         expect(state.phase).toBe("actions");
         expect(events.at(-1)).toEqual({ type: "turn", seat: state.turnOrder[0] });
+    });
+});
+
+describe("收入阶段前进到 9 级：当场补发这门学科 9 级的收入（规则书附录 VIII）", () => {
+    // 回到第 1 轮开头：收入阶段，还没拿收入。平原有能力板块"1 工具 + 任选学科前进 1 级"，有 4 把城市钥匙
+    const atIncome = (science: Partial<GameState["players"][number]["science"]>): GameState => {
+        const s = withCompetencies(base, ["incomeToolLevel"]);
+        const p = s.players[plains];
+        return { ...withPlayer(s, plains, { keys: 4, science: { ...p.science, ...science } }), phase: "income", turn: null };
+    };
+    /** 拿收入，再在 discipline 上用掉"前进 1 级" */
+    const advance = (start: GameState, discipline: "banking" | "law" | "engineering" | "medicine") => {
+        const collected = startRound(start).state;
+        expect(collected.pending[0]).toMatchObject({ seat: plains, kind: "scienceLevels" });
+        const after = applyMove(collected, plains, { t: "decide", id: collected.pending[0].id, choice: { kind: "scienceLevels", discipline } });
+        return { collected, after };
+    };
+
+    it("银行 8 → 9 级：补 3 金币，日志里记一笔", () => {
+        const { collected, after } = advance(atIncome({ banking: 8 }), "banking");
+        expect(after.state.players[plains].science.banking).toBe(9);
+        expect(after.state.players[plains].coins).toBe(collected.players[plains].coins + 3);
+        expect(after.events).toContainEqual({ type: "resources", seat: plains, delta: { coins: 3 }, reason: "scienceIncome" });
+    });
+    it("工程 8 → 9 级补 1 工具；医学 8 → 9 级补 3 分", () => {
+        const eng = advance(atIncome({ engineering: 8 }), "engineering");
+        expect(eng.after.state.players[plains].tools).toBe(eng.collected.players[plains].tools + 1);
+        const med = advance(atIncome({ medicine: 8 }), "medicine");
+        expect(med.after.state.players[plains].vp).toBe(med.collected.players[plains].vp + 3);
+    });
+    it("和先前进、再拿收入一样多：8 级时用掉前进，等于开局就在 9 级", () => {
+        const late = advance(atIncome({ banking: 8 }), "banking").after.state.players[plains];
+        const early = advance(atIncome({ banking: 9, law: 0 }), "law").after.state.players[plains];
+        expect(late.coins).toBe(early.coins);
+    });
+    it("本来就在 9 级以上（发收入时已经拿过）：9 → 10 级不再拿", () => {
+        const { collected, after } = advance(atIncome({ banking: 9 }), "banking");
+        expect(after.state.players[plains].science.banking).toBe(10);
+        expect(after.state.players[plains].coins).toBe(collected.players[plains].coins);
+    });
+    it("没到 9 级（7 → 8）不拿", () => {
+        const { collected, after } = advance(atIncome({ banking: 7 }), "banking");
+        expect(after.state.players[plains].coins).toBe(collected.players[plains].coins);
+    });
+    it("行动阶段前进到 9 级不补：等下一轮收入", () => {
+        const s = withPlayer(game, plains, { keys: 4, science: { ...game.players[plains].science, banking: 8 } });
+        const { state, events } = advanceScience(s, plains, "banking", 1);
+        expect(state.players[plains].science.banking).toBe(9);
+        expect(state.players[plains].coins).toBe(s.players[plains].coins);
+        expect(events.some((e) => e.type === "resources" && e.reason === "scienceIncome")).toBe(false);
     });
 });

@@ -71,6 +71,7 @@ const REASON: Record<string, string> = {
     flight: "飞行",
     specialAction: "特殊行动",
     income: "收入",
+    scienceIncome: "学科 9 级收入",
     bookColor: "选书",
     powerAction: "能量行动",
     bookAction: "书本行动",
