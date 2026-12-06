@@ -167,6 +167,15 @@ describe("15 号：三份奖励直接并列，顺序自己定，但不能混着�
         expect(ids(three)).toEqual([bridge1, bridge2, books]);
         expect(ids(answer(two, `${spades}-rest-build`, { kind: "spades", skip: true }))).toEqual([bridge1, bridge2, books]);
     });
+    it("铲子这一份做到一半：排在一起的别的免费铲子（比如派系能力给的）也要等它整个做完", () => {
+        const one = answer(s, spades, { kind: "spades", hex: "D5", build: false });
+        const withOther: GameState = { ...one, pending: [...one.pending, { id: "other", seat: plains, kind: "spades", spades: 2, canBuild: true }] };
+        expect(ids(withOther)).toEqual([`${spades}-rest`]);
+        const asked = answer(withOther, `${spades}-rest`, { kind: "spades", skip: true });
+        expect(ids(asked)).toEqual([`${spades}-rest-build`]);
+        expect(check(asked, "other", { kind: "spades", skip: true })).toBe("invalid-choice");
+        expect(ids(answer(asked, `${spades}-rest-build`, { kind: "spades", skip: true }))).toEqual([bridge1, bridge2, books, "other"]);
+    });
     it("2 把铲子没把第一格改成家园地形：没用的那把作废，这一份就做完了", () => {
         // D6 是荒地，离平原 2 铲：只用 1 把，变成沙漠
         const one = answer(s, spades, { kind: "spades", hex: "D6", build: false, use: 1 });

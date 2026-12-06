@@ -5,7 +5,7 @@
 // 所有类型都必须能直接 JSON 序列化：不用 class、Map、Set、Date。
 // ============================================================
 
-export const CONTRACT_VERSION = 31; // 27、28 在分支 feat/bot-handicap 上（电脑的开关和强度）
+export const CONTRACT_VERSION = 32; // 27、28 在分支 feat/bot-handicap 上（电脑的开关和强度）
 
 // ---------- 基础 ----------
 

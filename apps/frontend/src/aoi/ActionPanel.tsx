@@ -7,7 +7,7 @@ import {
 import { MyTurn } from "./ActionMenu.tsx";
 import { BookStepper } from "./ActionRow.tsx";
 import type { MenuState } from "./actionMenu.ts";
-import { decisionTabs } from "./decisions.ts";
+import { decisionBusy, decisionTabs } from "./decisions.ts";
 import { describeDecision } from "./describe.ts";
 import { winnerText } from "./FinalScoreSheet.tsx";
 import { FUTURIST_INCOME_LABEL, FUTURIST_PROFIT_LABEL, LIBELLAS_TILE_LABEL, reasonText } from "./labels.ts";
@@ -321,14 +321,16 @@ function FuturistSetupPicker({ onDone }: {
 
 /**
  * 并列的待决定：一排按钮，点哪个先做哪个。来源相同、内容一样的合成一个；
- * 宫殿板块 15 的三份奖励不能混着做，别的一份做到一半时按钮是灰的
+ * 宫殿板块 15 的三份奖励不能混着做，别的一份做到一半时按钮是灰的；
+ * 一次免费铲子做到一半时，别的免费铲子的按钮也是灰的
  */
 function DecisionTabs({ run, open, current, onFocus }: { run: Decision[]; open: Decision[]; current: Decision; onFocus?: (d: Decision) => void }) {
     const tabs = decisionTabs(run, open, current);
     return (
         <div className="decision-tabs" role="tablist" aria-label="待决定，点一个先做">
             <span className="decision-tabs-title">
-                {tabs.some((t) => t.locked) ? "灰的那几份要等这一份做完（或者放弃）才能做：" : "这几件事先做哪件都行，点一个："}
+                {!tabs.some((t) => t.locked) ? "这几件事先做哪件都行，点一个："
+                    : decisionBusy(current) ? "灰的要等这一份做完（或者放弃）才能做：" : "灰的要等做到一半的那一份做完（或者放弃）才能做："}
             </span>
             {tabs.map((t) => (
                 <button

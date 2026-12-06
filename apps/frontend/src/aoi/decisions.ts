@@ -1,6 +1,6 @@
 // 同一个人的几个待决定并列（引擎的 decisionRun / decisionGroup）：界面上并排几个按钮，点哪个先做哪个。
 // 这里管三件事：按钮上写什么（来源：做什么）、哪几个决定合成一个按钮、记住操作的人选了哪个。
-import { ALL_COMPETENCY_IDS, decisionGroup, focusDecision, type Decision, type GameState } from "@aoi/engine/aoi";
+import { ALL_COMPETENCY_IDS, decisionGroup, focusDecision, spadesInProgress, type Decision, type GameState } from "@aoi/engine/aoi";
 import { REWARD_PACKAGE_LABEL, STRUCTURE_NAME } from "./labels.ts";
 
 /**
@@ -86,10 +86,15 @@ export interface DecisionTab {
     first: Decision;
     /** 现在选中的就是它 */
     active: boolean;
-    /** 现在不能做（宫殿板块 15：别的一份做到一半） */
+    /** 现在不能做（宫殿板块 15：别的一份做到一半；免费铲子：另一次铲子做到一半） */
     locked: boolean;
     /** 不能做的原因，鼠标停上去显示 */
     lockedHint?: string;
+}
+
+/** 这个决定做到一半了，别的要等它：宫殿板块 15 已经开始的那一份，或者用到一半的免费铲子 */
+export function decisionBusy(d: Decision): boolean {
+    return d.pack?.started === true || spadesInProgress(d);
 }
 
 /**
@@ -113,13 +118,16 @@ export function decisionTabs(run: Decision[], open: Decision[], current: Decisio
             : n > 1 ? `${what(first)}（还剩 ${n} 次）` : what(first);
         const locked = !list.some((d) => open.includes(d));
         const blocker = locked && first.pack ? run.find((d) => d.pack?.started === true && d.pack.set === first.pack!.set) : undefined;
+        // 另一次免费铲子做到一半：要等它整个做完，这一次才能开始
+        const digging = locked && first.kind === "spades" && run.some((d) => !list.includes(d) && spadesInProgress(d));
         return {
             key,
             label: source === null ? text : `${source}：${text}`,
             first,
             active: list.includes(current),
             locked,
-            lockedHint: blocker ? `先把「${REWARD_PACKAGE_LABEL[blocker.pack!.part]}」做完（或者放弃）` : undefined,
+            lockedHint: blocker ? `先把「${REWARD_PACKAGE_LABEL[blocker.pack!.part]}」做完（或者放弃）`
+                : digging ? "先把正在用的那次铲子整个做完（多的铲子用完或者放弃，建不建工坊也定了）" : undefined,
         };
     });
 }

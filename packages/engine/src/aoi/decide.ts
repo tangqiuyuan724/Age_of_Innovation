@@ -43,14 +43,29 @@ export function decisionRun(state: GameState): Decision[] {
 }
 
 /**
- * 现在能回应的决策：decisionRun 里去掉被锁住的。
- * 锁：几份不能混着做的奖励（pack，宫殿板块 15）里有一份已经开始了，同一组里别的份要等它做完或放弃
+ * 这一次免费铲子做到一半了：第一格已经改成家园地形、还有多的铲子没用（带 firstHex），
+ * 或者铲子都用完了、只剩建不建工坊（spades 为 0：第一格建不建，蜥蜴的免费工坊）。刚拿到、还没动过的不算
+ */
+export function spadesInProgress(d: Decision): boolean {
+    return d.kind === "spades" && (d.firstHex !== undefined || d.spades === 0);
+}
+
+/**
+ * 现在能回应的决策：decisionRun 里去掉被锁住的。两种锁：
+ *  - 几份不能混着做的奖励（pack，宫殿板块 15）里有一份已经开始了，同一组里别的份要等它做完或放弃
+ *  - 有一次免费铲子做到一半了（spadesInProgress）：别的免费铲子要等它整个做完（多的铲子用完或放弃、建不建工坊也定了）
+ *    才能开始。不是铲子的决策不受影响
  */
 export function decisionGroup(state: GameState): Decision[] {
     const run = decisionRun(state);
     const started = run.filter((d) => d.pack?.started === true).map((d) => d.pack!);
-    if (started.length === 0) return run;
-    return run.filter((d) => d.pack === undefined || !started.some((s) => s.set === d.pack!.set && s.part !== d.pack!.part));
+    const digging = run.some(spadesInProgress);
+    if (started.length === 0 && !digging) return run;
+    return run.filter((d) => {
+        if (d.pack !== undefined && started.some((s) => s.set === d.pack!.set && s.part !== d.pack!.part)) return false;
+        if (digging && d.kind === "spades" && !spadesInProgress(d)) return false;
+        return true;
+    });
 }
 
 /**
