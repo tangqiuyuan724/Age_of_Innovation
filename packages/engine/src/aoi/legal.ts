@@ -1,6 +1,6 @@
 // 列出某位玩家现在能做的所有指令。做法很笨但不会错：把"可能的指令"都列出来，再一条条问 validateMove。
 // 用处：前端高亮能点的东西；测试里的随机对局机器人。
-//  - 有人在等决定时，只有那个人能回应第一个决定
+//  - 有人在等决定时，只有那个人能回应；同一个人连在一起的几个决定并列，每一个的选项都列（decide.ts 的 decisionGroup）
 //  - 自由行动（转换、牺牲能量）只列"做 1 次"的；隔河组城每格能用的河一条
 //  - 书本行动、研发创新、选书的颜色列出所有付法 / 分法
 import { BOOK_ACTION_COST, DISCIPLINES, LAST_ROUND, POWER_ACTION_COST, UPGRADE_FROM } from "./constants.js";
@@ -14,6 +14,7 @@ import { futuristSetups } from "./futurist.js";
 import { riverCityOptions } from "./city.js";
 import { competencyHasSpecial } from "./specialActions.js";
 import { chronoOptions, occupiedError } from "./chrono.js";
+import { decisionGroup, focusDecision } from "./decide.js";
 import { canPlaceSetupTower, canPlaceSetupWorkshop } from "./setup.js";
 import { innovationCost } from "./innovation.js";
 import { validateMove } from "./move.js";
@@ -31,10 +32,11 @@ const NEEDS_COLOR: ConversionId[] = ["power5ToBook", "bookToCoin"];
 /** seat 现在能做的所有指令（每一条 validateMove 都返回 null） */
 export function getLegalMoves(state: GameState, seat: Seat): Move[] {
     if (state.phase === "ended") return [];
-    const d = state.pending[0];
+    const group = decisionGroup(state);
     let candidates: Move[];
-    if (d !== undefined) {
-        candidates = d.seat === seat ? decisionMoves(state, d) : [];
+    if (state.pending.length > 0) {
+        // 同一个人的几个决策并列：每一个的选项都列出来（各自先挪到队列最前面再列）
+        candidates = group[0].seat === seat ? group.flatMap((d) => decisionMoves(focusDecision(state, d.id)!, d)) : [];
     } else {
         candidates = state.turn?.seat === seat ? turnMoves(state, seat) : [];
     }
@@ -106,7 +108,9 @@ function decisionMoves(state: GameState, d: Decision): Move[] {
                 decide({ kind: "scienceLevels", skip: true }),
             ];
         case "bookColor":
-            return bookSplits(d.count).map((books) => decide({ kind: "bookColor", books }));
+            // distinct（宫殿板块 15）：每门学科最多 1 本
+            return bookSplits(d.count, d.distinct === true ? { banking: 1, law: 1, engineering: 1, medicine: 1 } : undefined)
+                .map((books) => decide({ kind: "bookColor", books }));
         case "competency":
             return d.options.map((tile) => decide({ kind: "competency", tile }));
         case "palaceTile":
@@ -123,8 +127,6 @@ function decisionMoves(state: GameState, d: Decision): Move[] {
                 ...landHexes(state).map((hex) => decide({ kind: "placeBuilding", hex })),
                 decide({ kind: "placeBuilding", skip: true }),
             ];
-        case "rewardOrder":
-            return d.rewards.map((next) => decide({ kind: "rewardOrder", next }));
         case "swapTower":
             return [
                 ...swapTowerOptions(state, d.seat).map(({ tower, guild }) => decide({ kind: "swapTower", tower, guild })),

@@ -8,7 +8,7 @@ import { resolveChronos } from "./chrono.js";
 import { applyRiverCity, updateCities, validateRiverCity } from "./city.js";
 import { DISCIPLINES } from "./constants.js";
 import { convert } from "./convert.js";
-import { applyDecide, validateDecide } from "./decide.js";
+import { applyDecide, focusDecision, startPack, validateDecide } from "./decide.js";
 import { applyEndTurn, validateEndTurn } from "./endturn.js";
 import { factionTriggers } from "./faction.js";
 import { futuristProfits } from "./futurist.js";
@@ -76,8 +76,11 @@ export function validateMove(state: GameState, seat: Seat, original: Move): Rule
  *  5. 解锁的公共储备只有 9 个：这一步拿超了的还回去（unlock.ts）
  * 最后把 version 加 1
  */
-export function applyMove(state: GameState, seat: Seat, original: Move): Applied {
-    const move = upgradeLegacyMove(state, seat, original);
+export function applyMove(before: GameState, seat: Seat, original: Move): Applied {
+    const move = upgradeLegacyMove(before, seat, original);
+    // 回应决策：选的不一定是队列第一个（同一个人的几个决策并列），先把它挪到最前面
+    const state = move.t === "decide" ? focusDecision(before, move.id) ?? before : before;
+    const decided = move.t === "decide" ? state.pending[0] : undefined;
     const dispatched = dispatch(state, seat, move);
     // 在自己的时间旅行板块上建了建筑：板块拿走，学者回到手上（chrono.ts）
     const chrono = resolveChronos(state, dispatched.state);
@@ -92,8 +95,10 @@ export function applyMove(state: GameState, seat: Seat, original: Move): Applied
     const profitAfter = futuristProfits(advanced.state);
     const next = { state: profitAfter.state, events: [...profit.events, ...advanced.events, ...profitAfter.events] };
     const supply = limitUnlocks(state, next.state);
+    // 不能混着做的几份奖励（宫殿板块 15）：这一份还没做完，标成已经开始
+    const packed = startPack(supply.state, decided?.pack);
     return {
-        state: { ...supply.state, version: state.version + 1 },
+        state: { ...packed, version: state.version + 1 },
         events: [...result.events, ...cities.events, ...faction.events, ...points.events, ...next.events, ...supply.events],
 
     };

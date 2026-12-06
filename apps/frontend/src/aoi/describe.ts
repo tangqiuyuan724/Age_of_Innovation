@@ -9,7 +9,7 @@ import {
 } from "@aoi/engine/aoi";
 import {
     BONUS_TILE_LABEL, BOOK_ACTION_LABEL, BOOK_NAME, CITY_TILE_LABEL, COMPETENCY_LABEL, CONVERSION_LABEL, DISCIPLINE_NAME,
-    DRAFT_CATEGORY_NAME, FUTURIST_INCOME_LABEL, FUTURIST_PROFIT_LABEL, INNOVATION_LABEL, LIBELLAS_TILE_LABEL, PALACE_TILE_EFFECT, PHASE_NAME, POWER_ACTION_LABEL, REWARD_PACKAGE_LABEL,
+    DRAFT_CATEGORY_NAME, FUTURIST_INCOME_LABEL, FUTURIST_PROFIT_LABEL, INNOVATION_LABEL, LIBELLAS_TILE_LABEL, PALACE_TILE_EFFECT, PHASE_NAME, POWER_ACTION_LABEL,
     STRUCTURE_NAME, TERRAIN_NAME, factionName, innovationLabel,
 } from "./labels.ts";
 
@@ -174,7 +174,7 @@ export function describeDecision(d: Decision, name: (seat: Seat) => string): str
         case "competency": return "选择一个能力板块";
         case "palaceTile": return "选择一个宫殿板块";
         case "cityTile": return "选择一个城市板块";
-        case "bookColor": return `获得 ${d.count} 本书，选择颜色`;
+        case "bookColor": return `获得 ${d.count} 本书，选择颜色${d.distinct === true ? "（不能是同一学科的）" : ""}`;
         case "draftPick": return "轮抽：从规划板、派系、回合奖励板块、宫殿板块里拿一样";
         case "neutralBuilding": return `放一座中立${STRUCTURE_NAME[d.structure]}（可以不放，不放的话以后也不能再放）`;
         case "placeBuilding": {
@@ -186,7 +186,6 @@ export function describeDecision(d: Decision, name: (seat: Seat) => string): str
         case "futuristSetup": return "未来人开局：3 块收入板块分给第 2、4、6 轮，两块利润板块各选一面朝上";
         case "libellasTile": return `蜻蜓人：选一块专属能力板块；同时${DISCIPLINE_NAME[d.discipline]}前进 1 级、拿 1 本${BOOK_NAME[d.discipline]}书`;
         case "chrono": return "放一个时间旅行板块：从供应区拿 1 个学者放上去，放在可达范围内一个空格子上";
-        case "rewardOrder": return `建宫殿的奖励：选下一份拿哪个（还剩：${d.rewards.map((r) => REWARD_PACKAGE_LABEL[r]).join("、")}）`;
         default: {
             // 穷尽检查：接口里新增了一种决策而这里没处理时，这一行会报类型错误
             const unhandled: never = d;
@@ -241,7 +240,6 @@ export function describeMove(m: Move, n: Namer): string {
                 case "cityTile": return `拿城市板块「${CITY_TILE_LABEL[c.tile] ?? c.tile}」`;
                 case "neutralBuilding": return "skip" in c ? "不放中立建筑" : `在 ${n.hex(c.hex)} 放中立建筑`;
                 case "placeBuilding": return "skip" in c ? "不放建筑" : `在 ${n.hex(c.hex)} 放下建筑`;
-                case "rewardOrder": return `先拿：${REWARD_PACKAGE_LABEL[c.next]}`;
                 case "swapTower": return "skip" in c ? "不对调" : `把 ${n.hex(c.tower)} 的塔和 ${n.hex(c.guild)} 的行会对调`;
                 case "futuristSetup": return `摆板块：${futuristSetupText(c.income, c.profit30, c.profit40)}`;
                 case "libellasTile": return `拿专属能力板块「${LIBELLAS_TILE_LABEL[c.tile].short}」`;

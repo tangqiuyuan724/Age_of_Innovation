@@ -1,0 +1,123 @@
+// 同一个人的几个待决定并列（引擎的 decisionRun / decisionGroup）：界面上并排几个按钮，点哪个先做哪个。
+// 这里管三件事：按钮上写什么（来源：做什么）、哪几个决定合成一个按钮、记住操作的人选了哪个。
+import { ALL_COMPETENCY_IDS, decisionGroup, focusDecision, type Decision, type GameState } from "@aoi/engine/aoi";
+import { REWARD_PACKAGE_LABEL, STRUCTURE_NAME } from "./labels.ts";
+
+/**
+ * 这个决定是哪里来的：城市板块、能力板块、创新板块、宫殿板块、派系能力、学科奖励、收入。
+ * 从决定的编号前缀认（引擎的编号按来源起名：city-、palace-、innovation-、faction-、science-、income-、能力板块的编号……）；
+ * 认不出来的（行动给的铲子、吸能等）返回 null，按钮上只写做什么
+ */
+export function decisionSource(d: Decision): string | null {
+    const id = d.id;
+    // "选城市板块""选宫殿板块"本身就说清楚了，不用再写来源
+    if (id.startsWith("city-")) return d.kind === "cityTile" ? null : "城市板块";
+    if (id.startsWith("palaceTile-")) return null;
+    // 宫殿板块 11 直接给城市板块，算组成了一座城市：跟着给的派系组城奖励，编号是 palace-第几步-city-……
+    if (/^palace-\d+-city-/.test(id)) return "派系能力";
+    if (id.startsWith("palace-")) return "宫殿板块";
+    if (id.startsWith("innovation-")) return "创新板块";
+    if (id.startsWith("faction-") || id.startsWith("futurist-") || id.startsWith("swapTower-")) return "派系能力";
+    if (id.startsWith("science-")) return "学科奖励";
+    if (id.startsWith("income-")) return "收入";
+    if (ALL_COMPETENCY_IDS.some((c) => id.startsWith(`${c}-`))) return "能力板块";
+    return null;
+}
+
+/** 做什么，几个字 */
+function what(d: Decision): string {
+    switch (d.kind) {
+        case "spades":
+            if (d.spades === 0) return "免费建工坊";
+            return `${d.spades} 把免费铲子${d.freeWorkshop === true ? " + 免费工坊" : ""}`;
+        case "bridge": return d.neutral === true ? "建白桥" : "建桥";
+        case "scienceLevels": return `学科前进 ${d.levels} 级`;
+        case "competency": return "选能力板块";
+        case "palaceTile": return "选宫殿板块";
+        case "cityTile": return "选城市板块";
+        case "bookColor": return d.distinct === true ? `${d.count} 本不同学科的书` : `${d.count} 本书选颜色`;
+        case "neutralBuilding": return `放中立${STRUCTURE_NAME[d.structure]}`;
+        case "placeBuilding": return `放${d.neutral === true ? "中立" : ""}${STRUCTURE_NAME[d.structure]}`;
+        case "swapTower": return "塔和行会对调";
+        case "upgradeWorkshop": return "免费升行会";
+        case "libellasTile": return "选专属能力板块";
+        case "chrono": return "放时间旅行板块";
+        case "leech": return `吸 ${d.power} 能量`;
+        case "pickSet": return "选开局组合";
+        case "draftPick": return "轮抽";
+        case "initialWorkshop": return "放初始工坊";
+        case "futuristSetup": return "未来人开局";
+    }
+}
+
+/**
+ * 粗的分类：来源 + 种类（+ 宫殿板块 15 的哪一份）。
+ * 做完一个决定以后，同一类里还有剩下的（没用完的铲子、下一次学科前进、第 2 座桥），界面接着停在这一类上
+ */
+export function decisionKey(d: Decision): string {
+    return `${decisionSource(d) ?? ""}|${d.kind}|${d.pack?.part ?? ""}`;
+}
+
+/** 操作的人点了哪个决定：编号，和它的粗分类（编号没了以后按分类找接着做的那个） */
+export interface DecisionFocus {
+    id: string;
+    key: string;
+}
+
+/**
+ * 把操作的人选中的决定挪到队列最前面以后的局面（只是换了排队的顺序）。
+ * 桌面上各块都只看队列第一个，照这个局面画，地图高亮、学科板、板块区、行动面板就都跟着选中的决定走。
+ * 没选、选的那个已经做完了而且同一类里没有剩下的：就是原来的局面（默认做第一个）
+ */
+export function focusedState(state: GameState, focus: DecisionFocus | null): GameState {
+    if (focus === null) return state;
+    const open = decisionGroup(state);
+    const target = open.find((d) => d.id === focus.id) ?? open.find((d) => decisionKey(d) === focus.key);
+    return (target && focusDecision(state, target.id)) ?? state;
+}
+
+/** 行动面板顶上的一个按钮：一个决定，或者来源相同、内容一样的几个决定 */
+export interface DecisionTab {
+    key: string;
+    label: string;
+    /** 点了以后先做哪一个（合在一起的几个里的第一个） */
+    first: Decision;
+    /** 现在选中的就是它 */
+    active: boolean;
+    /** 现在不能做（宫殿板块 15：别的一份做到一半） */
+    locked: boolean;
+    /** 不能做的原因，鼠标停上去显示 */
+    lockedHint?: string;
+}
+
+/**
+ * 把并列的决定排成按钮。run 是同一个人连在一起的那几个（引擎的 decisionRun），open 是里面现在能做的（decisionGroup），
+ * current 是现在选中的（队列第一个）。来源相同、内容一样的合成一个按钮，写上还剩几次
+ */
+export function decisionTabs(run: Decision[], open: Decision[], current: Decision): DecisionTab[] {
+    const groups: { key: string; list: Decision[] }[] = [];
+    for (const d of run) {
+        const key = `${decisionKey(d)}|${what(d)}`;
+        const group = groups.find((g) => g.key === key);
+        if (group) group.list.push(d);
+        else groups.push({ key, list: [d] });
+    }
+    return groups.map(({ key, list }) => {
+        const first = list.find((d) => open.includes(d)) ?? list[0];
+        const source = decisionSource(first);
+        const n = list.length;
+        const text = first.kind === "bridge"
+            ? `${first.pack?.started === true ? "再建" : "建"} ${n} 座${first.neutral === true ? "白" : ""}桥`
+            : n > 1 ? `${what(first)}（还剩 ${n} 次）` : what(first);
+        const locked = !list.some((d) => open.includes(d));
+        const blocker = locked && first.pack ? run.find((d) => d.pack?.started === true && d.pack.set === first.pack!.set) : undefined;
+        return {
+            key,
+            label: source === null ? text : `${source}：${text}`,
+            first,
+            active: list.includes(current),
+            locked,
+            lockedHint: blocker ? `先把「${REWARD_PACKAGE_LABEL[blocker.pack!.part]}」做完（或者放弃）` : undefined,
+        };
+    });
+}

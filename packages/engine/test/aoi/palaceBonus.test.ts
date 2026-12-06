@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
 import {
     PALACE_TILES, PALACE_TILE_IDS, activePalace, applyDecide, applyMove, applyPalaceTile, applyUpgrade,
-    competencyOptions, getLegalMoves, validateDecide,
-    type GameState, type HexId, type PalaceTileId,
+    competencyOptions, decisionGroup, getLegalMoves, validateDecide, validateMove,
+    type DecisionChoice, type GameState, type HexId, type PalaceTileId,
 } from "../../src/aoi/index.ts";
 import { readyGame, seatOf, turnOf, withPlayer, withStructure } from "./fixtures.ts";
 
@@ -118,26 +118,64 @@ describe("16 号：一座行会放到任意一个家园地形格上", () => {
     });
 });
 
-describe("15 号：三份奖励，自己定顺序", () => {
+describe("15 号：三份奖励直接并列，顺序自己定，但不能混着做", () => {
     const s = applyPalaceTile(buildPalace(null), plains, 15).state;
+    const [spades, bridge1, bridge2, books] = s.pending.map((d) => d.id);
+    const ids = (state: GameState) => decisionGroup(state).map((d) => d.id);
+    const answer = (state: GameState, id: string, choice: DecisionChoice) => applyMove(state, plains, { t: "decide", id, choice }).state;
+    const check = (state: GameState, id: string, choice: DecisionChoice) => validateMove(state, plains, { t: "decide", id, choice });
 
-    it("排一个选顺序的决策，三份都能选", () => {
-        expect(s.pending[0]).toMatchObject({ kind: "rewardOrder", rewards: ["spades", "bridges", "books"] });
-        expect(getLegalMoves(s, plains).map((m) => (m.t === "decide" && m.choice.kind === "rewardOrder" ? m.choice.next : null)))
-            .toEqual(["spades", "bridges", "books"]);
+    it("建好宫殿：2 把铲子、桥、桥、2 本书直接排上，不用先选顺序，哪一份都能先做", () => {
+        expect(s.pending.map((d) => [d.kind, d.pack?.part])).toEqual([
+            ["spades", "spades"], ["bridge", "bridges"], ["bridge", "bridges"], ["bookColor", "books"],
+        ]);
+        expect(s.pending[0]).toMatchObject({ spades: 2, canBuild: true });
+        expect(s.pending[3]).toMatchObject({ count: 2, distinct: true });
+        expect(s.players[plains].books).toEqual(buildPalace(null).players[plains].books); // 书要先选颜色
+        expect(ids(s)).toEqual([spades, bridge1, bridge2, books]);
+        const kinds = new Set(getLegalMoves(s, plains).map((m) => (m.t === "decide" ? m.choice.kind : m.t)));
+        expect(kinds).toEqual(new Set(["spades", "bridge", "bookColor"]));
     });
-    it("先建桥：两座桥排在最前面，后面再选剩下两份", () => {
-        const { state } = applyDecide(s, plains, { kind: "rewardOrder", next: "bridges" });
-        expect(state.pending.slice(0, 3).map((d) => d.kind)).toEqual(["bridge", "bridge", "rewardOrder"]);
-        expect(state.pending[2]).toMatchObject({ rewards: ["spades", "books"] });
+    it("建桥开始了（放弃第 1 座也算）：第 2 座做完或放弃之前，铲子和书不能动", () => {
+        const one = answer(s, bridge1, { kind: "bridge", skip: true });
+        expect(one.pending.find((d) => d.id === bridge2)!.pack).toEqual({ set: s.pending[0].pack!.set, part: "bridges", started: true });
+        expect(ids(one)).toEqual([bridge2]);
+        expect(check(one, spades, { kind: "spades", skip: true })).toBe("invalid-choice");
+        expect(check(one, books, { kind: "bookColor", books: { law: 1, banking: 1 } })).toBe("invalid-choice");
+        expect(getLegalMoves(one, plains).every((m) => m.t === "decide" && m.id === bridge2)).toBe(true);
+        const two = answer(one, bridge2, { kind: "bridge", skip: true });
+        expect(ids(two)).toEqual([spades, books]);
     });
-    it("先拿书：书马上到手（选颜色），只剩两份时还要再选一次；最后一份不用选", () => {
-        const first = applyDecide(s, plains, { kind: "rewardOrder", next: "books" }).state;
-        expect(first.players[plains].books).toEqual(s.players[plains].books); // 灰色的书要先选颜色
-        expect(first.pending.slice(0, 2).map((d) => d.kind)).toEqual(["bookColor", "rewardOrder"]);
-        const afterBooks = applyMove(first, plains, { t: "decide", id: first.pending[0].id, choice: { kind: "bookColor", books: { law: 2 } } }).state;
-        const second = applyMove(afterBooks, plains, { t: "decide", id: afterBooks.pending[0].id, choice: { kind: "rewardOrder", next: "spades" } }).state;
-        expect(second.pending.slice(0, 3).map((d) => d.kind)).toEqual(["spades", "bridge", "bridge"]);
-        expect(second.pending[0]).toMatchObject({ spades: 2, canBuild: true });
+    it("先建第 2 座桥也一样：剩下的那座桥做完才放开", () => {
+        const one = answer(s, bridge2, { kind: "bridge", skip: true });
+        expect(ids(one)).toEqual([bridge1]);
+    });
+    it("2 把铲子只用了 1 把：剩下的 1 把用掉或放弃之前，桥和书不能动", () => {
+        // D6 是荒地，离平原 2 铲：只用 1 把，变成沙漠
+        const one = answer(s, spades, { kind: "spades", hex: "D6", build: false, use: 1 });
+        expect(one.pending[0]).toMatchObject({ id: `${spades}-rest`, spades: 1, pack: { part: "spades", started: true } });
+        expect(ids(one)).toEqual([`${spades}-rest`]);
+        expect(check(one, bridge1, { kind: "bridge", skip: true })).toBe("invalid-choice");
+        const two = answer(one, `${spades}-rest`, { kind: "spades", skip: true });
+        expect(ids(two)).toEqual([bridge1, bridge2, books]);
+    });
+    it("2 把铲子一次用完：这一份做完了，不锁别的", () => {
+        const one = answer(s, spades, { kind: "spades", hex: "D6", build: false });
+        expect(one.hexes.D6.terrain).toBe("plains");
+        expect(ids(one)).toEqual([bridge1, bridge2, books]);
+    });
+    it("2 本书不能是同一学科的；选完这一份就做完了", () => {
+        expect(check(s, books, { kind: "bookColor", books: { law: 2 } })).toBe("invalid-choice");
+        expect(check(s, books, { kind: "bookColor", books: { law: 1, medicine: 1 } })).toBeNull();
+        const splits = getLegalMoves(s, plains).filter((m) => m.t === "decide" && m.id === books);
+        expect(splits).toHaveLength(6); // 4 门学科里挑 2 门
+        const one = answer(s, books, { kind: "bookColor", books: { law: 1, medicine: 1 } });
+        expect(one.players[plains].books.law).toBe(s.players[plains].books.law + 1);
+        expect(ids(one)).toEqual([spades, bridge1, bridge2]);
+    });
+    it("别的决策不受这三份的限制：桥做到一半，排在一起的别的决策照样能做", () => {
+        const one = answer(s, bridge1, { kind: "bridge", skip: true });
+        const withOther: GameState = { ...one, pending: [...one.pending, { id: "other", seat: plains, kind: "scienceLevels", levels: 1 }] };
+        expect(ids(withOther)).toEqual([bridge2, "other"]);
     });
 });

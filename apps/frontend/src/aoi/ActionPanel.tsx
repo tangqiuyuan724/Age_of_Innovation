@@ -1,15 +1,16 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
-    DISCIPLINES, FUTURIST_INCOME_IDS, FUTURIST_INCOME_ROUNDS, FUTURIST_PROFIT30, FUTURIST_PROFIT40, bridgeOptions, canPlaceSetupTower, chronoLeft, chronoOptions, canPlaceSetupWorkshop, swapTowerOptions, upgradeWorkshopOptions, validateMove,
+    DISCIPLINES, FUTURIST_INCOME_IDS, FUTURIST_INCOME_ROUNDS, FUTURIST_PROFIT30, FUTURIST_PROFIT40, bridgeOptions, canPlaceSetupTower, chronoLeft, chronoOptions, canPlaceSetupWorkshop, decisionGroup, decisionRun, swapTowerOptions, upgradeWorkshopOptions, validateMove,
     type Decision, type DecisionChoice, type Discipline, type FuturistIncomeId, type FuturistProfit30, type FuturistProfit40,
     type GameState, type HexId, type Move, type Seat,
 } from "@aoi/engine/aoi";
 import { MyTurn } from "./ActionMenu.tsx";
 import { BookStepper } from "./ActionRow.tsx";
 import type { MenuState } from "./actionMenu.ts";
+import { decisionTabs } from "./decisions.ts";
 import { describeDecision } from "./describe.ts";
 import { winnerText } from "./FinalScoreSheet.tsx";
-import { FUTURIST_INCOME_LABEL, FUTURIST_PROFIT_LABEL, LIBELLAS_TILE_LABEL, REWARD_PACKAGE_LABEL, reasonText } from "./labels.ts";
+import { FUTURIST_INCOME_LABEL, FUTURIST_PROFIT_LABEL, LIBELLAS_TILE_LABEL, reasonText } from "./labels.ts";
 import { Art } from "./pieces.tsx";
 
 interface Props {
@@ -31,6 +32,10 @@ interface Props {
     onPassing: (on: boolean) => void;
     /** 游戏结束后重新打开终局计分表 */
     onShowFinal?: () => void;
+    /** 同一个人的几个待决定并列：操作的人点了其中一个，要先做它（Table 记着，再把它挪到队列最前面） */
+    onFocus?: (d: Decision) => void;
+    /** 并列的那几个决定原来的排队顺序（state 里选中的那个已经挪到最前面了；按钮要照原来的顺序摆，点了不乱跳） */
+    queue?: Decision[];
 }
 
 /** 现在要等 actor 做事吗（轮到 TA 行动，或者第一个决定是 TA 的） */
@@ -81,7 +86,7 @@ export function StatusLine({ state, actor, name, send, last }: {
  * 轮到自己时是行动列表（ActionMenu.tsx），有人在等决定时是这个决定的说明和选项，轮到别人时写在等谁。
  * 地图格子、行动格、学者格、板块也可以直接在桌面上点
  */
-export function ActionPanel({ state, actor, name, hexName, send, legal, sendSeq, menu, onMenu, passing, onPassing, onShowFinal }: Props) {
+export function ActionPanel({ state, actor, name, hexName, send, legal, sendSeq, menu, onMenu, passing, onPassing, onShowFinal, onFocus, queue }: Props) {
     const d = state.pending[0];
     const turn = state.turn;
     const mine = isMine(state, actor, send);
@@ -96,13 +101,17 @@ export function ActionPanel({ state, actor, name, hexName, send, legal, sendSeq,
             </>
         );
     } else if (d !== undefined) {
-        const waiting = state.pending.length - 1;
+        // 同一个人连在一起的几个决定并列（开局阶段只有第一个）；排在它们后面的是别人的
+        const run = queue !== undefined && queue.length > 0 ? queue : decisionRun(state);
+        const others = state.pending.length - run.length;
         body = (
             <>
+                {mine && run.length > 1 && <DecisionTabs run={run} open={decisionGroup(state)} current={d} onFocus={onFocus} />}
                 <p className="prompt-text">
                     <strong>{name(d.seat)}</strong>
                     {mine ? "：" : " 正在决定："}{describeDecision(d, name)}
-                    {waiting > 0 && <span className="prompt-queue">后面还有 {waiting} 个决定</span>}
+                    {!mine && run.length > 1 && <span className="prompt-queue">TA 一共有 {run.length} 个决定要做</span>}
+                    {others > 0 && <span className="prompt-queue">后面还有别人的 {others} 个决定</span>}
                 </p>
                 {mine && <DecisionControls state={state} d={d} hexName={hexName} send={send!} />}
             </>
@@ -145,7 +154,7 @@ function DecisionControls({ state, d, hexName, send }: {
         case "scienceLevels":
             return <span className="prompt-buttons">{hint("在学科板上点一条轨道")}{option("skip", { kind: "scienceLevels", skip: true }, "放弃")}</span>;
         case "bookColor":
-            return <BookColorPicker key={d.id} count={d.count} onDone={(books) => send({ t: "decide", id: d.id, choice: { kind: "bookColor", books } })} />;
+            return <BookColorPicker key={d.id} count={d.count} distinct={d.distinct === true} onDone={(books) => send({ t: "decide", id: d.id, choice: { kind: "bookColor", books } })} />;
         case "competency":
             return <span className="prompt-buttons">{hint("在右边的能力板块里点一张亮起来的")}</span>;
         case "palaceTile":
@@ -226,8 +235,6 @@ function DecisionControls({ state, d, hexName, send }: {
                 </span>
             );
         }
-        case "rewardOrder":
-            return <span className="prompt-buttons">{d.rewards.map((r) => option(r, { kind: "rewardOrder", next: r }, REWARD_PACKAGE_LABEL[r]))}</span>;
         case "pickSet":
         case "draftPick":
             return <span className="prompt-buttons">{hint("在左边选")}</span>;
@@ -285,13 +292,36 @@ function FuturistSetupPicker({ onDone }: {
     );
 }
 
-/** 选书的颜色：每种颜色加减，加起来等于 count 本才能确定 */
-function BookColorPicker({ count, onDone }: { count: number; onDone: (books: Partial<Record<Discipline, number>>) => void }) {
+/**
+ * 并列的待决定：一排按钮，点哪个先做哪个。来源相同、内容一样的合成一个；
+ * 宫殿板块 15 的三份奖励不能混着做，别的一份做到一半时按钮是灰的
+ */
+function DecisionTabs({ run, open, current, onFocus }: { run: Decision[]; open: Decision[]; current: Decision; onFocus?: (d: Decision) => void }) {
+    const tabs = decisionTabs(run, open, current);
+    return (
+        <div className="decision-tabs" role="tablist" aria-label="待决定，点一个先做">
+            <span className="decision-tabs-title">
+                {tabs.some((t) => t.locked) ? "灰的那几份要等这一份做完（或者放弃）才能做：" : "这几件事先做哪件都行，点一个："}
+            </span>
+            {tabs.map((t) => (
+                <button
+                    key={t.key} type="button" role="tab" aria-selected={t.active} className={t.active ? "decision-tab on" : "decision-tab"}
+                    disabled={t.locked} title={t.lockedHint} onClick={() => onFocus?.(t.first)}
+                >
+                    {t.label}
+                </button>
+            ))}
+        </div>
+    );
+}
+
+/** 选书的颜色：每种颜色加减，加起来等于 count 本才能确定。distinct：每种颜色最多 1 本（宫殿板块 15 的 2 本书不能同一学科） */
+function BookColorPicker({ count, distinct = false, onDone }: { count: number; distinct?: boolean; onDone: (books: Partial<Record<Discipline, number>>) => void }) {
     const [books, setBooks] = useState<Record<Discipline, number>>({ banking: 0, law: 0, engineering: 0, medicine: 0 });
     const total = DISCIPLINES.reduce((sum, x) => sum + books[x], 0);
     return (
         <span className="prompt-buttons">
-            <BookStepper books={books} max={(x) => books[x] + count - total} onChange={(x, by) => setBooks({ ...books, [x]: books[x] + by })} />
+            <BookStepper books={books} max={(x) => Math.min(books[x] + count - total, distinct ? 1 : count)} onChange={(x, by) => setBooks({ ...books, [x]: books[x] + by })} />
             {/* 只把选了的颜色发出去，日志里就不会出现"0 本银行书" */}
             <button type="button" className="btn btn-primary" disabled={total !== count}
                 onClick={() => onDone(Object.fromEntries(DISCIPLINES.filter((x) => books[x] > 0).map((x) => [x, books[x]])))}>

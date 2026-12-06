@@ -13,7 +13,7 @@ import { applyLeech, validateLeech } from "./leech.js";
 import { payFlight, validateFlight } from "./flight.js";
 import { payTunnel, tunnelTools, validateTunnel } from "./tunnel.js";
 import { applyNeutralBuilding, validateNeutralBuilding } from "./neutral.js";
-import { applyPlaceBuilding, applyRewardOrder, validatePlaceBuilding, validateRewardOrder } from "./palace.js";
+import { applyPlaceBuilding, validatePlaceBuilding } from "./palace.js";
 import { isInReach } from "./reach.js";
 import { addBundles, negateBundle, payResources } from "./resources.js";
 import { applyScienceLevels, validateScienceLevels } from "./science.js";
@@ -28,11 +28,62 @@ import type {
     Decision, DecisionChoice, Discipline, GameEvent, GameState, HexId, PlayerState, ResourceBundle, RuleError, Seat, Structure,
 } from "./types.js";
 
-/** 回应决策之前的通用检查：游戏没结束、id 对得上（防止回应一个已经过去的决策）、种类对得上 */
-export function validateDecide(state: GameState, seat: Seat, id: string, choice: DecisionChoice): RuleError | null {
-    if (state.phase === "ended") return "game-over";
+// ---------- 同一个人的几个决策并列：自己挑先做哪个 ----------
+
+/**
+ * 队列最前面、属于同一个人、连在一起的那几个决策。规则上它们没有先后，由这个人自己定先做哪个。
+ * 开局阶段（选组合、轮抽、放初始工坊……）还是按顺序一个个来，只有第一个
+ */
+export function decisionRun(state: GameState): Decision[] {
+    const first = state.pending[0];
+    if (first === undefined) return [];
+    if (state.phase === "setup") return [first];
+    const end = state.pending.findIndex((d) => d.seat !== first.seat);
+    return end === -1 ? state.pending : state.pending.slice(0, end);
+}
+
+/**
+ * 现在能回应的决策：decisionRun 里去掉被锁住的。
+ * 锁：几份不能混着做的奖励（pack，宫殿板块 15）里有一份已经开始了，同一组里别的份要等它做完或放弃
+ */
+export function decisionGroup(state: GameState): Decision[] {
+    const run = decisionRun(state);
+    const started = run.filter((d) => d.pack?.started === true).map((d) => d.pack!);
+    if (started.length === 0) return run;
+    return run.filter((d) => d.pack === undefined || !started.some((s) => s.set === d.pack!.set && s.part !== d.pack!.part));
+}
+
+/**
+ * 把编号是 id 的决策挪到队列最前面（别的顺序不变）。它现在不能回应（不在 decisionGroup 里）返回 null。
+ * 各种决策自己的检查、执行都只看队列第一个，所以先挪到最前面再交给它们
+ */
+export function focusDecision(state: GameState, id: string): GameState | null {
+    const d = decisionGroup(state).find((x) => x.id === id);
+    if (d === undefined) return null;
+    if (state.pending[0] === d) return state;
+    return { ...state, pending: [d, ...state.pending.filter((x) => x !== d)] };
+}
+
+/**
+ * 做完（或放弃）了一个带 pack 的决策以后：同一份奖励里还有剩下的（第 2 座桥、没用完的铲子），标成"已经开始"，
+ * 做完之前同一组里别的份不能动
+ */
+export function startPack(state: GameState, pack: Decision["pack"]): GameState {
+    if (pack === undefined) return state;
+    const same = (d: Decision) => d.pack !== undefined && d.pack.set === pack.set && d.pack.part === pack.part && d.pack.started !== true;
+    if (!state.pending.some(same)) return state;
+    return { ...state, pending: state.pending.map((d) => (same(d) ? { ...d, pack: { ...d.pack!, started: true } } : d)) };
+}
+
+/**
+ * 回应决策之前的通用检查：游戏没结束、id 对得上（是现在能回应的决策里的一个，防止回应一个已经过去的决策）、种类对得上。
+ * 回应的不是队列第一个时，先把它挪到最前面再检查
+ */
+export function validateDecide(original: GameState, seat: Seat, id: string, choice: DecisionChoice): RuleError | null {
+    if (original.phase === "ended") return "game-over";
+    const state = focusDecision(original, id);
+    if (state === null) return "invalid-choice";
     const d = state.pending[0];
-    if (d === undefined || d.id !== id) return "invalid-choice";
     if (d.kind !== choice.kind) return "bad-move";
     switch (choice.kind) {
         case "pickSet": return validatePickSet(state, seat, choice.set);
@@ -61,7 +112,6 @@ export function validateDecide(state: GameState, seat: Seat, id: string, choice:
                 return d.seat === seat ? null : "not-your-decision";
             }
             return validatePlaceBuilding(state, seat, choice.hex);
-        case "rewardOrder": return validateRewardOrder(state, seat, choice.next);
         case "swapTower":
             if ("skip" in choice) return d.seat === seat ? null : "not-your-decision";
             return validateSwapTower(state, seat, choice.tower, choice.guild);
@@ -78,7 +128,7 @@ export function validateDecide(state: GameState, seat: Seat, id: string, choice:
     }
 }
 
-/** 执行决策。调用前先用 validateDecide 检查 */
+/** 执行决策：回应的是队列第一个（applyMove 会先用 focusDecision 把选中的挪到最前面）。调用前先用 validateDecide 检查 */
 export function applyDecide(state: GameState, seat: Seat, choice: DecisionChoice): Applied {
     switch (choice.kind) {
         case "pickSet": return { state: applyPickSet(state, seat, choice.set), events: [] };
@@ -107,7 +157,6 @@ export function applyDecide(state: GameState, seat: Seat, choice: DecisionChoice
             if (state.phase === "setup") return { ...placed, state: continueSetup(placed.state) };
             return placed;
         }
-        case "rewardOrder": return applyRewardOrder(state, seat, choice.next);
         case "swapTower": return "skip" in choice ? applySkip(state) : applySwapTower(state, seat, choice.tower, choice.guild);
         case "chrono": return applyChrono(state, seat, "skip" in choice ? null : choice.hex);
         case "upgradeWorkshop": return "skip" in choice ? applySkip(state) : applyUpgradeWorkshop(state, seat, choice.hex);
@@ -139,6 +188,8 @@ export function validateBookColor(
         total += n!;
     }
     if (total !== d.count) return "invalid-choice";
+    // 宫殿板块 15 的 2 本书：不能是同一学科的
+    if (d.distinct === true && Object.values(books).some((n) => n! > 1)) return "invalid-choice";
     return null;
 }
 /** 按选的颜色把书加给玩家。调用前先用 validateBookColor 检查 */

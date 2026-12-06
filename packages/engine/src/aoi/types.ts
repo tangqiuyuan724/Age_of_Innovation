@@ -5,7 +5,7 @@
 // 所有类型都必须能直接 JSON 序列化：不用 class、Map、Set、Date。
 // ============================================================
 
-export const CONTRACT_VERSION = 29; // 27、28 在分支 feat/bot-handicap 上（电脑的开关和强度）
+export const CONTRACT_VERSION = 30; // 27、28 在分支 feat/bot-handicap 上（电脑的开关和强度）
 
 // ---------- 基础 ----------
 
@@ -550,9 +550,21 @@ export interface GameState {
 
 // ---------- 待决策（可能不是当前行动的玩家来做） ----------
 
+/**
+ * 几份"顺序自己定、但不能混着做"的奖励里的一份（宫殿板块 15）。
+ * set 是这几份奖励共同的编号，part 是其中哪一份。
+ * started：这一份已经开始做了（比如建了或放弃了第 1 座桥）。做完或放弃之前，同一个 set 里别的份不能动
+ */
+export interface DecisionPack {
+    set: string;
+    part: RewardPackage;
+    started?: boolean;
+}
+
 interface DecisionBase {
     id: string;
     seat: Seat;
+    pack?: DecisionPack;
 }
 
 export type Decision =
@@ -576,7 +588,8 @@ export type Decision =
     | (DecisionBase & { kind: "palaceTile"; options: PalaceTileId[] })  // 选宫殿板块
     /** 选城市板块。cityId 是地图上哪座城市；-1 表示不在地图上（宫殿板块 11 直接给一个城市板块） */
     | (DecisionBase & { kind: "cityTile"; cityId: number; options: CityTileId[] }) // 选城市板块
-    | (DecisionBase & { kind: "bookColor"; count: number })   // 获得 count 本任选颜色的书，选颜色
+    // 获得 count 本任选颜色的书，选颜色。distinct：每门学科最多 1 本（宫殿板块 15 的 2 本书不能同一学科）
+    | (DecisionBase & { kind: "bookColor"; count: number; distinct?: boolean })
     | (DecisionBase & { kind: "draftPick"; options: DraftItem[] }) // 轮抽开局：从还能拿的东西里拿一样
     | (DecisionBase & { kind: "neutralBuilding"; structure: StructureType }) // 放一座中立建筑（能力板块"塔楼"等）
     /**
@@ -584,7 +597,6 @@ export type Decision =
      * 宫殿板块 16 的行会；开局时奥马尔的塔（neutral：中立建筑，不从规划板上拿）、僧侣的大学。开局放的不能放弃
      */
     | (DecisionBase & { kind: "placeBuilding"; structure: StructureType; neutral?: boolean })
-    | (DecisionBase & { kind: "rewardOrder"; rewards: RewardPackage[] }) // 几份奖励按什么顺序拿（宫殿板块 15）
     /** 未来人开局：3 块收入板块分给第 2、4、6 轮，两块利润板块各选一面 */
     | (DecisionBase & { kind: "futuristSetup" })
     /** 蜻蜓人拿了普通能力板块：选一块专属能力板块；同时在 discipline（那块普通能力板块所在的学科）前进 1 级、拿 1 本这种颜色的书 */
@@ -593,7 +605,7 @@ export type Decision =
     | (DecisionBase & { kind: "chrono" }) // 放一个时间旅行板块（过去与未来扩展）：没有能放的格子时可以跳过
     | (DecisionBase & { kind: "swapTower" }) // 奥马尔（DIY）建大学时：要不要把自己的一座塔和一座行会对调位置
 
-/** 宫殿板块 15 的三份奖励：一次带 2 把免费铲子的改造并建造、免费建 2 座桥、2 本任选颜色的书 */
+/** 宫殿板块 15 的三份奖励：一次带 2 把免费铲子的改造并建造、免费建 2 座桥、2 本不同学科的书 */
 export type RewardPackage = "spades" | "bridges" | "books";
 
 export type DecisionChoice =
@@ -618,7 +630,6 @@ export type DecisionChoice =
     | { kind: "neutralBuilding"; skip: true } // 不放（之后也不能再放）
     | { kind: "placeBuilding"; hex: HexId }
     | { kind: "placeBuilding"; skip: true }
-    | { kind: "rewardOrder"; next: RewardPackage } // 下一份拿哪个
     | { kind: "swapTower"; tower: HexId; guild: HexId } // tower 上的塔和 guild 上的行会对调
     | { kind: "swapTower"; skip: true }
     /** income：依次是放在第 2、4、6 轮旁边的收入板块（3 种各一块） */
