@@ -27,7 +27,7 @@ const BOT_STRENGTHS: { id: BotStrength; name: string }[] = [
     { id: "high", name: "高" },
 ];
 const FREE_RESOURCES_TEXT = "无视资源：这个电脑做行动不用付金币、工具、能量、书（学者照付），所以每轮能做的事多得多；终局不算它剩余资源的分";
-const FREE_TRACKS_TEXT = "无视航行轨 / 改造轨：这个电脑建造不看距离，改造地形不花工具，会专门往别人的建筑旁边建；终局区域计分还是按它航行轨的等级算";
+const FREE_TRACKS_TEXT = "无视航行轨 / 改造轨：这个电脑的这两条轨一直按推到头算：航行 3 级（够得着的范围、终局区域计分都按 3 级），每把铲子 1 个工具；它不用花行动去推轨道，建造时多半挑挨着别人建筑的格子。不是哪里都能建";
 const strengthText = (id: BotStrength) => `强度${BOT_STRENGTHS.find((s) => s.id === id)!.name}：每轮做 ${BOT_ACTIONS_PER_ROUND[id]} 个主行动就 pass`;
 
 /**

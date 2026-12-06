@@ -76,7 +76,6 @@ export function chargedPart(p: PlayerState, bundle: ResourceBundle): ResourceBun
 /**
  * 把开了开关的电脑的事件里"没真的付"的费用去掉：
  *  - 无视资源：resources 事件里金币、工具、能量、书的负数都是没付的费用，去掉
- *  - 无视航行轨 / 改造轨：铲子不要钱，"改造"的花费事件是空的
  * 去掉以后什么都不剩的事件整条不要（不然日志里会出现一条空的花费）。applyMove 最后统一调一次，各个行动自己不用管
  */
 export function dropFreeCosts(players: readonly PlayerState[], events: GameEvent[]): GameEvent[] {

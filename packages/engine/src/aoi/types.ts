@@ -5,7 +5,7 @@
 // 所有类型都必须能直接 JSON 序列化：不用 class、Map、Set、Date。
 // ============================================================
 
-export const CONTRACT_VERSION = 27;
+export const CONTRACT_VERSION = 28;
 
 // ---------- 基础 ----------
 
@@ -523,14 +523,14 @@ export interface SetupOptions {
     bots?: BotOption[];
 }
 
-/** 电脑的强度：只在开了"无视资源"时有用，决定它平均每轮做几个主行动（bot.ts 的 BOT_PASS_CHANCE） */
+/** 电脑的强度：只在开了"无视资源"时有用，决定它每轮做几个主行动（bot.ts 的 BOT_ACTIONS_PER_ROUND） */
 export type BotStrength = "low" | "mid" | "high";
 
 /**
  * 一个电脑玩家的开关（人机对战，房主开局前定的，开局以后不能改）。
  *  - freeResources 无视资源：金币、工具、能量、书不用付（学者、分数、解锁照常付）；终局不算剩余资源的分
- *  - freeTracks 无视航行轨 / 改造轨：建造、放时间旅行板块、放中立建筑不看可达范围；用工具买铲子不要钱。
- *    终局区域计分还是按航行轨的真实等级算
+ *  - freeTracks 无视航行轨 / 改造轨：这两条轨一直按推到头算：航行 3 级（可达范围、终局区域计分都按 3 级），
+ *    每把铲子 1 个工具。不是哪里都能建；它自己轨道上的标记不动，也拿不到推轨道的奖励
  *  - strength 强度，不写是 mid
  */
 export interface BotOption {

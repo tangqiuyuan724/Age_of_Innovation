@@ -1,4 +1,5 @@
 // 和"某位玩家在地图上能够到哪里"有关的小工具。规则本身都在 map.ts 里，这里只是把 GameState 接上去。
+import { FREE_TRACKS_SAILING } from "./constants.js";
 import { COMPETENCIES } from "./content/competencies.js";
 import { MAPS } from "./content/maps.js";
 import { hexesInReach, parseMap } from "./map.js";
@@ -35,9 +36,14 @@ export function reachOrigins(state: GameState, seat: Seat): HexId[] {
     });
 }
 
-/** 航行值：航行等级，加上能力板块"航运"（过去与未来扩展）一直有的 +1。终局区域计分也用这个 */
+/** 航行轨按几级算：开了"无视航行轨 / 改造轨"的电脑按 3 级，别人就是自己的航行等级 */
+export function sailingLevel(p: PlayerState): number {
+    return p.free?.tracks === true ? Math.max(p.sailing, FREE_TRACKS_SAILING) : p.sailing;
+}
+
+/** 航行值：航行等级（sailingLevel），加上能力板块"航运"（过去与未来扩展）一直有的 +1。终局区域计分也用这个 */
 export function sailingValue(p: PlayerState): number {
-    return p.sailing + p.competencies.reduce((sum, c) => sum + (COMPETENCIES[c].sailingBonus ?? 0), 0);
+    return sailingLevel(p) + p.competencies.reduce((sum, c) => sum + (COMPETENCIES[c].sailingBonus ?? 0), 0);
 }
 
 /** 航行范围：航行值，加上回合奖励板块"河边工坊"的 +1 */
@@ -48,8 +54,6 @@ export function reachRange(p: PlayerState): number {
 /** 这一格在不在这位玩家的可达范围内。自己的时间旅行板块所在的格子一定算（在上面建造不用再看够不够得着） */
 export function isInReach(state: GameState, seat: Seat, hex: HexId): boolean {
     if (state.hexes[hex]?.chrono === seat) return true;
-    // 开了"无视航行轨 / 改造轨"的电脑：哪一格都够得着（终局区域计分不走这里，还是按航行轨算）
-    if (state.players[seat].free?.tracks === true) return state.hexes[hex] !== undefined;
     const ownBridges = state.bridges.filter((b) => b.owner === seat);
     const reach = hexesInReach(geometryOf(state), reachOrigins(state, seat), reachRange(state.players[seat]), ownBridges);
     return reach.includes(hex);

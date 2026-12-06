@@ -111,6 +111,13 @@ export const DRAFT_PLANNING = 6;
 /** 改造轨每一级：每把铲子要付几个工具。来源：规划板改造轨 */
 export const TOOLS_PER_SPADE: readonly number[] = [3, 2, 1];
 
+/**
+ * 开了"无视航行轨 / 改造轨"的电脑（PlayerState.free.tracks）：两条轨都按推到头算。
+ * 航行 3 级；改造轨第 3 格，每把铲子 1 个工具（TOOLS_PER_SPADE 的最后一项）。它自己轨道上的标记不动，也拿不到推轨道的奖励
+ */
+export const FREE_TRACKS_SAILING = 3;
+export const FREE_TRACKS_TERRAFORMING = TOOLS_PER_SPADE.length - 1;
+
 /** 升级路线：升级成某种建筑，原来必须是哪种建筑。来源：规则书"升级建筑" */
 export const UPGRADE_FROM: Record<"guild" | "school" | "palace" | "university", BuildingType> = {
     guild: "workshop",

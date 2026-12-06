@@ -1,5 +1,5 @@
 import {
-    TOOLS_PER_SPADE, neighbors,
+    neighbors, toolsPerSpade,
     type GameState, type HexId, type MapGeometry, type Move, type Seat,
 } from "@aoi/engine/aoi";
 import { describeBundle } from "./describe.ts";
@@ -75,7 +75,7 @@ export function HexPanel({ geo, state, hex, name, viewed, actor, send, onClose }
                             </li>
                         ))}
                     </ol>
-                    <p className="muted">每铲 {TOOLS_PER_SPADE[p.terraforming]} 个工具（{name(viewed)}的改造轨 {p.terraforming} 级）</p>
+                    <p className="muted">每铲 {toolsPerSpade(p)} 个工具（{p.free?.tracks === true ? `${name(viewed)}开了「无视航行轨 / 改造轨」，按推到头算` : `${name(viewed)}的改造轨 ${p.terraforming} 级`}）</p>
                 </div>
             )}
 

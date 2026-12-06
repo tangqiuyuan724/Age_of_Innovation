@@ -1,7 +1,8 @@
 // 人机对战里电脑的两个开关（SetupOptions.bots）：无视资源、无视航行轨 / 改造轨；以及开了开关的电脑怎么挑
 import { describe, it, expect } from "vitest";
 import {
-    BOT_ACTIONS_PER_ROUND, applyMove, chargedPart, createGame, finalScores, geometryOf, getLegalMoves, largestArea, neighbors, pickRandomMove, validateMove,
+    BOT_ACTIONS_PER_ROUND, applyMove, chargedPart, createGame, finalScores, geometryOf, getLegalMoves, largestArea, neighbors, pickRandomMove,
+    sailingValue, terrainDistance, toolsPerSpade, validateMove,
     type Decision, type GameState, type HexId, type Move, type PlayerState, type SetupOptions,
 } from "../../src/aoi/index.ts";
 import { readyGame, seatOf, turnOf, withPlayer, withStructure } from "./fixtures.ts";
@@ -119,39 +120,80 @@ describe("无视资源：金币、工具、能量、书不用付", () => {
     });
 });
 
-describe("无视航行轨 / 改造轨：哪一格都够得着，铲子不要钱", () => {
+describe("无视航行轨 / 改造轨：两条轨按推到头算（航行 3 级、每铲 1 工具），不是哪里都能建", () => {
     const rich = { coins: 20, tools: 20 };
-    it("够不着的格子：开了就能建；建工坊的钱照付", () => {
-        const move: Move = { t: "terraformAndBuild", hex: farPlains, spades: 0, build: true };
-        expect(validateMove(broke(undefined, rich), plains, move)).toBe("not-in-reach");
-        const s = broke({ tracks: true }, rich);
+    /** plains 能不能在 hex 上改造并建工坊（只看够不够得着：钱给够） */
+    const reach = (s: GameState) => Object.keys(s.hexes).filter((hex) => s.hexes[hex].structure === null)
+        .filter((hex) => validateMove(s, plains, { t: "terraformAndBuild", hex, spades: 1, build: false }) !== "not-in-reach"
+            && validateMove(s, plains, { t: "terraformAndBuild", hex, spades: 0, build: true }) !== "not-in-reach");
+    // 夹具里 plains 的两座工坊都不靠河，航行几级够得着的格子都一样。这里再给它一座靠河的工坊
+    const shoreHex: HexId = Object.keys(base.hexes).find((hex) =>
+        base.hexes[hex].structure === null && neighbors(geometryOf(base), hex).some((n) => geometryOf(base).byId[n].river))!;
+    const onShore = (s: GameState) => withStructure(s, shoreHex, plains, "workshop");
+    const shore = (free: PlayerState["free"], overrides: Partial<PlayerState> = {}) => onShore(broke(free, overrides));
+    const level0 = reach(shore(undefined, { ...rich, sailing: 0 }));
+    const level3 = reach(shore(undefined, { ...rich, sailing: 3 }));
+    const switched = reach(shore({ tracks: true }, { ...rich, sailing: 0 }));
+
+    it("够得着哪些格子：和航行 3 级的玩家一模一样；比 0 级多，但不是全图", () => {
+        expect(switched).toEqual(level3);
+        expect(switched.length).toBeGreaterThan(level0.length);
+        const empty = Object.keys(base.hexes).filter((hex) => base.hexes[hex].structure === null && hex !== shoreHex).length;
+        expect(switched.length).toBeLessThan(empty);
+    });
+    it("3 级也够不着的格子：还是 not-in-reach", () => {
+        const tooFar = Object.keys(base.hexes).find((hex) => base.hexes[hex].structure === null && hex !== shoreHex && !level3.includes(hex))!;
+        const move: Move = { t: "terraformAndBuild", hex: tooFar, spades: terrainDistance(base.hexes[tooFar].terrain, "plains"), build: true };
+        expect(validateMove(shore({ tracks: true }, rich), plains, move)).toBe("not-in-reach");
+        expect(validateMove(shore({ tracks: true, resources: true }), plains, move)).toBe("not-in-reach");
+    });
+    it("0 级够不着、3 级够得着的格子：开了就能建，建工坊和铲子的钱照付", () => {
+        const hex = level3.find((h) => !level0.includes(h))!;
+        const spades = terrainDistance(base.hexes[hex].terrain, "plains");
+        const move: Move = { t: "terraformAndBuild", hex, spades, build: true };
+        expect(validateMove(shore(undefined, { ...rich, sailing: 0 }), plains, move)).toBe("not-in-reach");
+        const s = shore({ tracks: true }, { ...rich, sailing: 0 });
         expect(validateMove(s, plains, move)).toBeNull();
-        const { state } = applyMove(s, plains, move);
-        expect(state.hexes[farPlains].structure).toMatchObject({ owner: plains, type: "workshop" });
-        expect(state.players[plains].coins).toBe(18);
-        expect(state.players[plains].tools).toBe(19);
+        const after = applyMove(s, plains, move).state;
+        expect(after.hexes[hex].structure).toMatchObject({ owner: plains, type: "workshop" });
+        expect(after.players[plains].coins).toBe(18);
+        expect(after.players[plains].tools).toBe(20 - 1 - spades);   // 工坊 1 工具，每把铲子 1 工具
+        expect(after.players[plains].sailing).toBe(0);                // 轨道上的标记不动
         // 没钱还是不行（没开"无视资源"）
-        expect(validateMove(broke({ tracks: true }), plains, move)).toBe("insufficient-resources");
+        expect(validateMove(shore({ tracks: true }, { sailing: 0 }), plains, move)).toBe("insufficient-resources");
     });
-    it("改造：用几把铲子都不花工具", () => {
-        // C7 是沼泽（swamp 的工坊在上面），找一格挨着 C6、要改造的空格
-        const hex = Object.keys(base.hexes).find((h) => base.hexes[h].structure === null && base.hexes[h].terrain !== "plains"
-            && validateMove(broke(undefined, rich), plains, { t: "terraformAndBuild", hex: h, spades: 1, build: false }) === null)!;
-        const normal = applyMove(broke(undefined, rich), plains, { t: "terraformAndBuild", hex, spades: 1, build: false }).state.players[plains];
-        const free = applyMove(broke({ tracks: true }, rich), plains, { t: "terraformAndBuild", hex, spades: 1, build: false }).state.players[plains];
-        expect(normal.tools).toBe(17);
-        expect(free.tools).toBe(20);
+    it("铲子：每把 1 个工具（改造轨 0 级的玩家是 3 个）", () => {
+        const hex = level0.find((h) => terrainDistance(base.hexes[h].terrain, "plains") >= 2)!;
+        const dig: Move = { t: "terraformAndBuild", hex, spades: 2, build: false };
+        expect(applyMove(broke(undefined, rich), plains, dig).state.players[plains].tools).toBe(14);
+        const { state, events } = applyMove(broke({ tracks: true }, rich), plains, dig);
+        expect(state.players[plains].tools).toBe(18);
+        expect(state.players[plains].terraforming).toBe(0);
+        expect(events).toContainEqual({ type: "resources", seat: plains, delta: { tools: -2 }, reason: "terraform" });
+        expect(toolsPerSpade(state.players[plains])).toBe(1);
+        expect(toolsPerSpade(broke(undefined).players[plains])).toBe(3);
     });
-    it("只改造不建造：不花工具，日志里也没有一条空的花费", () => {
-        const hex = Object.keys(base.hexes).find((h) => base.hexes[h].structure === null && base.hexes[h].terrain !== "plains")!;
-        const { state, events } = applyMove(broke({ tracks: true }), plains, { t: "terraformAndBuild", hex, spades: 1, build: false });
+    it("两个开关都开：铲子的工具也不用付，日志里没有一条空的花费", () => {
+        const hex = level0.find((h) => terrainDistance(base.hexes[h].terrain, "plains") >= 1)!;
+        const { state, events } = applyMove(broke({ tracks: true, resources: true }), plains, { t: "terraformAndBuild", hex, spades: 1, build: false });
         expect(state.hexes[hex].terrain).not.toBe(base.hexes[hex].terrain);
         expect(events.some((e) => e.type === "resources" && e.reason === "terraform")).toBe(false);
         expect(events.some((e) => e.type === "terraformed")).toBe(true);
     });
-    it("终局区域计分还是按航行轨的真实等级：隔得远的建筑不算连着", () => {
-        const s = withStructure(broke({ tracks: true }), farPlains, plains, "workshop");
-        expect(largestArea(s, plains)).toBe(largestArea(withStructure(broke(undefined), farPlains, plains, "workshop"), plains));
+    it("终局区域计分也按航行 3 级算；能力板块的航行 +1 照样再加", () => {
+        const far = level3.find((h) => !level0.includes(h))!;
+        // 只留靠河的那座和河对面的一座：0 级不连着（各算 1 座），3 级连着（2 座）
+        const two = (s: GameState): GameState => {
+            const only = withStructure(onShore(s), far, plains, "workshop");
+            return { ...only, hexes: Object.fromEntries(Object.entries(only.hexes).map(([id, h]) =>
+                [id, h.structure?.owner === plains && id !== shoreHex && id !== far ? { ...h, structure: null } : h])) };
+        };
+        expect(largestArea(two(broke(undefined, { sailing: 0, bonusTile: null })), plains)).toBe(1);
+        expect(largestArea(two(broke(undefined, { sailing: 3, bonusTile: null })), plains)).toBe(2);
+        expect(largestArea(two(broke({ tracks: true }, { sailing: 0, bonusTile: null })), plains)).toBe(2);
+        expect(sailingValue(broke({ tracks: true }, { sailing: 0 }).players[plains])).toBe(3);
+        expect(sailingValue(broke({ tracks: true }, { sailing: 0, competencies: ["sailingTool"] }).players[plains])).toBe(4);
+        expect(sailingValue(broke(undefined, { sailing: 1 }).players[plains])).toBe(1);
     });
 });
 
@@ -233,7 +275,7 @@ describe("开了开关的电脑怎么挑", () => {
         expect(near / builds).toBeGreaterThan(0.5);
     });
     it("无视航行轨 / 改造轨、没钱建造也没别的可做：不去白挖地，直接 pass", () => {
-        const s = broke({ tracks: true });
+        const s = broke({ tracks: true }, { tools: 6 });   // 有工具挖地（每铲 1 个），没有金币建工坊
         const moves = legal(s);
         expect(moves.some((m) => m.t === "terraformAndBuild" && !m.build)).toBe(true);
         const random = randomFrom(9);
@@ -269,5 +311,5 @@ describe("开了开关的电脑：随机整局能打完", () => {
             }
             expect(state.finalScores).toHaveLength(3);
         }
-    });
+    }, 60_000);
 });

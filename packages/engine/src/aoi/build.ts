@@ -1,5 +1,5 @@
 // 主行动"改造并建造"：把一格的地形朝自己的家园地形改造，改成家园地形后可以建工坊。
-import { BUILD_WORKSHOP_COST, TOOLS_PER_SPADE } from "./constants.js";
+import { BUILD_WORKSHOP_COST, FREE_TRACKS_TERRAFORMING, TOOLS_PER_SPADE } from "./constants.js";
 import { occupiedError } from "./chrono.js";
 import { payFlight, validateFlight } from "./flight.js";
 import { isInReach } from "./reach.js";
@@ -9,10 +9,14 @@ import { payTunnel, tunnelTools, validateTunnel } from "./tunnel.js";
 import { checkMainAction, type Applied } from "./turn.js";
 import type { GameEvent, GameState, HexId, PlayerState, ResourceBundle, RuleError, Seat, Structure } from "./types.js";
 
+/** 这位玩家每把铲子要几个工具：看改造轨等级；开了"无视航行轨 / 改造轨"的电脑按推到头算（1 个工具） */
+export function toolsPerSpade(p: PlayerState): number {
+    return TOOLS_PER_SPADE[p.free?.tracks === true ? Math.max(p.terraforming, FREE_TRACKS_TERRAFORMING) : p.terraforming];
+}
+
 /** 用工具买 spades 把铲子要付多少：每把铲子的工具数看改造轨等级 */
 export function spadeCost(p: PlayerState, spades: number): ResourceBundle {
-    if (p.free?.tracks === true) return {}; // 开了"无视航行轨 / 改造轨"的电脑：铲子不要钱
-    return spades === 0 ? {} : { tools: spades * TOOLS_PER_SPADE[p.terraforming] };
+    return spades === 0 ? {} : { tools: spades * toolsPerSpade(p) };
 }
 
 export function validateTerraformAndBuild(

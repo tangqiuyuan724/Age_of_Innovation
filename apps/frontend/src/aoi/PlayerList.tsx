@@ -1,5 +1,5 @@
 import {
-    BOT_ACTIONS_PER_ROUND, DISCIPLINES, LAST_ROUND, TOOLS_PER_SPADE, addBundles, futuristIncome, incomeOf, largestArea, sailingValue, scienceBonusOf,
+    BOT_ACTIONS_PER_ROUND, DISCIPLINES, LAST_ROUND, addBundles, futuristIncome, incomeOf, largestArea, sailingLevel, sailingValue, scienceBonusOf, toolsPerSpade,
     type GameState, type PlayerState, type ResourceBundle, type Seat,
 } from "@aoi/engine/aoi";
 import { AnimatedNumber } from "./anim.tsx";
@@ -121,7 +121,7 @@ function Holdings({ p, color, status, on, area, base, note, bonus, botLimit }: {
                         </span>
                     )}
                     {p.free.tracks === true && (
-                        <span title="这个电脑开了「无视航行轨 / 改造轨」：建造不看距离，改造地形不花工具，会专门往别人的建筑旁边建。终局区域计分还是按它航行轨的等级算">
+                        <span title="这个电脑开了「无视航行轨 / 改造轨」：这两条轨一直按推到头算：航行 3 级（够得着的范围、终局区域计分都按 3 级），每把铲子 1 个工具；它不用花行动去推轨道，建造时多半挑挨着别人建筑的格子。不是哪里都能建">
                             无视航行轨 / 改造轨
                         </span>
                     )}
@@ -169,10 +169,15 @@ function Holdings({ p, color, status, on, area, base, note, bonus, botLimit }: {
                 <span className="pcard-area" title="最大区域：互相够得着的建筑连成一片，最大那片有几座（终局按这个排名）">
                     区域 <b className="num"><AnimatedNumber value={area} /></b>
                 </span>
+                {/* 开了"无视航行轨 / 改造轨"的电脑：航行按 3 级、每铲按 1 工具算（轨道上的标记不动） */}
                 {sailingValue(p) > p.sailing
-                    ? <span title={`航行轨 ${p.sailing} 级，能力板块「航行 +1」再 +${sailingValue(p) - p.sailing}`}>航行 <b className="num">{sailingValue(p)}</b></span>
+                    ? <span title={p.free?.tracks === true
+                        ? `开了「无视航行轨 / 改造轨」：航行按 ${sailingLevel(p)} 级算（轨道上的标记在 ${p.sailing} 级）${sailingValue(p) > sailingLevel(p) ? `，能力板块「航行 +1」再 +${sailingValue(p) - sailingLevel(p)}` : ""}`
+                        : `航行轨 ${p.sailing} 级，能力板块「航行 +1」再 +${sailingValue(p) - p.sailing}`}>航行 <b className="num">{sailingValue(p)}</b></span>
                     : <span title="航行轨等级">航行 <b className="num">{p.sailing}</b></span>}
-                <span title={`改造轨 ${p.terraforming} 级：每铲 ${TOOLS_PER_SPADE[p.terraforming]} 个工具`}>每铲 <b className="num">{TOOLS_PER_SPADE[p.terraforming]}</b> 工具</span>
+                <span title={p.free?.tracks === true
+                    ? `开了「无视航行轨 / 改造轨」：每铲按 ${toolsPerSpade(p)} 个工具算（轨道上的标记在 ${p.terraforming} 级）`
+                    : `改造轨 ${p.terraforming} 级：每铲 ${toolsPerSpade(p)} 个工具`}>每铲 <b className="num">{toolsPerSpade(p)}</b> 工具</span>
                 <span title={DISCIPLINES.map((d) => `${DISCIPLINE_NAME[d]} ${p.science[d]} 级`).join("，")}>
                     学科 {DISCIPLINES.map((d) => p.science[d]).join(" / ")}
                 </span>

@@ -88,7 +88,7 @@ export function pickRandomMove(state: GameState, moves: Move[], random: () => nu
  *      - 这一轮做满 BOT_ACTIONS_PER_ROUND 个主行动就 pass（没有主行动能做也 pass）
  *      - 还有空的能量行动格、书本行动格时，30% 去占一个（每一格机会一样，给什么都占）
  *      - 吸能要扣分的不吸（能量对它没用）
- *  - 无视航行轨 / 改造轨：
+ *  - 无视航行轨 / 改造轨（两条轨按推到头算：航行 3 级、每铲 1 工具）：
  *      - 不推这两条轨（对它没用）
  *      - 选格子（建造、免费铲子、中立建筑、时间旅行板块）时 70% 挑挨着别人建筑的
  *  - 两个都一样的：只改造不建造的不做（只剩它能做的话就 pass）；
@@ -125,7 +125,7 @@ function pickWithSwitches(state: GameState, seat: Seat, moves: Move[], random: (
         .filter((m) => !(m.t === "bookAction" && m.id === "freeGuild" && m.hex === undefined
             && moves.some((x) => x.t === "bookAction" && x.id === "freeGuild" && x.hex !== undefined)));
     if (free.tracks === true) main = main.filter((m) => m.t !== "advanceTrack");
-    // 只改造不建造的不做。无视改造轨的电脑铲子不要钱，让它挖的话能一直挖下去（"每铲得分"的那一轮还白拿分）
+    // 只改造不建造的不做：对它来说铲子很便宜（两个开关都开的话不要钱），让它挖的话"每铲得分"的那一轮能白拿很多分
     const digging = (m: Move) => m.t === "terraformAndBuild" && !m.build;
     if (passes.length > 0 || main.some((m) => !digging(m))) main = main.filter((m) => !digging(m));
     if (main.length === 0) return any(passes.length > 0 ? passes : moves);
