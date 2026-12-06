@@ -8,7 +8,7 @@ import { resolveChronos } from "./chrono.js";
 import { applyRiverCity, updateCities, validateRiverCity } from "./city.js";
 import { DISCIPLINES } from "./constants.js";
 import { convert } from "./convert.js";
-import { applyDecide, focusDecision, startPack, validateDecide } from "./decide.js";
+import { applyDecide, focusDecision, startBatch, startPack, validateDecide } from "./decide.js";
 import { applyEndTurn, validateEndTurn } from "./endturn.js";
 import { factionTriggers } from "./faction.js";
 import { futuristProfits } from "./futurist.js";
@@ -95,8 +95,8 @@ export function applyMove(before: GameState, seat: Seat, original: Move): Applie
     const profitAfter = futuristProfits(advanced.state);
     const next = { state: profitAfter.state, events: [...profit.events, ...advanced.events, ...profitAfter.events] };
     const supply = limitUnlocks(state, next.state);
-    // 不能混着做的几份奖励（宫殿板块 15）：这一份还没做完，标成已经开始
-    const packed = startPack(supply.state, decided?.pack);
+    // 这一份（宫殿板块 15）、这一批（几次学科前进）还没做完：剩下的标成已经开始，做完之前别的决策不能动
+    const packed = startBatch(startPack(supply.state, decided?.pack), state.phase === "setup" ? undefined : decided);
     return {
         state: { ...packed, version: state.version + 1 },
         events: [...result.events, ...cities.events, ...faction.events, ...points.events, ...next.events, ...supply.events],

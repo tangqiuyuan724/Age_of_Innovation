@@ -195,9 +195,11 @@ describe("15 号：三份奖励直接并列，顺序自己定，但不能混着�
         expect(one.players[plains].books.law).toBe(s.players[plains].books.law + 1);
         expect(ids(one)).toEqual([spades, bridge1, bridge2]);
     });
-    it("别的决策不受这三份的限制：桥做到一半，排在一起的别的决策照样能做", () => {
+    it("桥做到一半：排在一起的别的决策也要等第 2 座桥做完或放弃", () => {
         const one = answer(s, bridge1, { kind: "bridge", skip: true });
         const withOther: GameState = { ...one, pending: [...one.pending, { id: "other", seat: plains, kind: "scienceLevels", levels: 1 }] };
-        expect(ids(withOther)).toEqual([bridge2, "other"]);
+        expect(ids(withOther)).toEqual([bridge2]);
+        expect(check(withOther, "other", { kind: "scienceLevels", skip: true })).toBe("invalid-choice");
+        expect(ids(answer(withOther, bridge2, { kind: "bridge", skip: true }))).toEqual([spades, books, "other"]);
     });
 });

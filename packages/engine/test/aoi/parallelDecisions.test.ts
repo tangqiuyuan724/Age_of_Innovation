@@ -78,28 +78,8 @@ describe("回应并列里的任意一个", () => {
     });
 });
 
-describe("做到一半又多出来的决策", () => {
-    // D5 是沙漠，离平原 1 铲，在平原玩家够得着的地方
-    const spades: GameState = {
-        ...game,
-        pending: [
-            { id: "x", seat: plains, kind: "bookColor", count: 1 },
-            { id: "sp", seat: plains, kind: "spades", spades: 2, canBuild: false },
-        ],
-    };
-    it("2 把铲子、第一格只差 1 铲：多的 1 把排成新决策，和原来的并列", () => {
-        const { state } = applyMove(spades, plains, decide("sp", { kind: "spades", hex: "D5", build: false }));
-        expect(state.hexes.D5.terrain).toBe("plains");
-        expect(ids(decisionGroup(state))).toEqual(["sp-rest", "x"]);
-        expect(state.pending[0]).toMatchObject({ spades: 1, firstHex: "D5" });
-        // 多的铲子先不用，去选书也行
-        const next = applyMove(state, plains, decide("x", { kind: "bookColor", books: { banking: 1 } })).state;
-        expect(ids(decisionGroup(next))).toEqual(["sp-rest"]);
-    });
-});
-
-describe("一次免费铲子做到一半：别的免费铲子要等它整个做完", () => {
-    // D5 是沙漠，离平原 1 铲。a 有 2 把铲子（在 D5 用 1 把还多 1 把），b 是另一次铲子，x 是不相干的选书
+describe("一件事开始了，做完之前别的都不能动", () => {
+    // D5 是沙漠，离平原 1 铲。a 有 2 把铲子（在 D5 用 1 把还多 1 把），b 是另一次铲子，x 是选书
     const two: GameState = {
         ...game,
         pending: [
@@ -109,49 +89,89 @@ describe("一次免费铲子做到一半：别的免费铲子要等它整个做�
         ],
     };
     const skip = { kind: "spades", skip: true } as const;
+    const book = { kind: "bookColor", books: { law: 1 } } as const;
     const answer = (state: GameState, id: string, choice: DecisionChoice) => applyMove(state, plains, decide(id, choice)).state;
 
-    it("都还没开始：先做哪一次都行", () => {
+    it("都还没开始：先做哪件都行", () => {
         expect(ids(decisionGroup(two))).toEqual(["a", "b", "x"]);
     });
-    it("a 的第一格改好、还多 1 把：b 不能开始（放弃也不行），选书照样能做", () => {
+    it("铲子的第一格改好、还多 1 把：另一次铲子、选书都不能动（放弃也不行）", () => {
         const one = answer(two, "a", { kind: "spades", hex: "D5", build: false });
+        expect(one.hexes.D5.terrain).toBe("plains");
         expect(ids(one.pending)).toEqual(["a-rest", "b", "x"]);
-        expect(ids(decisionGroup(one))).toEqual(["a-rest", "x"]);
+        expect(one.pending[0]).toMatchObject({ spades: 1, firstHex: "D5" });
+        expect(ids(decisionGroup(one))).toEqual(["a-rest"]);
         expect(validateMove(one, plains, decide("b", { kind: "spades", hex: "D6", build: false }))).toBe("invalid-choice");
         expect(validateMove(one, plains, decide("b", skip))).toBe("invalid-choice");
-        expect(validateMove(one, plains, decide("x", { kind: "bookColor", books: { law: 1 } }))).toBeNull();
-        expect(getLegalMoves(one, plains).some((m) => m.t === "decide" && m.id === "b")).toBe(false);
+        expect(validateMove(one, plains, decide("x", book))).toBe("invalid-choice");
+        expect(getLegalMoves(one, plains).every((m) => m.t === "decide" && m.id === "a-rest")).toBe(true);
     });
-    it("多的铲子放弃了，还要决定第一格建不建工坊：b 还是不能开始；建不建定了才放开", () => {
+    it("多的铲子放弃了，还要决定第一格建不建工坊：别的还是不能动；建不建定了才放开", () => {
         const one = answer(two, "a", { kind: "spades", hex: "D5", build: false });
         const asked = answer(one, "a-rest", skip);
-        expect(ids(decisionGroup(asked))).toEqual(["a-rest-build", "x"]);
+        expect(ids(decisionGroup(asked))).toEqual(["a-rest-build"]);
         expect(validateMove(asked, plains, decide("b", skip))).toBe("invalid-choice");
+        expect(validateMove(asked, plains, decide("x", book))).toBe("invalid-choice");
         expect(ids(decisionGroup(answer(asked, "a-rest-build", skip)))).toEqual(["b", "x"]);
         expect(ids(decisionGroup(answer(asked, "a-rest-build", { kind: "spades", hex: "D5", build: true })))).toEqual(["b", "x"]);
     });
-    it("中间去做了别的决策（选书），铲子的锁不变", () => {
-        const one = answer(two, "a", { kind: "spades", hex: "D5", build: false });
-        const books = answer(one, "x", { kind: "bookColor", books: { law: 1 } });
-        expect(ids(decisionGroup(books))).toEqual(["a-rest"]);
+    it("开局、轮末奖励的铲子（不能建工坊）：多的铲子用完或放弃就做完了", () => {
+        const reward: GameState = { ...two, pending: [{ id: "a", seat: plains, kind: "spades", spades: 2, canBuild: false }, two.pending[2]] };
+        const one = answer(reward, "a", { kind: "spades", hex: "D5", build: false });
+        expect(ids(decisionGroup(one))).toEqual(["a-rest"]);
+        expect(ids(decisionGroup(answer(one, "a-rest", skip)))).toEqual(["x"]);
     });
-    it("一步就做完的那一次（没有多的铲子）不锁别的", () => {
+    it("一步就做完的（没有多的铲子）不锁别的", () => {
         const one = answer(two, "b", { kind: "spades", hex: "D5", build: false });
         expect(ids(decisionGroup(one))).toEqual(["a", "x"]);
+        expect(ids(decisionGroup(answer(two, "x", book)))).toEqual(["a", "b"]);
     });
     it("蜥蜴的那一次：铲子放弃了、免费工坊还没放，也算做到一半", () => {
         const lizard: GameState = {
             ...game,
             pending: [
                 { id: "liz", seat: plains, kind: "spades", spades: 1, canBuild: true, freeWorkshop: true },
-                { id: "b", seat: plains, kind: "spades", spades: 1, canBuild: true },
+                { id: "x", seat: plains, kind: "bookColor", count: 1 },
             ],
         };
         const one = answer(lizard, "liz", skip);
         expect(one.pending[0]).toMatchObject({ id: "liz-rest", spades: 0, freeWorkshop: true });
         expect(ids(decisionGroup(one))).toEqual(["liz-rest"]);
-        expect(ids(decisionGroup(answer(one, "liz-rest", skip)))).toEqual(["b"]);
+        expect(ids(decisionGroup(answer(one, "liz-rest", skip)))).toEqual(["x"]);
+    });
+
+    // 同一批：编号只差最后的序号（3 次"学科前进 1 级"）。y 是另一批的学科前进
+    const levels: GameState = {
+        ...game,
+        pending: [
+            { id: "r-level-0", seat: plains, kind: "scienceLevels", levels: 1 },
+            { id: "r-level-1", seat: plains, kind: "scienceLevels", levels: 1 },
+            { id: "r-level-2", seat: plains, kind: "scienceLevels", levels: 1 },
+            { id: "y-level-0", seat: plains, kind: "scienceLevels", levels: 1 },
+            { id: "x", seat: plains, kind: "bookColor", count: 1 },
+        ],
+    };
+    const pass = { kind: "scienceLevels", skip: true } as const;
+    it("同一批的几个决策做了（或放弃了）一个：剩下的做完之前，别的不能动", () => {
+        expect(ids(decisionGroup(levels))).toEqual(["r-level-0", "r-level-1", "r-level-2", "y-level-0", "x"]);
+        const one = answer(levels, "r-level-1", pass);
+        expect(one.pending.map((d) => d.begun)).toEqual([true, true, undefined, undefined]);
+        expect(ids(decisionGroup(one))).toEqual(["r-level-0", "r-level-2"]);
+        expect(validateMove(one, plains, decide("y-level-0", pass))).toBe("invalid-choice");
+        expect(validateMove(one, plains, decide("x", book))).toBe("invalid-choice");
+        const next = answer(one, "r-level-0", { kind: "scienceLevels", discipline: "law" });
+        expect(ids(decisionGroup(next))).toEqual(["r-level-2"]);
+        expect(ids(decisionGroup(answer(next, "r-level-2", pass)))).toEqual(["y-level-0", "x"]);
+    });
+    it("先做别的（选书）不算开始这一批", () => {
+        const one = answer(levels, "x", book);
+        expect(one.pending.some((d) => d.begun === true)).toBe(false);
+        expect(ids(decisionGroup(one))).toEqual(["r-level-0", "r-level-1", "r-level-2", "y-level-0"]);
+    });
+    it("开局阶段本来就是一个个来，不标 begun", () => {
+        const setup: GameState = { ...levels, phase: "setup" };
+        const one = answer(setup, "r-level-0", pass);
+        expect(one.pending.some((d) => d.begun === true)).toBe(false);
     });
 });
 

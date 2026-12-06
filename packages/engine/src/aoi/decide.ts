@@ -51,21 +51,24 @@ export function spadesInProgress(d: Decision): boolean {
 }
 
 /**
- * 现在能回应的决策：decisionRun 里去掉被锁住的。两种锁：
- *  - 几份不能混着做的奖励（pack，宫殿板块 15）里有一份已经开始了，同一组里别的份要等它做完或放弃
- *  - 有一次免费铲子做到一半了（spadesInProgress）：别的免费铲子要等它整个做完（多的铲子用完或放弃、建不建工坊也定了）
- *    才能开始。不是铲子的决策不受影响
+ * 这个决策属于一件已经开始、还没做完的事：
+ *  - 用到一半的免费铲子（spadesInProgress）
+ *  - 宫殿板块 15 已经开始的那一份里剩下的（pack.started）
+ *  - 同一批里已经做了一个，剩下的那几个（begun：几次"学科前进 1 级"做了一次……）
+ */
+export function decisionBusy(d: Decision): boolean {
+    return d.begun === true || d.pack?.started === true || spadesInProgress(d);
+}
+
+/**
+ * 现在能回应的决策。都还没开始：decisionRun 里的哪个都行，自己挑先做哪件。
+ * 有一件事开始了、还没做完（decisionBusy）：只能接着做它，做完或放弃之前别的都不能动。
+ * 宫殿板块 15 的三份奖励不能混着做，也是这一条管的
  */
 export function decisionGroup(state: GameState): Decision[] {
     const run = decisionRun(state);
-    const started = run.filter((d) => d.pack?.started === true).map((d) => d.pack!);
-    const digging = run.some(spadesInProgress);
-    if (started.length === 0 && !digging) return run;
-    return run.filter((d) => {
-        if (d.pack !== undefined && started.some((s) => s.set === d.pack!.set && s.part !== d.pack!.part)) return false;
-        if (digging && d.kind === "spades" && !spadesInProgress(d)) return false;
-        return true;
-    });
+    const busy = run.filter(decisionBusy);
+    return busy.length > 0 ? busy : run;
 }
 
 /**
@@ -81,13 +84,31 @@ export function focusDecision(state: GameState, id: string): GameState | null {
 
 /**
  * 做完（或放弃）了一个带 pack 的决策以后：同一份奖励里还有剩下的（第 2 座桥、没用完的铲子），标成"已经开始"，
- * 做完之前同一组里别的份不能动
+ * 做完之前别的决策不能动
  */
 export function startPack(state: GameState, pack: Decision["pack"]): GameState {
     if (pack === undefined) return state;
     const same = (d: Decision) => d.pack !== undefined && d.pack.set === pack.set && d.pack.part === pack.part && d.pack.started !== true;
     if (!state.pending.some(same)) return state;
     return { ...state, pending: state.pending.map((d) => (same(d) ? { ...d, pack: { ...d.pack!, started: true } } : d)) };
+}
+
+/** 同一批的决策：同一个人、同一种、编号只差最后的序号（…-level-0 和 …-level-1，…-bridges-1 和 …-bridges-2） */
+function sameBatch(a: Decision, b: Decision): boolean {
+    const batch = (id: string) => /^(.*)-\d+$/.exec(id)?.[1];
+    const key = batch(a.id);
+    return key !== undefined && a.id !== b.id && a.seat === b.seat && a.kind === b.kind && batch(b.id) === key;
+}
+
+/**
+ * 做完（或放弃）了一个决策以后：和它同一批的还有剩下的（几次学科前进里的下一次），标成"已经开始"（begun），
+ * 这一批做完之前别的决策不能动。开局阶段本来就是一个个来，不标
+ */
+export function startBatch(state: GameState, done: Decision | undefined): GameState {
+    if (done === undefined || state.phase === "setup") return state;
+    const rest = (d: Decision) => d.begun !== true && sameBatch(done, d);
+    if (!state.pending.some(rest)) return state;
+    return { ...state, pending: state.pending.map((d) => (rest(d) ? { ...d, begun: true as const } : d)) };
 }
 
 /**

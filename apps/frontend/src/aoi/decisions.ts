@@ -1,6 +1,6 @@
 // 同一个人的几个待决定并列（引擎的 decisionRun / decisionGroup）：界面上并排几个按钮，点哪个先做哪个。
 // 这里管三件事：按钮上写什么（来源：做什么）、哪几个决定合成一个按钮、记住操作的人选了哪个。
-import { ALL_COMPETENCY_IDS, decisionGroup, focusDecision, spadesInProgress, type Decision, type GameState } from "@aoi/engine/aoi";
+import { ALL_COMPETENCY_IDS, decisionBusy, decisionGroup, focusDecision, type Decision, type GameState } from "@aoi/engine/aoi";
 import { REWARD_PACKAGE_LABEL, STRUCTURE_NAME } from "./labels.ts";
 
 /**
@@ -69,12 +69,13 @@ export interface DecisionFocus {
 /**
  * 把操作的人选中的决定挪到队列最前面以后的局面（只是换了排队的顺序）。
  * 桌面上各块都只看队列第一个，照这个局面画，地图高亮、学科板、板块区、行动面板就都跟着选中的决定走。
- * 没选、选的那个已经做完了而且同一类里没有剩下的：就是原来的局面（默认做第一个）
+ * 没选、选的那个已经做完了而且同一类里没有剩下的：默认做第一个能做的
+ * （队列第一个可能正好是灰的：有一件事做到一半，它要等；刷新页面、别人看的时候也是这样）
  */
 export function focusedState(state: GameState, focus: DecisionFocus | null): GameState {
-    if (focus === null) return state;
     const open = decisionGroup(state);
-    const target = open.find((d) => d.id === focus.id) ?? open.find((d) => decisionKey(d) === focus.key);
+    const chosen = focus === null ? undefined : open.find((d) => d.id === focus.id) ?? open.find((d) => decisionKey(d) === focus.key);
+    const target = chosen ?? open[0];
     return (target && focusDecision(state, target.id)) ?? state;
 }
 
@@ -86,15 +87,17 @@ export interface DecisionTab {
     first: Decision;
     /** 现在选中的就是它 */
     active: boolean;
-    /** 现在不能做（宫殿板块 15：别的一份做到一半；免费铲子：另一次铲子做到一半） */
+    /** 现在不能做：有别的事做到一半（用到一半的铲子、宫殿板块 15 开始了的那一份、做了一次的几次学科前进） */
     locked: boolean;
     /** 不能做的原因，鼠标停上去显示 */
     lockedHint?: string;
 }
 
-/** 这个决定做到一半了，别的要等它：宫殿板块 15 已经开始的那一份，或者用到一半的免费铲子 */
-export function decisionBusy(d: Decision): boolean {
-    return d.pack?.started === true || spadesInProgress(d);
+/** 灰按钮上的原因：blocker 是做到一半的那件事（引擎的 decisionBusy），做完或放弃之前别的都不能做 */
+function lockedHint(blocker: Decision): string {
+    if (blocker.pack !== undefined) return `先把「${REWARD_PACKAGE_LABEL[blocker.pack.part]}」做完（或者放弃）`;
+    if (blocker.kind === "spades") return "先把正在用的这次免费铲子整个做完（多的铲子用完或者放弃，建不建工坊也定了）";
+    return `先把剩下的「${what(blocker)}」做完（或者放弃）`;
 }
 
 /**
@@ -117,17 +120,14 @@ export function decisionTabs(run: Decision[], open: Decision[], current: Decisio
             ? `${first.pack?.started === true ? "再建" : "建"} ${n} 座${first.neutral === true ? "白" : ""}桥`
             : n > 1 ? `${what(first)}（还剩 ${n} 次）` : what(first);
         const locked = !list.some((d) => open.includes(d));
-        const blocker = locked && first.pack ? run.find((d) => d.pack?.started === true && d.pack.set === first.pack!.set) : undefined;
-        // 另一次免费铲子做到一半：要等它整个做完，这一次才能开始
-        const digging = locked && first.kind === "spades" && run.some((d) => !list.includes(d) && spadesInProgress(d));
+        const blocker = locked ? run.find((d) => !list.includes(d) && decisionBusy(d)) : undefined;
         return {
             key,
             label: source === null ? text : `${source}：${text}`,
             first,
             active: list.includes(current),
             locked,
-            lockedHint: blocker ? `先把「${REWARD_PACKAGE_LABEL[blocker.pack!.part]}」做完（或者放弃）`
-                : digging ? "先把正在用的那次铲子整个做完（多的铲子用完或者放弃，建不建工坊也定了）" : undefined,
+            lockedHint: blocker ? lockedHint(blocker) : undefined,
         };
     });
 }

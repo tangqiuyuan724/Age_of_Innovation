@@ -5,7 +5,7 @@
 // 所有类型都必须能直接 JSON 序列化：不用 class、Map、Set、Date。
 // ============================================================
 
-export const CONTRACT_VERSION = 32; // 27、28 在分支 feat/bot-handicap 上（电脑的开关和强度）
+export const CONTRACT_VERSION = 33; // 27、28 在分支 feat/bot-handicap 上（电脑的开关和强度）
 
 // ---------- 基础 ----------
 
@@ -553,7 +553,7 @@ export interface GameState {
 /**
  * 几份"顺序自己定、但不能混着做"的奖励里的一份（宫殿板块 15）。
  * set 是这几份奖励共同的编号，part 是其中哪一份。
- * started：这一份已经开始做了（比如建了或放弃了第 1 座桥）。做完或放弃之前，同一个 set 里别的份不能动
+ * started：这一份已经开始做了（比如建了或放弃了第 1 座桥）。做完或放弃之前，别的决策（同一个 set 里别的份也一样）都不能动
  */
 export interface DecisionPack {
     set: string;
@@ -565,6 +565,11 @@ interface DecisionBase {
     id: string;
     seat: Seat;
     pack?: DecisionPack;
+    /**
+     * 同一批的几个决策（编号只差最后的序号：几次"学科前进 1 级"、宫殿板块 15 的 2 座桥）里已经做了（或放弃了）一个，
+     * 剩下的标上 begun：这一批做完之前，别的决策都不能动（decisionGroup）
+     */
+    begun?: true;
 }
 
 export type Decision =
