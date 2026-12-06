@@ -49,7 +49,7 @@ describe("能量行动：铲子和建桥", () => {
     it("1 铲：花 4 点能量，排一个能顺带建工坊的免费铲子决策", () => {
         const { state } = applyPowerAction(game, plains, "spade1");
         expect(state.pending).toEqual([
-            { id: `spades-${game.version}`, seat: plains, kind: "spades", spades: 1, canBuild: true, singleHex: true },
+            { id: `spades-${game.version}`, seat: plains, kind: "spades", spades: 1, canBuild: true },
         ]);
         expect(state.players[plains].power).toEqual([4, 5, 3]);
     });
@@ -63,7 +63,7 @@ describe("能量行动：铲子和建桥", () => {
     });
     it("2 铲：花 6 点能量", () => {
         const { state } = applyPowerAction(game, plains, "spade2");
-        expect(state.pending[0]).toMatchObject({ kind: "spades", spades: 2, canBuild: true, singleHex: true });
+        expect(state.pending[0]).toMatchObject({ kind: "spades", spades: 2, canBuild: true });
         expect(state.players[plains].power).toEqual([6, 5, 1]);
     });
     it("建桥：沼泽玩家能在 C7—D8 架桥，花 3 点能量，排一个建桥决策", () => {

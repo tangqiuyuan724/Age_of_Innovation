@@ -28,6 +28,8 @@ export function decisionSource(d: Decision): string | null {
 function what(d: Decision): string {
     switch (d.kind) {
         case "spades":
+            // 第一格已经改成家园地形了：多的铲子用在别的格子；都用完了，只剩要不要在第一格建工坊
+            if (d.firstHex !== undefined) return d.spades === 0 ? "第一格建不建工坊" : `多的 ${d.spades} 把铲子`;
             if (d.spades === 0) return "免费建工坊";
             return `${d.spades} 把免费铲子${d.freeWorkshop === true ? " + 免费工坊" : ""}`;
         case "bridge": return d.neutral === true ? "建白桥" : "建桥";

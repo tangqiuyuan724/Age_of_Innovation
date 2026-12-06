@@ -5,7 +5,7 @@
 // 所有类型都必须能直接 JSON 序列化：不用 class、Map、Set、Date。
 // ============================================================
 
-export const CONTRACT_VERSION = 30; // 27、28 在分支 feat/bot-handicap 上（电脑的开关和强度）
+export const CONTRACT_VERSION = 31; // 27、28 在分支 feat/bot-handicap 上（电脑的开关和强度）
 
 // ---------- 基础 ----------
 
@@ -576,12 +576,18 @@ export type Decision =
  *      * tunneled：已经挖过一次隧道了（鼹鼠），剩下的铲子不能再挖；
      * freeWorkshop：建工坊不花钱，已经是家园地形的格子也能直接建（蜥蜴组成城市以后的那一次改造并建造）
      */
-    // built：这次免费铲子已经在前面一格建过工坊了（剩下的铲子不能再建，但还能付工具改到家园地形）
     /**
-     * 免费铲子。singleHex：行动（能量行动、书本行动、特殊行动）给的铲子，只能改造一个地形格，用不完的作废；
-     * 别的来源（城市板块、能力板块、轮末奖励……）用不完的还能留给下一格
+     * 免费铲子的顺序（不管铲子从哪来）：
+     *  - 先用在一格上，朝家园地形改。行动阶段的铲子（canBuild）缺的可以付工具买，也可以不买，停在中间的地形；
+     *    开局、轮末奖励的铲子不能买
+     *  - 这一格改成家园地形以后还有多的铲子，才能用到下一格：下一格只能改造，不能买铲子；也改成家园地形了还有多的，再下一格。
+     *    一格没改到家园地形，没用的铲子作废
+     *  - 行动阶段的铲子：多的都用完（或放弃）以后，才决定要不要在第一格建工坊。没有多的铲子时，建不建在第一格那一步就选了
+     * canBuild：行动阶段的铲子，能建工坊、能买缺的铲子；开局、轮末奖励的铲子是 false。
+     * firstHex：第一格（改成家园地形以后还有多的铲子才记）。带 firstHex、spades 大于 0：多的铲子用在别的格子；
+     * 带 firstHex、spades 为 0：只剩"要不要在 firstHex 建工坊"，回应 { hex: firstHex, build: true } 或者 skip
      */
-    | (DecisionBase & { kind: "spades"; spades: number; canBuild: boolean; singleHex?: boolean; flown?: boolean; tunneled?: boolean; freeWorkshop?: boolean; built?: boolean })
+    | (DecisionBase & { kind: "spades"; spades: number; canBuild: boolean; firstHex?: HexId; flown?: boolean; tunneled?: boolean; freeWorkshop?: boolean })
     | (DecisionBase & { kind: "bridge"; neutral?: true })   // 建桥；neutral：建的是白桥（创新板块"老桥"），不占名额
     | (DecisionBase & { kind: "scienceLevels"; levels: number })    // 选科学轨前进
     | (DecisionBase & { kind: "competency"; options: CompetencyId[] })  // 选能力板块

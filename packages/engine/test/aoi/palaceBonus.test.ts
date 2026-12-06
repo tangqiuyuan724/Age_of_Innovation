@@ -150,14 +150,27 @@ describe("15 号：三份奖励直接并列，顺序自己定，但不能混着�
         const one = answer(s, bridge2, { kind: "bridge", skip: true });
         expect(ids(one)).toEqual([bridge1]);
     });
-    it("2 把铲子只用了 1 把：剩下的 1 把用掉或放弃之前，桥和书不能动", () => {
-        // D6 是荒地，离平原 2 铲：只用 1 把，变成沙漠
-        const one = answer(s, spades, { kind: "spades", hex: "D6", build: false, use: 1 });
-        expect(one.pending[0]).toMatchObject({ id: `${spades}-rest`, spades: 1, pack: { part: "spades", started: true } });
+    it("2 把铲子、第一格只差 1 铲：多的 1 把、第一格建不建工坊都定了之前，桥和书不能动", () => {
+        // D5 是沙漠，离平原 1 铲：改成平原，还多 1 把
+        const one = answer(s, spades, { kind: "spades", hex: "D5", build: false });
+        expect(one.pending[0]).toMatchObject({ id: `${spades}-rest`, spades: 1, firstHex: "D5", pack: { part: "spades", started: true } });
         expect(ids(one)).toEqual([`${spades}-rest`]);
         expect(check(one, bridge1, { kind: "bridge", skip: true })).toBe("invalid-choice");
+        // 放弃多的那 1 把：接着问要不要在 D5 建工坊，还是"铲子"这一份，桥和书还不能动
         const two = answer(one, `${spades}-rest`, { kind: "spades", skip: true });
-        expect(ids(two)).toEqual([bridge1, bridge2, books]);
+        expect(two.pending[0]).toMatchObject({ id: `${spades}-rest-build`, spades: 0, firstHex: "D5", pack: { part: "spades", started: true } });
+        expect(ids(two)).toEqual([`${spades}-rest-build`]);
+        expect(check(two, books, { kind: "bookColor", books: { law: 1, banking: 1 } })).toBe("invalid-choice");
+        // 在 D5 建工坊（不建也一样）：这一份做完了
+        const three = answer(two, `${spades}-rest-build`, { kind: "spades", hex: "D5", build: true });
+        expect(three.hexes.D5.structure).toMatchObject({ type: "workshop", owner: plains });
+        expect(ids(three)).toEqual([bridge1, bridge2, books]);
+        expect(ids(answer(two, `${spades}-rest-build`, { kind: "spades", skip: true }))).toEqual([bridge1, bridge2, books]);
+    });
+    it("2 把铲子没把第一格改成家园地形：没用的那把作废，这一份就做完了", () => {
+        // D6 是荒地，离平原 2 铲：只用 1 把，变成沙漠
+        const one = answer(s, spades, { kind: "spades", hex: "D6", build: false, use: 1 });
+        expect(ids(one)).toEqual([bridge1, bridge2, books]);
     });
     it("2 把铲子一次用完：这一份做完了，不锁别的", () => {
         const one = answer(s, spades, { kind: "spades", hex: "D6", build: false });

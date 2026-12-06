@@ -79,7 +79,7 @@ describe("回应并列里的任意一个", () => {
 });
 
 describe("做到一半又多出来的决策", () => {
-    // D6 是荒地，离平原 2 铲，在平原玩家够得着的地方
+    // D5 是沙漠，离平原 1 铲，在平原玩家够得着的地方
     const spades: GameState = {
         ...game,
         pending: [
@@ -87,10 +87,12 @@ describe("做到一半又多出来的决策", () => {
             { id: "sp", seat: plains, kind: "spades", spades: 2, canBuild: false },
         ],
     };
-    it("铲子只用了 1 把：剩下的排成新决策，和原来的并列", () => {
-        const { state } = applyMove(spades, plains, decide("sp", { kind: "spades", hex: "D6", build: false, use: 1 }));
+    it("2 把铲子、第一格只差 1 铲：多的 1 把排成新决策，和原来的并列", () => {
+        const { state } = applyMove(spades, plains, decide("sp", { kind: "spades", hex: "D5", build: false }));
+        expect(state.hexes.D5.terrain).toBe("plains");
         expect(ids(decisionGroup(state))).toEqual(["sp-rest", "x"]);
-        // 剩下的铲子先不用，去选书也行
+        expect(state.pending[0]).toMatchObject({ spades: 1, firstHex: "D5" });
+        // 多的铲子先不用，去选书也行
         const next = applyMove(state, plains, decide("x", { kind: "bookColor", books: { banking: 1 } })).state;
         expect(ids(decisionGroup(next))).toEqual(["sp-rest"]);
     });
