@@ -87,7 +87,7 @@ describe("一格用不完的铲子", () => {
         expect(after.hexes.D6.terrain).toBe("desert");
         expect(after.pending).toEqual([]);
     });
-    it("前面一格没建工坊：剩下的铲子还能建（宫殿板块 2 的双铲）", () => {
+    it("前面一格没建工坊：剩下的铲子还能建（城市板块的双铲）", () => {
         const { state } = use(withSpades(game, 3, true), "D5", false);
         expect(state.hexes.D5).toEqual({ terrain: "plains", structure: null });
         expect(state.pending).toEqual([{ id: "sp-rest", seat: plains, kind: "spades", spades: 2, canBuild: true }]);
@@ -157,5 +157,36 @@ describe("付工具改到家园地形、不建工坊（toHome）", () => {
     });
     it("toHome 和 build 一起填：bad-move", () => {
         expect(validateDecide(withSpades(game, 1, true), plains, "sp", { kind: "spades", hex: "C5", build: true, toHome: true })).toBe("bad-move");
+    });
+});
+
+describe("行动给的铲子只能改造一格（singleHex）", () => {
+    /** 能量行动、书本行动、特殊行动给的铲子 */
+    function actionSpades(spades: number): GameState {
+        const d: Decision = { id: "sp", seat: plains, kind: "spades", spades, canBuild: true, singleHex: true };
+        return { ...game, pending: [d] };
+    }
+    it("3 把铲子在 D5 建工坊只用掉 1 把：剩下 2 把作废，不排新决策", () => {
+        const { state } = use(actionSpades(3), "D5", true);
+        expect(state.hexes.D5.structure).toMatchObject({ type: "workshop" });
+        expect(state.pending).toEqual([]);
+    });
+    it("只改造用不完：剩下的也作废", () => {
+        const { state } = use(actionSpades(3), "D5", false);
+        expect(state.hexes.D5).toEqual({ terrain: "plains", structure: null });
+        expect(state.pending).toEqual([]);
+    });
+    it("只用几把（use）：剩下的作废", () => {
+        const { state } = applyDecide(actionSpades(2), plains, { kind: "spades", hex: "D6", build: false, use: 1 });
+        expect(state.hexes.D6.terrain).toBe("desert");
+        expect(state.pending).toEqual([]);
+    });
+    it("铲子正好够、不够付工具：和原来一样", () => {
+        const { state } = use(actionSpades(2), "D6", true);
+        expect(state.hexes.D6).toMatchObject({ terrain: "plains", structure: { type: "workshop" } });
+        expect(state.players[plains].tools).toBe(9);
+        const { state: s2 } = use(actionSpades(1), "D6", true); // 差 1 铲，付 3 工具
+        expect(s2.players[plains].tools).toBe(6);
+        expect(s2.pending).toEqual([]);
     });
 });

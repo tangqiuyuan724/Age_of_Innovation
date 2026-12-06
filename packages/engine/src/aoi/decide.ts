@@ -186,6 +186,7 @@ function spadesSteps(free: number, distance: number, build: boolean, how: Spades
  *  - toHome：不建工坊，缺的铲子付工具，直接改成家园地形（只有行动阶段的免费铲子能这样）
  *  - build：改成家园地形后顺带建一个工坊，缺的铲子付工具
  * 一格用不完的免费铲子留给下一格；一次免费铲子只能建一座工坊。
+ * singleHex 为真（行动给的铲子）时只能改造一格，用不完的作废。
  * flight 为真时飞过去（宫殿板块 9），这次改造并建造已经飞过的不能再飞；
  * tunnel 为真时挖隧道过去（鼹鼠），只有行动阶段拿到的铲子能挖，一次改造并建造只能挖一次
  */
@@ -243,6 +244,7 @@ export function validateSpades(
 /**
   * 在 hex 用免费铲子，build 为真时顺带建工坊，flight 为真时飞过去，tunnel 为真时挖隧道过去。
  * 一格用不完的铲子排成新的决策，留给下一格；下一格只能改造，不能再建工坊（飞过了不能再飞，挖过了不能再挖）。
+ * singleHex 为真（行动给的铲子）时用不完的作废，不排新决策。
  */
 export function applySpades(
     state: GameState, seat: Seat, hex: HexId, build: boolean, flight = false, tunnel = false, how: SpadesHow = {},
@@ -289,7 +291,7 @@ export function applySpades(
     // 一格用不完的铲子留给下一格：这一格没建工坊的话下一格还能建，建过了就不能再建。
     // 蜥蜴的那一次：先用铲子（或者放弃铲子），再放免费工坊。用铲子的这一格可以顺带建；
     // 没建的话免费工坊留着（spades 为 0），可以建在可达范围内任意一格家园地形上
-    const left = d.spades - used;
+    const left = d.singleHex === true ? 0 : d.spades - used; // 行动给的铲子只能用在这一格，剩下的作废
     const keepWorkshop = d.freeWorkshop === true && !build;
     const { freeWorkshop: _free, ...base } = d;
     const pending: Decision[] = left > 0 || keepWorkshop

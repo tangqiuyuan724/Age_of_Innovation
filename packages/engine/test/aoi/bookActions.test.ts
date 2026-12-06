@@ -69,7 +69,7 @@ describe("书本行动：排决策的两个", () => {
     it("3 铲：付 3 本书，排一个能顺带建工坊的 3 铲决策", () => {
         const { state } = act("spade3", { banking: 2, law: 1 });
         expect(state.pending).toEqual([
-            { id: `spades-${game.version}`, seat: plains, kind: "spades", spades: 3, canBuild: true },
+            { id: `spades-${game.version}`, seat: plains, kind: "spades", spades: 3, canBuild: true, singleHex: true },
         ]);
     });
 });

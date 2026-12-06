@@ -43,7 +43,7 @@ describe("拿东西、排决策", () => {
     });
     it("2 号：一次带 2 把免费铲子的改造并建造", () => {
         const { state } = applySpecialAction(withPalace(game, 2), plains, source(2));
-        expect(state.pending).toEqual([{ id: `special-${game.version}`, seat: plains, kind: "spades", spades: 2, canBuild: true }]);
+        expect(state.pending).toEqual([{ id: `special-${game.version}`, seat: plains, kind: "spades", spades: 2, canBuild: true, singleHex: true }]);
     });
     it("6 号：一门学科前进 2 级", () => {
         const { state } = applySpecialAction(withPalace(game, 6), plains, source(6));

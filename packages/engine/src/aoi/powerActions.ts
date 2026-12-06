@@ -58,7 +58,7 @@ export function applyPowerAction(state: GameState, seat: Seat, id: PowerActionId
     const pending: Decision[] = [...state.pending];
     if (id === "spade1" || id === "spade2") {
         const spades = id === "spade1" ? 1 : 2;
-        pending.push({ id: `spades-${state.version}`, seat, kind: "spades", spades, canBuild: true });
+        pending.push({ id: `spades-${state.version}`, seat, kind: "spades", spades, canBuild: true, singleHex: true });
     }
     if (id === "bridge") pending.push({ id: `bridge-${state.version}`, seat, kind: "bridge" });
 

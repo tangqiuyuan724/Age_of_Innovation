@@ -161,7 +161,7 @@ function DecisionControls({ state, d, hexName, send }: {
                 </span>
             );
         case "spades":
-            return <span className="prompt-buttons">{hint(d.spades === 0 ? "在地图上点一个亮框的家园地形格子，免费建工坊" : `在地图上点一个亮框格子${d.canBuild ? (d.freeWorkshop === true ? "，可以顺带建工坊（工坊不花钱）；只改造不建，或者放弃铲子，接着还能把免费工坊建在家园地形上" : "，可以顺带建工坊") : ""}${d.spades > 1 ? "；每格可以只用几把，剩下的留给下一格" : ""}`)}{option("skip", { kind: "spades", skip: true }, d.freeWorkshop === true ? (d.spades > 0 ? "放弃铲子" : "不建工坊") : "放弃")}</span>;
+            return <span className="prompt-buttons">{hint(d.spades === 0 ? "在地图上点一个亮框的家园地形格子，免费建工坊" : `在地图上点一个亮框格子${d.canBuild ? (d.freeWorkshop === true ? "，可以顺带建工坊（工坊不花钱）；只改造不建，或者放弃铲子，接着还能把免费工坊建在家园地形上" : "，可以顺带建工坊") : ""}${d.spades > 1 ? (d.singleHex === true ? "；只能用在一格上，可以只用几把，用不完的作废" : "；每格可以只用几把，剩下的留给下一格") : ""}`)}{option("skip", { kind: "spades", skip: true }, d.freeWorkshop === true ? (d.spades > 0 ? "放弃铲子" : "不建工坊") : "放弃")}</span>;
         case "bridge": {
             // 能架的桥一般没几座，直接列成按钮；也可以在地图上点桥的一头
             const options = bridgeOptions(state, d.seat);

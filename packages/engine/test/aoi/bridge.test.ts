@@ -24,6 +24,22 @@ describe("哪里能架桥", () => {
     it("B6 四周全是陆地：哪里都架不了", () => {
         expect(bridgeSpots(geo, "B6")).toEqual([]);
     });
+    it("版图边上：G1 和 I1 之间一边是河流格 H1、另一边在版图外，能架桥；反过来也一样", () => {
+        expect(bridgeSpots(geo, "G1")).toContain("I1");
+        expect(bridgeSpots(geo, "I1")).toContain("G1");
+        expect(bridgeSpots(geo, "G1", true)).toContain("I1"); // 鼹鼠付工具建的桥也行
+    });
+    it("版图边上的桥只多了 G1—I1 这一处：大地图一共 31 处，小地图还是 17 处", () => {
+        const count = (id: string) => {
+            const g = parseMap(MAPS[id]);
+            return g.hexes.filter((h) => !h.river).reduce((n, h) => n + bridgeSpots(g, h.id).length, 0) / 2;
+        };
+        expect(count("aoi-base")).toBe(31);
+        expect(count("aoi-small")).toBe(17);
+    });
+    it("A1 和 C1 在版图边上，但中间的 B1 是陆地：不能架桥", () => {
+        expect(bridgeSpots(geo, "A1")).not.toContain("C1");
+    });
 });
 
 describe("建桥决策", () => {

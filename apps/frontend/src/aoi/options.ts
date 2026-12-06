@@ -188,7 +188,8 @@ function spadeChoices(state: GameState, seat: Seat, hex: HexId, d: Extract<Decis
     }
     if (spades === 0) return []; // 蜥蜴的铲子已经用掉了，免费工坊只能建在家园地形上
     const most = Math.min(spades, distance);
-    const leftText = (used: number) => (spades - used > 0 ? `，剩 ${spades - used} 把下一格用` : "");
+    // 行动给的铲子只能用在一格上，剩下的作废；别的来源剩下的留给下一格
+    const leftText = (used: number) => (spades - used > 0 ? (d.singleHex === true ? `，剩 ${spades - used} 把作废` : `，剩 ${spades - used} 把下一格用`) : "");
     const rest = leftText(most);
     // 只改造：用 1 把、2 把……最多用到"剩下的"和"还差的"里小的那个；用满的那一项就是不填 use 的写法
     const result: Choice[] = [];

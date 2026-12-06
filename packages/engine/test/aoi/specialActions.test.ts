@@ -31,7 +31,7 @@ describe("特殊行动：免费 1 铲、免费建桥", () => {
     it("1 铲：排一个能顺带建工坊的 1 铲决策", () => {
         const game = withPlayer(turnOf(base, plains), plains, { bonusTile: "spadeAction" });
         const { state } = applySpecialAction(game, plains, "bonus:spadeAction");
-        expect(state.pending).toEqual([{ id: `special-${game.version}`, seat: plains, kind: "spades", spades: 1, canBuild: true }]);
+        expect(state.pending).toEqual([{ id: `special-${game.version}`, seat: plains, kind: "spades", spades: 1, canBuild: true, singleHex: true }]);
     });
     it("建桥：沼泽玩家能在 C7—D8 架桥，排一个建桥决策", () => {
         const game = withPlayer(turnOf(base, swamp), swamp, { bonusTile: "bridgeAction" });

@@ -5,7 +5,7 @@
 // 所有类型都必须能直接 JSON 序列化：不用 class、Map、Set、Date。
 // ============================================================
 
-export const CONTRACT_VERSION = 26;
+export const CONTRACT_VERSION = 29; // 27、28 在分支 feat/bot-handicap 上（电脑的开关和强度）
 
 // ---------- 基础 ----------
 
@@ -565,7 +565,11 @@ export type Decision =
      * freeWorkshop：建工坊不花钱，已经是家园地形的格子也能直接建（蜥蜴组成城市以后的那一次改造并建造）
      */
     // built：这次免费铲子已经在前面一格建过工坊了（剩下的铲子不能再建，但还能付工具改到家园地形）
-    | (DecisionBase & { kind: "spades"; spades: number; canBuild: boolean; flown?: boolean; tunneled?: boolean; freeWorkshop?: boolean; built?: boolean })
+    /**
+     * 免费铲子。singleHex：行动（能量行动、书本行动、特殊行动）给的铲子，只能改造一个地形格，用不完的作废；
+     * 别的来源（城市板块、能力板块、轮末奖励……）用不完的还能留给下一格
+     */
+    | (DecisionBase & { kind: "spades"; spades: number; canBuild: boolean; singleHex?: boolean; flown?: boolean; tunneled?: boolean; freeWorkshop?: boolean; built?: boolean })
     | (DecisionBase & { kind: "bridge"; neutral?: true })   // 建桥；neutral：建的是白桥（创新板块"老桥"），不占名额
     | (DecisionBase & { kind: "scienceLevels"; levels: number })    // 选科学轨前进
     | (DecisionBase & { kind: "competency"; options: CompetencyId[] })  // 选能力板块
