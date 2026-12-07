@@ -19,7 +19,8 @@ export type MenuKind =
     | "toolBridge"   // 付 1 工具建桥（鼹鼠）
     | "pass"         // pass
     | "riverCity"    // 隔河组城（自由行动，宫殿板块 14）
-    | "unlock";      // 用解锁拿掉一个行动格上的叉（自由行动，过去与未来扩展；主行动之前）
+    | "unlock"       // 用解锁拿掉一个行动格上的叉（自由行动，过去与未来扩展；主行动之前）
+    | "occupied";    // 派系特殊行动：做一个这轮已经有人做过的能量行动、书本行动（魔术师、机械人 DIY）。只从派系板的八边形进来，不在行动列表里
 // 资源转换、牺牲能量不在行动列表里：在抽屉"当前拥有"里的小按钮上做（PlayerBoard.tsx 的 ConvChip）
 
 /** 行动列表上按钮的顺序 */
@@ -42,6 +43,7 @@ export const MENU_LABEL: Record<MenuKind, string> = {
     pass: "pass",
     riverCity: "隔河组城",
     unlock: "用解锁…",
+    occupied: "派系特殊行动",
 };
 
 /** 自由行动：主行动前后都能做 */
