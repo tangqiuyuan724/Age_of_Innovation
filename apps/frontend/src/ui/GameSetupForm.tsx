@@ -1,7 +1,11 @@
 // 开局设置：人数（只有本地试玩要选，联机看房间里几个人）、地图、开局方式（轮抽可以选逆序）、派系规则。
-// 联机房间的房主、本地试玩的开始页都用这一块
+// 联机房间的房主、本地试玩的开始页都用这一块。
+// 选项旁边不写说明：每个选项是什么意思，都放在"开局设置说明"弹窗里（SetupHelp，放在"开局设置"标题旁边）
+import { useRef } from "react";
 import type { StartMode } from "../net.ts";
-import { FactionRulesField, type FactionRules } from "../aoi/FactionRulesField.tsx";
+import { FactionRulesField, rulesHelp, type FactionRules, type HelpSection } from "../aoi/FactionRulesField.tsx";
+
+export type { HelpSection };
 
 /** 地图：版图的正反两面（编号和引擎 MAPS 里的一样） */
 export type MapChoice = "aoi-base" | "aoi-small";
@@ -15,6 +19,57 @@ const MODES: { id: StartMode; name: string; text: string }[] = [
     { id: "draft", name: "轮抽", text: "4 类东西分开摆：规划板随机拿掉 1 块摆 6 块，别的每类比人数多几个，蛇形顺序轮流拿" },
     { id: "draftAll", name: "全摆轮抽", text: "所有规划板、派系、回合奖励板块、宫殿板块都摆出来，蛇形顺序轮流拿" },
 ];
+
+const REVERSE_TEXT = "选了轮抽、全摆轮抽才有。后手玩家先拿：行动顺序最后的人第一个拿，再蛇形往回。不开就是起始玩家先拿。固定组合本来就是行动顺序倒过来选";
+
+/**
+ * "开局设置说明"按钮和它的弹窗：把每个选项的说明列出来。
+ * playerCount：有没有"人数"那一组（本地试玩有）；extra：这一页自己多出来的几组（联机房间的电脑速度）
+ */
+export function SetupHelp({ playerCount = false, extra = [] }: { playerCount?: boolean; extra?: HelpSection[] }) {
+    const dialog = useRef<HTMLDialogElement>(null);
+    const sections: HelpSection[] = [
+        ...(playerCount ? [{ title: "人数", items: [{ name: "2 人", text: "双人局有一个中立派系，终局和你们一起排名区域和学科（它自己不得分）" }] }] : []),
+        { title: "地图", items: MAP_CHOICES },
+        { title: "开局方式", items: [...MODES, { name: "逆序选择", text: REVERSE_TEXT }] },
+        ...rulesHelp(),
+        ...extra,
+    ];
+    return (
+        <>
+            <button type="button" className="ui-btn ui-btn-sm setup-help-btn" onClick={() => dialog.current?.showModal()}>开局设置说明</button>
+            {/* 浏览器自带的 <dialog>：按 Esc 关上；点框外面那层也关上（框本身没有内边距，点到的是 dialog 自己就是点在框外） */}
+            <dialog
+                ref={dialog} className="site-dialog setup-help" aria-labelledby="setup-help-title"
+                onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}
+            >
+                <div className="setup-help-box">
+                    <header>
+                        <h2 id="setup-help-title">开局设置说明</h2>
+                        <button type="button" className="ui-btn ui-btn-sm" onClick={() => dialog.current?.close()}>关闭</button>
+                    </header>
+                    <div className="setup-help-body">
+                        {sections.map((s) => (
+                            <section key={s.title}>
+                                <h3 className="ui-kicker">{s.title}</h3>
+                                {s.note !== undefined && <p className="muted">{s.note}</p>}
+                                <dl>
+                                    {s.items.map((i) => (
+                                        <div key={i.name}>
+                                            <dt>{i.name}</dt>
+                                            <dd>{i.text}</dd>
+                                        </div>
+                                    ))}
+                                </dl>
+                            </section>
+                        ))}
+                        <p className="muted">这些设置会记在这个浏览器里，下次打开还是这样；想回到一开始的样子，点开局设置最下面的“恢复默认”。</p>
+                    </div>
+                </div>
+            </dialog>
+        </>
+    );
+}
 
 interface Props {
     mapId: MapChoice;
@@ -47,27 +102,24 @@ export function GameSetupForm({ mapId, onMap, mode, onMode, reverse, onReverse, 
                             </button>
                         ))}
                     </div>
-                    {playerCount === 2 && <p className="muted setup-note">双人局有一个中立派系，终局和你们一起排名区域和学科（它自己不得分）</p>}
                 </section>
             )}
             <section>
                 <h3 className="ui-kicker">地图</h3>
-                <div className="mode-picks" role="radiogroup" aria-label="地图">
+                <div className="ui-seg" role="radiogroup" aria-label="地图">
                     {MAP_CHOICES.map((m) => (
-                        <button key={m.id} type="button" role="radio" aria-checked={mapId === m.id} className={mapId === m.id ? "mode-pick on" : "mode-pick"} onClick={() => onMap(m.id)}>
-                            <b>{m.name}</b>
-                            <span>{m.text}</span>
+                        <button key={m.id} type="button" role="radio" aria-checked={mapId === m.id} className={mapId === m.id ? "on" : undefined} onClick={() => onMap(m.id)}>
+                            {m.name}
                         </button>
                     ))}
                 </div>
             </section>
             <section>
                 <h3 className="ui-kicker">开局方式</h3>
-                <div className="mode-picks" role="radiogroup" aria-label="开局方式">
+                <div className="ui-seg" role="radiogroup" aria-label="开局方式">
                     {MODES.map((m) => (
-                        <button key={m.id} type="button" role="radio" aria-checked={mode === m.id} className={mode === m.id ? "mode-pick on" : "mode-pick"} onClick={() => onMode(m.id)}>
-                            <b>{m.name}</b>
-                            <span>{m.text}</span>
+                        <button key={m.id} type="button" role="radio" aria-checked={mode === m.id} className={mode === m.id ? "on" : undefined} onClick={() => onMode(m.id)}>
+                            {m.name}
                         </button>
                     ))}
                 </div>
@@ -76,20 +128,16 @@ export function GameSetupForm({ mapId, onMap, mode, onMode, reverse, onReverse, 
                     <label className="switch reverse-switch">
                         <input type="checkbox" role="switch" checked={reverse} onChange={(e) => onReverse(e.target.checked)} />
                         <span className="switch-track" aria-hidden />
-                        <span className="switch-text">
-                            <strong>逆序选择</strong>
-                            <small>后手玩家先拿：行动顺序最后的人第一个拿，再蛇形往回。不开就是起始玩家先拿</small>
-                        </span>
+                        <strong className="switch-text">逆序选择</strong>
                     </label>
                 )}
             </section>
             <section>
                 <FactionRulesField value={rules} onChange={onRules} />
             </section>
-            {onReset && (
-                <p className="setup-prefs muted">
-                    <span>这些设置会记在这个浏览器里，下次打开还是这样</span>
-                    {!isDefault && <button type="button" className="ui-btn ui-btn-sm ui-btn-quiet" onClick={onReset}>恢复默认</button>}
+            {onReset && !isDefault && (
+                <p className="setup-prefs">
+                    <button type="button" className="ui-btn ui-btn-sm ui-btn-quiet" onClick={onReset}>恢复默认</button>
                 </p>
             )}
         </div>

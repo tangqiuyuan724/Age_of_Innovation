@@ -34,6 +34,9 @@ export function rulesToOptions(rules: FactionRules): Pick<SetupOptions, "enhance
 
 type Switch = { key: SwitchKey; name: string; text: string };
 
+/** "开局设置说明"弹窗里的一组：标题、（可选）一句总的说明、每个选项的名字和说明（ui/GameSetupForm.tsx 的 SetupHelp 画） */
+export interface HelpSection { title: string; note?: string; items: { name: string; text: string }[] }
+
 const COMMUNITY: Switch = {
     key: "community",
     name: "民间派系",
@@ -60,7 +63,24 @@ const SWITCHES: Switch[] = [
     },
 ];
 
-/** 按钮开关：上面是扩展，下面是两个派系规则。点一下开、再点一下关 */
+/** 这几个开关的说明（界面上开关旁边不写说明，都放在"开局设置说明"弹窗里）。民间派系一个都没登记时没有那一组 */
+export function rulesHelp(): HelpSection[] {
+    const community = registeredFactions();
+    return [
+        { title: "扩展", items: [EXPANSION] },
+        { title: "派系规则", note: "两个都不开，就是官方规则书和基础版创新板块", items: SWITCHES },
+        ...(community.length === 0 ? [] : [{
+            title: "民间派系",
+            note: `${COMMUNITY.text}。一个都不勾，这局就和不开这个开关一样`,
+            items: community.map((id) => {
+                const text = factionModule(id)!.text;
+                return { name: text.name, text: text.lines.join("；") };
+            }),
+        }]),
+    ];
+}
+
+/** 按钮开关：上面是扩展，下面是两个派系规则。点一下开、再点一下关。说明文字不写在这里，见 rulesHelp */
 export function FactionRulesField({ value, onChange }: { value: FactionRules; onChange: (value: FactionRules) => void }) {
     const one = (s: Switch) => (
         <label key={s.key} className="switch">
@@ -69,10 +89,7 @@ export function FactionRulesField({ value, onChange }: { value: FactionRules; on
                 onChange={(e) => onChange({ ...value, [s.key]: e.target.checked })}
             />
             <span className="switch-track" aria-hidden />
-            <span className="switch-text">
-                <strong>{s.name}</strong>
-                <small>{s.text}</small>
-            </span>
+            <strong className="switch-text">{s.name}</strong>
         </label>
     );
     // 民间派系的勾选名单：登记过的都列出来。一个都没登记时这一组不显示
@@ -87,7 +104,7 @@ export function FactionRulesField({ value, onChange }: { value: FactionRules; on
                 {one(EXPANSION)}
             </fieldset>
             <fieldset className="rules">
-                <legend>派系规则（不开就是官方规则书和基础版创新板块）</legend>
+                <legend>派系规则</legend>
                 {SWITCHES.map(one)}
             </fieldset>
             {community.length > 0 && (
@@ -102,22 +119,15 @@ export function FactionRulesField({ value, onChange }: { value: FactionRules; on
                                 <button type="button" className="ui-btn ui-btn-sm ui-btn-quiet" disabled={picked.length === 0} onClick={() => setOff([...new Set([...value.communityOff, ...community])])}>全不选</button>
                             </p>
                             <ul>
-                                {community.map((id) => {
-                                    const text = factionModule(id)!.text;
-                                    return (
-                                        <li key={id}>
-                                            <label className="community-pick">
-                                                <input type="checkbox" checked={!value.communityOff.includes(id)} onChange={(e) => toggle(id, e.target.checked)} />
-                                                <span>
-                                                    <b>{text.name}</b>
-                                                    <small>{text.lines.join("；")}</small>
-                                                </span>
-                                            </label>
-                                        </li>
-                                    );
-                                })}
+                                {community.map((id) => (
+                                    <li key={id}>
+                                        <label className="community-pick">
+                                            <input type="checkbox" checked={!value.communityOff.includes(id)} onChange={(e) => toggle(id, e.target.checked)} />
+                                            <b>{factionModule(id)!.text.name}</b>
+                                        </label>
+                                    </li>
+                                ))}
                             </ul>
-                            {picked.length === 0 && <p className="muted community-picks-note">一个都没勾：这局和不开这个开关一样</p>}
                         </div>
                     )}
                 </fieldset>

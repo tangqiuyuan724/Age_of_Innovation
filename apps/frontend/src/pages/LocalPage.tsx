@@ -5,7 +5,7 @@ import { rulesToOptions } from "../aoi/FactionRulesField.tsx";
 import { LocalPlay } from "../aoi/LocalPlay.tsx";
 import { clearNotice, hasSavedGame, resumeSavedGame, startFromMock, startLocalGame, useLocalGame } from "../aoi/localGame.ts";
 import type { StartMode } from "../net.ts";
-import { GameSetupForm } from "../ui/GameSetupForm.tsx";
+import { GameSetupForm, SetupHelp } from "../ui/GameSetupForm.tsx";
 import { isDefaultSetup, resetSetupPrefs, setSetupPrefs, useSetupPrefs } from "../ui/setupPrefs.ts";
 
 /** 三种开局方式在引擎里怎么写 */
@@ -53,7 +53,10 @@ function LocalStart() {
 
             <div className="local-grid">
                 <section className="ui-panel ui-pad">
-                    <h2 className="panel-heading">开局设置</h2>
+                    <div className="panel-heading-row">
+                        <h2 className="panel-heading">开局设置</h2>
+                        <SetupHelp playerCount />
+                    </div>
                     <GameSetupForm
                         mapId={mapId} onMap={(v) => setSetupPrefs({ mapId: v })} mode={mode} onMode={(v) => setSetupPrefs({ mode: v })}
                         reverse={reverse} onReverse={(v) => setSetupPrefs({ reverse: v })} rules={rules} onRules={(v) => setSetupPrefs({ rules: v })}

@@ -7,7 +7,7 @@ import {
     addBot, clearError, joinRoom, leaveRoom, recentSeats, rejoinRoom, removeBot, setBot, startGame, useOnline, type BotSpeed, type BotStrength, type StartMode,
 } from "../net.ts";
 import { BOT_ACTIONS_PER_ROUND } from "@aoi/engine/aoi";
-import { GameSetupForm } from "../ui/GameSetupForm.tsx";
+import { GameSetupForm, SetupHelp } from "../ui/GameSetupForm.tsx";
 import { communityPicks } from "../aoi/FactionRulesField.tsx";
 import { isDefaultSetup, resetSetupPrefs, setSetupPrefs, useSetupPrefs } from "../ui/setupPrefs.ts";
 
@@ -206,7 +206,10 @@ function WaitingRoom() {
                 {error && <p className="ui-notice ui-notice-error" role="alert">{error}<button type="button" onClick={clearError} aria-label="关闭提示">×</button></p>}
                 {isHost ? (
                     <>
-                        <h2 className="panel-heading">开局设置</h2>
+                        <div className="panel-heading-row">
+                            <h2 className="panel-heading">开局设置</h2>
+                            <SetupHelp extra={[{ title: "电脑速度", note: "房间里有电脑时才有这一组", items: BOT_SPEEDS }]} />
+                        </div>
                         <GameSetupForm
                             mapId={mapId} onMap={(v) => setSetupPrefs({ mapId: v })} mode={mode} onMode={(v) => setSetupPrefs({ mode: v })}
                             reverse={reverse} onReverse={(v) => setSetupPrefs({ reverse: v })} rules={rules} onRules={(v) => setSetupPrefs({ rules: v })}
@@ -222,7 +225,6 @@ function WaitingRoom() {
                                         </button>
                                     ))}
                                 </div>
-                                <p className="muted setup-note">{BOT_SPEEDS.find((s) => s.id === botSpeed)!.text}</p>
                             </section>
                         )}
                         <button

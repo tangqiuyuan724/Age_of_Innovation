@@ -291,48 +291,46 @@ body:has(.site) { margin: 0; max-width: none; padding: 0; background: #0B1018; }
 /* 开局设置（ui/GameSetupForm.tsx） */
 .setup-form { display: grid; gap: 18px; }
 .setup-form .ui-kicker { margin-bottom: 8px; }
-.setup-note { margin-top: 8px; font-size: 12.5px; }
-/* 开局设置最下面：会记住设置的提示、恢复默认 */
-.setup-prefs { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 12.5px; }
-.setup-prefs .ui-btn { margin-left: auto; }
-.mode-picks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-/* 轮抽的逆序选择开关：在开局方式下面 */
+/* 开局设置最下面：恢复默认 */
+.setup-prefs { display: flex; justify-content: flex-end; margin: 0; }
+/* 逆序选择开关：在开局方式下面 */
 .setup-form .reverse-switch { margin-top: 8px; }
-.mode-pick {
-    display: grid; gap: 4px; align-content: start; padding: 12px 14px; border-radius: 12px; cursor: pointer; text-align: left;
-    color: var(--text); background: rgba(255, 255, 255, .03); border: 1px solid var(--line);
-    transition: border-color .15s, background .15s, box-shadow .15s;
-}
-.mode-pick b { font-size: 15px; }
-.mode-pick span { font-size: 12px; color: var(--text-2); line-height: 1.5; }
-.mode-pick:hover { border-color: var(--line-strong); }
-.mode-pick.on { border-color: var(--pick); background: rgba(245, 196, 81, .08); box-shadow: 0 0 0 1px rgba(245, 196, 81, .25), 0 0 20px rgba(245, 196, 81, .12); }
-.mode-pick.on b::before { content: "✓ "; color: var(--pick); }
 /* 派系规则的两个开关（aoi/FactionRulesField.tsx） */
 .setup-form fieldset.rules { margin: 0; padding: 0; border: 0; display: grid; gap: 10px; }
 .setup-form fieldset.rules + fieldset.rules { margin-top: 18px; }
 .setup-form fieldset.rules legend { margin-bottom: 8px; padding: 0; font: 700 11px/1.2 var(--sans); letter-spacing: .18em; color: var(--text-3); }
-.setup-form .switch { position: relative; display: grid; grid-template-columns: auto 1fr; align-items: start; gap: 12px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255, 255, 255, .03); cursor: pointer; }
-.setup-form .switch input { position: absolute; left: 12px; top: 12px; width: 38px; height: 22px; margin: 0; opacity: 0; cursor: pointer; }
-.setup-form .switch-track { position: relative; width: 38px; height: 22px; margin-top: 1px; border-radius: 11px; background: rgba(255, 255, 255, .12); border: 1px solid var(--line-strong); transition: background .15s; }
+.setup-form .switch { position: relative; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255, 255, 255, .03); cursor: pointer; }
+.setup-form .switch input { position: absolute; left: 12px; top: 8px; width: 38px; height: 22px; margin: 0; opacity: 0; cursor: pointer; }
+.setup-form .switch-track { position: relative; width: 38px; height: 22px; border-radius: 11px; background: rgba(255, 255, 255, .12); border: 1px solid var(--line-strong); transition: background .15s; }
 .setup-form .switch-track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #E6EBF2; transition: transform .15s; }
 .setup-form .switch input:checked + .switch-track { background: rgba(92, 200, 240, .45); border-color: var(--accent); }
 .setup-form .switch input:checked + .switch-track::after { transform: translateX(16px); background: #FFFFFF; }
 .setup-form .switch input:focus-visible + .switch-track { outline: 2px solid var(--accent); outline-offset: 2px; }
-.setup-form .switch-text { display: grid; gap: 2px; }
-.setup-form .switch-text small { color: var(--text-2); font-size: 12px; line-height: 1.5; }
 /* 民间派系的勾选名单：开关打开以后出现在它下面 */
 .community-picks { display: grid; gap: 8px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255, 255, 255, .02); }
 .community-picks-head { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12.5px; color: var(--text-2); }
 .community-picks-head span { margin-right: auto; }
-.community-picks ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.community-pick { display: grid; grid-template-columns: auto 1fr; align-items: start; gap: 10px; padding: 6px 8px; border-radius: 8px; cursor: pointer; }
+.community-picks ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 2px 6px; margin: 0; padding: 0; list-style: none; }
+.community-pick { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 8px; cursor: pointer; }
 .community-pick:hover { background: rgba(255, 255, 255, .04); }
-.community-pick input { width: 16px; height: 16px; margin: 3px 0 0; accent-color: var(--pick); cursor: pointer; }
-.community-pick span { display: grid; gap: 2px; }
+.community-pick input { width: 16px; height: 16px; margin: 0; accent-color: var(--pick); cursor: pointer; }
 .community-pick b { font-size: 14px; }
-.community-pick small { color: var(--text-2); font-size: 12px; line-height: 1.5; }
-.community-picks-note { margin: 0; font-size: 12.5px; }
+
+/* "开局设置"标题和旁边的"开局设置说明"按钮；说明弹窗（ui/GameSetupForm.tsx 的 SetupHelp） */
+.panel-heading-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.panel-heading-row .panel-heading { margin-bottom: 0; }
+.site-dialog.setup-help { width: min(720px, calc(100vw - 32px)); max-height: calc(100vh - 48px); padding: 0; overflow: hidden; }
+.setup-help-box { display: grid; grid-template-rows: auto minmax(0, 1fr); max-height: calc(100vh - 50px); }
+.setup-help-box header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 24px 14px; border-bottom: 1px solid var(--line); }
+.setup-help-box h2 { font-size: 20px; margin: 0; }
+.setup-help-body { display: grid; gap: 20px; padding: 18px 24px 24px; overflow-y: auto; }
+.setup-help-body .ui-kicker { margin-bottom: 8px; }
+.setup-help-body p { margin: 0 0 8px; font-size: 13px; line-height: 1.6; }
+.setup-help-body > p { margin: 0; }
+.setup-help-body dl { display: grid; gap: 8px; margin: 0; }
+.setup-help-body dl > div { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); gap: 12px; }
+.setup-help-body dt { font-weight: 700; font-size: 14px; }
+.setup-help-body dd { margin: 0; color: var(--text-2); font-size: 13px; line-height: 1.6; }
 
 /* ---------- 本地试玩 ---------- */
 .page-head { margin-bottom: 18px; }
@@ -358,7 +356,8 @@ body:has(.site) { margin: 0; max-width: none; padding: 0; background: #0B1018; }
     .site-name small, .site-room-chip span { display: none; }
     .hero { grid-template-columns: 1fr; min-height: 0; }
     .hero-box { max-width: 200px; }
-    .modes, .mode-picks { grid-template-columns: 1fr; }
+    .modes { grid-template-columns: 1fr; }
+    .setup-help-body dl > div { grid-template-columns: 1fr; gap: 2px; }
     .mode { min-height: 200px; }
     .local-names { grid-template-columns: 1fr; }
 }
