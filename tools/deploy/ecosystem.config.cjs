@@ -16,6 +16,8 @@ module.exports = {
                 NODE_ENV: "production",
                 PORT: "2567",
             },
+            // 日志每行前面加上时间（服务器时区是北京时间）
+            log_date_format: "YYYY-MM-DD HH:mm:ss",
             // 内存涨到 500MB 就重启一下（正常大约 150MB）
             max_memory_restart: "500M",
             // 重启时给它 5 秒把房间收尾
