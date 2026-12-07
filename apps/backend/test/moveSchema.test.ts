@@ -192,6 +192,15 @@ describe("MoveSchema：指令的格式检查", () => {
         expect(MoveSchema.safeParse({ t: "specialAction", source: "palace:3", hex: "河" }).success).toBe(false);
     });
 
+    it("二选一的宫殿特殊行动（宫殿板块 2 的 DIY 版）带 pick", () => {
+        const good: Move[] = [
+            { t: "specialAction", source: "palace:2", pick: "spades" },
+            { t: "specialAction", source: "palace:2", pick: "sailing" },
+        ];
+        for (const move of good) expect(MoveSchema.parse(move)).toEqual(move);
+        expect(MoveSchema.safeParse({ t: "specialAction", source: "palace:2", pick: "terraforming" }).success).toBe(false);
+    });
+
     it("飞过去改造并建造、隔一格河组城", () => {
         const good: Move[] = [
             { t: "terraformAndBuild", hex: "E3", spades: 0, build: true, flight: true },

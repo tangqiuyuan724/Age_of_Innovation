@@ -4,13 +4,13 @@
 import {
     BOOK_ACTION_COST, BUILD_WORKSHOP_COST, COMPETENCIES, DISCIPLINES, LAST_ROUND,
     SCHOLAR_SPACE_LEVELS, UPGRADE_FROM,
-    activePalace, addBundles, bonusTileDef, palaceTileDef, applyMove, competencyHasSpecial, innovationDef, bridgeOptions, canPlaceSetupTower, canPlaceSetupWorkshop, factionOf, flightVp, neutralBuildingCost, powerActionCost, spadeCost, spadesBuildCost,
+    activePalace, addBundles, bonusTileDef, palaceTileDef, applyMove, competencyHasSpecial, innovationDef, bridgeOptions, canPlaceSetupTower, canPlaceSetupWorkshop, factionOf, flightReward, neutralBuildingCost, powerActionCost, spadeCost, spadesBuildCost,
     terrainDistance, terraformToward, tunnelTools, upgradeCost, validateFlight, validateMove, validateTunnel,
     type BookActionId, type BookPayment, type Decision, type Discipline, type GameState, type HexId, type MapGeometry,
     type Move, type PlayerState, type PowerActionId, type ResourceBundle, type RuleError, type Seat, type Terrain,
 } from "@aoi/engine/aoi";
 import {
-    COMPETENCY_LABEL, POWER_ACTION_LABEL,
+    POWER_ACTION_LABEL, competencyLabel,
     SPECIAL_ACTION_LABEL, STRUCTURE_NAME, TERRAIN_NAME, bonusTileLabel, bookActionLabel, innovationLabel, palaceEffect,
 } from "./labels.ts";
 import { describeBundle } from "./describe.ts";
@@ -155,19 +155,20 @@ function toolBridgeChoices(state: GameState, seat: Seat, hex: HexId, hexName: (i
 }
 
 /**
- * 宫殿板块 9：能飞到 hex 的话，每个选项再加一个"飞过去"的版本（多付 1 学者，得 5 分）。
+ * 宫殿板块 9：能飞到 hex 的话，每个选项再加一个"飞过去"的版本（多付 1 学者，得 5 分；DIY 版 3 分、学科前进 1 级）。
  * 相邻的格子不用飞、太远的飞不到，这两种不列；只是学者不够的照样列出来（按钮变灰，写着原因）
  */
 function flightChoices(state: GameState, seat: Seat, hex: HexId, base: Choice[]): Choice[] {
-    const vp = flightVp(state.players[seat]);
+    const reward = flightReward(state.players[seat], state.options);
     const error = validateFlight(state, seat, hex);
-    if (vp === null || (error !== null && error !== "insufficient-resources")) return [];
+    if (reward === null || (error !== null && error !== "insufficient-resources")) return [];
+    const gain = `得 ${reward.vp} 分${reward.levels > 0 ? `，任选一门学科前进 ${reward.levels} 级` : ""}`;
     const fly = (m: Move): Move => {
         if (m.t === "terraformAndBuild") return { ...m, flight: true };
         if (m.t === "decide" && m.choice.kind === "spades" && !("skip" in m.choice)) return { ...m, choice: { ...m.choice, flight: true } };
         return m;
     };
-    return base.map((c) => choice(state, seat, `飞过去，${c.label}（付 1 学者，得 ${vp} 分）`, fly(c.move), addBundles(c.cost, { scholars: 1 })));
+    return base.map((c) => choice(state, seat, `飞过去，${c.label}（付 1 学者，${gain}）`, fly(c.move), addBundles(c.cost, { scholars: 1 })));
 }
 
 /**
@@ -346,13 +347,21 @@ export function specialActionChoices(state: GameState, seat: Seat): Choice[] {
     }
     for (const c of p.competencies) {
         if (!competencyHasSpecial(c)) continue;
-        result.push(choice(state, seat, `能力板块「${COMPETENCY_LABEL[c].short}」：${COMPETENCY_LABEL[c].text.replace(/^特殊行动：/, "")}`,
+        const label = competencyLabel(c, state.options);
+        result.push(choice(state, seat, `能力板块「${label.short}」：${label.text.replace(/^特殊行动：/, "")}`,
             { t: "specialAction", source: `competency:${c}` }));
     }
     // 宫殿板块的特殊行动。3、4 要选一座建筑，在地图上点那座建筑做（hexChoices），这里不列
     const palace = activePalace(p);
     const palaceSpecial = palace === null ? undefined : palaceTileDef(palace, state.options).special;
-    if (palaceSpecial !== undefined && palaceSpecial.building === undefined) {
+    if (palaceSpecial?.orSailing !== undefined) {
+        // 二选一（宫殿板块 2 的 DIY 版）：两个按钮
+        const source = `palace:${palace}`;
+        result.push(
+            choice(state, seat, `宫殿板块 #${palace}：一次改造并建造，带 ${palaceSpecial.spades ?? 0} 把免费铲子`, { t: "specialAction", source, pick: "spades" }),
+            choice(state, seat, `宫殿板块 #${palace}：航行轨免费前进 ${palaceSpecial.orSailing} 格（照常拿奖励）`, { t: "specialAction", source, pick: "sailing" }),
+        );
+    } else if (palaceSpecial !== undefined && palaceSpecial.building === undefined) {
         const text = palaceEffect(palace!, state.options).replace(/^特殊行动：/, "").replace(/；.*$/, "");
         result.push(choice(state, seat, `宫殿板块 #${palace}：${text}`, { t: "specialAction", source: `palace:${palace}` }));
     }

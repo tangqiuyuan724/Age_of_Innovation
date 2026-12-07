@@ -47,6 +47,8 @@ const SPOTS: Partial<Record<AssetKind, Record<string, Spot>>> = {
         actionPower4: { x: 0.5, y: 0.49, d: 0.65 },
         actionGuildVpCoins: { x: 0.52, y: 0.53, d: 0.75 }, // 过去与未来扩展：行会得分
     },
+    // "DIY 平衡"版的「6 能量」（开局工具里的图）
+    competencyDiy: { actionPower4: { x: 0.487, y: 0.492, d: 0.66 } },
     palace: {
         1: { x: 0.66, y: 0.48, d: 0.36 },
         2: { x: 0.48, y: 0.48, d: 0.36 },
@@ -55,8 +57,7 @@ const SPOTS: Partial<Record<AssetKind, Record<string, Spot>>> = {
         6: { x: 0.735, y: 0.5, d: 0.36 },
         13: { x: 0.205, y: 0.49, d: 0.33 },
     },
-    // "DIY 平衡"版的宫殿板块（开局工具里的图）：八边形挪到了右边（4、12 号在左边），比官方的大一点。
-    // 2、4、6、12 号引擎还没做 DIY 版，到时候才会用到这几格
+    // "DIY 平衡"版的宫殿板块（开局工具里的图）：八边形挪到了右边（4、12 号在左边），比官方的大一点
     palaceDiy: {
         1: { x: 0.751, y: 0.48, d: 0.365 },
         2: { x: 0.746, y: 0.48, d: 0.365 },
@@ -136,6 +137,14 @@ function useSpecialAction(p: PlayerState | undefined, kind: AssetKind, id: strin
         return null;
     }
     if (moves.length === 0) return null;
+    // 二选一的（宫殿板块 2 的 DIY 版）：点一下，在特殊行动列表里选铲子还是航行；只剩一种能做（航行轨到顶）就直接做
+    const picks = moves.filter((m) => m.t === "specialAction" && m.pick !== undefined);
+    if (picks.length > 1) return { run: ctx.pickSpecialHex, title: "特殊行动：点一下，再选 2 把免费铲子还是航行轨前进 1 格" };
+    if (picks.length === 1) {
+        const only = picks[0];
+        const what = only.t === "specialAction" && only.pick === "spades" ? "2 把免费铲子（航行轨已经到顶）" : "航行轨前进 1 格";
+        return { run: () => send(only), title: `特殊行动：${what}，点一下就做` };
+    }
     // 要选建筑的（宫殿板块 3、4），而且现在有建筑能选：点一下，再在地图上选那座建筑
     if (moves.some((m) => m.t === "specialAction" && m.hex !== undefined)) {
         return { run: ctx.pickSpecialHex, title: "特殊行动：点一下，再在地图上点一座亮框的建筑" };

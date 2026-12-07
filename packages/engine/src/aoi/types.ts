@@ -5,7 +5,7 @@
 // 所有类型都必须能直接 JSON 序列化：不用 class、Map、Set、Date。
 // ============================================================
 
-export const CONTRACT_VERSION = 34; // 27、28 在分支 feat/bot-handicap 上（电脑的开关和强度）
+export const CONTRACT_VERSION = 36; // 27、28 在分支 feat/bot-handicap 上（电脑的开关和强度）
 
 // ---------- 基础 ----------
 
@@ -601,7 +601,8 @@ export type Decision =
     | (DecisionBase & { kind: "spades"; spades: number; canBuild: boolean; firstHex?: HexId; flown?: boolean; tunneled?: boolean; freeWorkshop?: boolean })
     | (DecisionBase & { kind: "bridge"; neutral?: true })   // 建桥；neutral：建的是白桥（创新板块"老桥"），不占名额
     | (DecisionBase & { kind: "scienceLevels"; levels: number })    // 选科学轨前进
-    | (DecisionBase & { kind: "competency"; options: CompetencyId[] })  // 选能力板块
+    /** 选能力板块。extra：拿到的这块那一格的学科多前进几级、那种颜色的书多拿几本（宫殿板块 5 的 DIY 版）；平常不写 */
+    | (DecisionBase & { kind: "competency"; options: CompetencyId[]; extra?: { levels: number; books: number } })
     | (DecisionBase & { kind: "palaceTile"; options: PalaceTileId[] })  // 选宫殿板块
     /** 选城市板块。cityId 是地图上哪座城市；-1 表示不在地图上（宫殿板块 11 直接给一个城市板块） */
     | (DecisionBase & { kind: "cityTile"; cityId: number; options: CityTileId[] }) // 选城市板块
@@ -672,6 +673,9 @@ export type ActionSpace =
 /** 付书时写清楚每种颜色各付几本 */
 export type BookPayment = Partial<Record<Discipline, number>>;
 
+/** 二选一的特殊行动选哪个：spades 改造并建造、sailing 航行轨前进 */
+export type SpecialPick = "spades" | "sailing";
+
 export type Move =
     // 自由行动：自己回合内，主行动前后都能做
     | { t: "convert"; conversion: ConversionId; times: number; color?: Discipline } // 资源转换
@@ -697,7 +701,8 @@ export type Move =
     | { t: "bookAction"; id: BookActionId; books: BookPayment; hex?: HexId }
     /** source：特殊行动从哪来。回合奖励板块上的写成 "bonus:板块编号"（比如 "bonus:spadeAction"），能力板块上的写成 "competency:板块编号"，宫殿板块上的写成 "palace:板块编号"，创新板块上的写成 "innovation:板块编号"，派系板上的写成 "faction" */
     /** 宫殿板块 3、4 的特殊行动要用 hex 说明对哪座建筑做；别的特殊行动不填 hex */
-    | { t: "specialAction"; source: string; hex?: HexId }
+    /** pick：特殊行动是二选一的（宫殿板块 2 的 DIY 版：2 把免费铲子或者航行轨前进 1 格）时选哪个；别的特殊行动不填 */
+    | { t: "specialAction"; source: string; hex?: HexId; pick?: SpecialPick }
     /** 把一个手上的中立附楼放到自己的一座建筑上（这座建筑还没有附楼） */
     | { t: "placeAnnex"; hex: HexId }
     /** 鼹鼠：付 1 工具，在 a 和 b 之间建一座桥（可以跨过陆地格） */

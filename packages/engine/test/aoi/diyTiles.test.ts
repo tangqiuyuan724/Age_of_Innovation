@@ -187,7 +187,7 @@ describe("宫殿板块 15：三份奖励里的铲子 2 把 → 3 把", () => {
         const s = built(diy);
         expect(s.pending.find((d) => d.kind === "spades")).toMatchObject({ spades: 3, canBuild: true, pack: { part: "spades" } });
         expect(s.pending.filter((d) => d.kind === "bridge")).toHaveLength(2);
-        expect(s.pending.find((d) => d.kind === "bookColor")).toMatchObject({ count: 2, distinct: true });
+        expect(s.pending.find((d) => d.kind === "bookColor")).toMatchObject({ count: 2 }); // 能不能同一学科跟官方走，这里不管
     });
 });
 

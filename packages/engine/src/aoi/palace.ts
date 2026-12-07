@@ -40,8 +40,12 @@ export function palaceBonus(state: GameState, seat: Seat): Applied {
     }
     if (def.bonusExtra === "competency") {
         const options = competencyOptions(state, seat);
-        if (options.length > 0) next.push({ id, seat, kind: "competency", options });
+        // 宫殿板块 5 的 DIY 版：拿的这块，那一格的学科多前进 1 级、那种颜色的书多拿 1 本（applyCompetency 里给）
+        const extra = def.competencyExtra === undefined ? {} : { extra: def.competencyExtra };
+        if (options.length > 0) next.push({ id, seat, kind: "competency", options, ...extra });
     }
+    // 宫殿板块 4 的 DIY 版：一次带免费铲子的改造并建造（缺的铲子可以付工具，可以顺带建工坊）
+    if (def.buildSpades !== undefined) next.push({ id: `${id}-spades`, seat, kind: "spades", spades: def.buildSpades, canBuild: true });
     if (def.bonusExtra === "cityTile") {
         const options = ALL_CITY_TILE_IDS.filter((t) => (state.board.cityTilesLeft[t] ?? 0) > 0);
         if (options.length > 0) next.push({ id, seat, kind: "cityTile", cityId: -1, options });

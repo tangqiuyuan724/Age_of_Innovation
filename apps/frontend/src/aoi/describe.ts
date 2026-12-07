@@ -8,7 +8,7 @@ import {
     type InnovationId, type Move, type PalaceTileId, type ResourceBundle, type Seat,
 } from "@aoi/engine/aoi";
 import {
-    BONUS_TILE_LABEL, BOOK_NAME, bonusTileLabel, bookActionLabel, palaceEffect, CITY_TILE_LABEL, COMPETENCY_LABEL, CONVERSION_LABEL, DISCIPLINE_NAME,
+    BONUS_TILE_LABEL, BOOK_NAME, bonusTileLabel, bookActionLabel, competencyLabel, palaceEffect, CITY_TILE_LABEL, COMPETENCY_LABEL, CONVERSION_LABEL, DISCIPLINE_NAME,
     DRAFT_CATEGORY_NAME, FUTURIST_INCOME_LABEL, FUTURIST_PROFIT_LABEL, INNOVATION_LABEL, LIBELLAS_TILE_LABEL, PHASE_NAME, POWER_ACTION_LABEL,
     STRUCTURE_NAME, TERRAIN_NAME, factionName, innovationLabel,
 } from "./labels.ts";
@@ -113,7 +113,7 @@ export function actionSpaceName(space: ActionSpace, diy: boolean, tiles = false)
 function specialSourceName(source: string, diy: boolean, tiles = false): string {
     const [kind, id] = source.split(":");
     if (kind === "bonus" && id in BONUS_TILE_LABEL) return `回合奖励板块「${bonusTileLabel(id as BonusTileId, { diyTiles: tiles }).short}」`;
-    if (kind === "competency" && id in COMPETENCY_LABEL) return `能力板块「${COMPETENCY_LABEL[id as CompetencyId].short}」`;
+    if (kind === "competency" && id in COMPETENCY_LABEL) return `能力板块「${competencyLabel(id as CompetencyId, { diyTiles: tiles }).short}」`;
     if (kind === "palace") return `宫殿板块 #${id}`;
     if (kind === "innovation" && id in INNOVATION_LABEL) return `创新板块「${innovationLabel(id as InnovationId, { diyBalance: diy }).name}」`;
     if (kind === "faction") return "派系板";
@@ -178,7 +178,8 @@ export function describeDecision(d: Decision, name: (seat: Seat) => string): str
         case "bridge": return d.id.startsWith("setup-bridge-") ? "河流守卫开局：免费建一座桥（用自己的桥），选择位置"
             : d.neutral === true ? "建一座白桥（创新板块「老桥」，不占自己 3 座桥的名额）：选择位置" : "选择桥的位置";
         case "scienceLevels": return `选择一门学科前进 ${d.levels} 级`;
-        case "competency": return "选择一个能力板块";
+        case "competency": return d.extra === undefined ? "选择一个能力板块"
+            : `选择一个能力板块（宫殿板块：那一格的学科多前进 ${d.extra.levels} 级、那种颜色的书多拿 ${d.extra.books} 本）`;
         case "palaceTile": return "选择一个宫殿板块";
         case "cityTile": return "选择一个城市板块";
         case "bookColor": return `获得 ${d.count} 本书，选择颜色${d.distinct === true ? "（不能是同一学科的）" : ""}`;
@@ -245,7 +246,7 @@ export function describeMove(m: Move, n: Namer): string {
                 case "bridge": return "skip" in c ? "放弃建桥" : `在 ${n.hex(c.a)} 和 ${n.hex(c.b)} 之间建桥`;
                 case "scienceLevels": return "skip" in c ? "放弃学科前进" : `选学科：${DISCIPLINE_NAME[c.discipline]}`;
                 case "bookColor": return `选书：${describeBundle({ books: c.books })}`;
-                case "competency": return `拿能力板块「${COMPETENCY_LABEL[c.tile].short}」`;
+                case "competency": return `拿能力板块「${competencyLabel(c.tile, { diyTiles: n.tiles }).short}」`;
                 case "palaceTile": return `拿宫殿板块 #${c.tile}`;
                 case "cityTile": return `拿城市板块「${CITY_TILE_LABEL[c.tile] ?? c.tile}」`;
                 case "neutralBuilding": return "skip" in c ? "不放中立建筑" : `在 ${n.hex(c.hex)} 放中立建筑`;
@@ -301,7 +302,7 @@ export function describeEvent(e: GameEvent, n: Namer): string {
                 : `${n.name(e.seat)}派学者到${DISCIPLINE_NAME[e.discipline]}第 ${e.space + 1} 格`;
         case "tileTaken": {
             const tile = e.kind === "competency" && e.tile in COMPETENCY_LABEL
-                ? `「${COMPETENCY_LABEL[e.tile as keyof typeof COMPETENCY_LABEL].short}」`
+                ? `「${competencyLabel(e.tile as CompetencyId, { diyTiles: n.tiles }).short}」`
                 : e.kind === "bonus" && e.tile in BONUS_TILE_LABEL
                     ? `「${BONUS_TILE_LABEL[e.tile as BonusTileId].short}」`
                     : e.kind === "city" && e.tile in CITY_TILE_LABEL

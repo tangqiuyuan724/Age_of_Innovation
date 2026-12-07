@@ -52,6 +52,15 @@ export interface PalaceSpecial {
     building?: "downgradeSchool" | "upgradeWorkshop";
     /** 对建筑做完那件事以后另得这些（宫殿板块 3：官方 3 分、1 工具，DIY 版没有） */
     buildingGain?: ResourceBundle;
+    /** 任选学科一共前进几级，一次 1 级、分开选（宫殿板块 6 的 DIY 版：3 级） */
+    levelSteps?: number;
+    /**
+     * 二选一：做 spades 那次改造并建造，或者航行轨免费前进这么多格（照常拿奖励）。
+     * 指令 specialAction 用 pick 说明选哪个（宫殿板块 2 的 DIY 版）
+     */
+    orSailing?: number;
+    /** 不算主行动：做完这回合还能做主行动（宫殿板块 12 的 DIY 版，和通灵者的特殊行动一样） */
+    freeAction?: boolean;
 }
 
 /** 一个宫殿板块的效果（收入在 PALACE_TILE_INCOME）。没有的项不写 */
@@ -78,8 +87,14 @@ export interface PalaceTileDef {
     cityBuildings?: number;
     /** 建宫殿时三份奖励（spadesBridgesBooks）里的那次改造并建造带几把免费铲子（宫殿板块 15：官方 2 把，DIY 版 3 把） */
     bonusSpades?: number;
-    /** 改造并建造时可以飞过 1~2 格：付 1 学者，得 vp 分（flight.ts） */
-    flight?: { vp: number };
+    /** 建宫殿时：一次带这么多把免费铲子的改造并建造（宫殿板块 4 的 DIY 版：1 把） */
+    buildSpades?: number;
+    /** 建宫殿时拿的那块能力板块（bonusExtra 是 competency），那一格的学科多前进几级、那种颜色的书多拿几本（宫殿板块 5 的 DIY 版） */
+    competencyExtra?: { levels: number; books: number };
+    /** 收入阶段：任选一门学科前进这么多级（宫殿板块 11 的 DIY 版：2 级，同一门） */
+    incomeLevels?: number;
+    /** 改造并建造时可以飞过 1~2 格：付 1 学者，得 vp 分，再任选一门学科前进 levels 级（flight.ts；levels 是 DIY 版的） */
+    flight?: { vp: number; levels?: number };
     /** 建宫殿时航行轨免费前进这么多格，每格照常拿奖励 */
     freeSailing?: number;
     /** 组成城市时可以无视一格河（city.ts） */
@@ -117,22 +132,33 @@ export const PALACE_TILES: Record<PalaceTileId, PalaceTileDef> = {
 };
 
 // ---------- DIY 平衡版（开局工具里改过的宫殿板块） ----------
-// 开局工具改了 12 块：1、2、3、4、5、6、7、8、9、11、12、15。这里先做只改数值的 5 块（1、3、7、8、15）；
-// 另外 7 块（2、4、5、6、9、11、12）有新的效果，做好以前开了开关也还是官方的。
+// 开局工具改了 12 块：1、2、3、4、5、6、7、8、9、11、12、15（照宫殿大图下面的修改说明）。
+// 10、13、14、16、18、19、20 写着"无修改"；17 开局工具里不用。
 
-/** DIY 平衡版和官方不一样的收入 */
+/** DIY 平衡版和官方不一样的收入。写 {} 的是 DIY 版没有收入 */
 export const DIY_PALACE_TILE_INCOME: Partial<Record<PalaceTileId, ResourceBundle>> = {
     1: { power: 5, tools: 1 },
+    2: { power: 4 },
     3: { power: 5, tools: 1 },
+    4: {},
     7: { power: 6, coins: 2 },
     8: { coins: 2, power: 4, tools: 1 },
+    11: {}, // 收入改成"一门学科前进 2 级"，不是资源，见 incomeLevels
+    12: {},
 };
 
 /** DIY 平衡版和官方不一样的效果（只写改了的项，别的项还是官方的） */
 export const DIY_PALACE_TILES: Partial<Record<PalaceTileId, Partial<PalaceTileDef>>> = {
+    2: { special: { spades: 2, orSailing: 1 } }, // 2 把免费铲子，或者航行轨前进 1 格
     3: { special: { building: "downgradeSchool" } }, // 学校变回行会，不再另得 3 分、1 工具
+    4: { bonus: { tools: 1 }, buildSpades: 1 }, // 建宫殿时 1 工具、1 把免费铲子；特殊行动不变
+    5: { competencyExtra: { levels: 1, books: 1 } },
+    6: { special: { levelSteps: 3 } }, // 任选学科一共前进 3 级（官方：一门学科前进 2 级）
     7: { pass: { building: "school", vp: 2 } },
     8: { cityPower: 6, cityBuildings: 3 },
+    9: { flight: { vp: 3, levels: 1 } },
+    11: { incomeLevels: 2 },
+    12: { special: { gain: { power: 8 }, freeAction: true } }, // 每建一座工坊 2 分不变
     15: { bonusSpades: 3 },
 };
 

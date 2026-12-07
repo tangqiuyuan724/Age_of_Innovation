@@ -4,7 +4,8 @@ import {
 } from "@aoi/engine/aoi";
 import { TERRAIN_COLOR } from "./colors.ts";
 import { assetUrl, reportMissing } from "./assets.ts";
-import { COMPETENCY_LABEL, DISCIPLINE_NAME } from "./labels.ts";
+import { competencyArt } from "./assets.ts";
+import { DISCIPLINE_NAME, competencyLabel } from "./labels.ts";
 import { FactionBadge } from "./pieces.tsx";
 
 // 展示板的图是 3282 × 4082 像素：上半部分放创新板块（InnovationBoard），下半部分是 4 列 × 3 行的能力板块。
@@ -22,7 +23,8 @@ interface Props {
     state: GameState;
     name: (seat: Seat) => string;
     /** 等这个人选能力板块：能选的那几张会亮，点一下就选 */
-    choosing: { seat: Seat; id: string; options: CompetencyId[] } | null;
+    /** extra：这次拿的那一格学科、书多给多少（宫殿板块 5 的 DIY 版） */
+    choosing: { seat: Seat; id: string; options: CompetencyId[]; extra?: { levels: number; books: number } } | null;
     send?: (move: Move) => void;
 }
 
@@ -39,11 +41,15 @@ export function DisplayBoard({ state, name, choosing, send }: Props) {
                     const h = (y2 - y1) * 0.9, w = h * TILE_RATIO;
                     const x = x1 + (x2 - x1) * 0.615 - w / 2, y = y1 + (y2 - y1) * 0.05;
                     const left = competenciesLeft[tile] ?? 0;
-                    const reward = COMPETENCY_ROW_REWARD[row];
-                    const text = `${COMPETENCY_LABEL[tile].text}。拿这一格：${DISCIPLINE_NAME[d]} +${reward.levels} 级${reward.books > 0 ? `、+${reward.books} 本书` : ""}。还剩 ${left} 张`;
+                    const base = COMPETENCY_ROW_REWARD[row];
+                    // 宫殿板块 5 的 DIY 版：这次拿的那一格多给（选的时候才算进去）
+                    const extra = choosing?.extra;
+                    const reward = { levels: base.levels + (extra?.levels ?? 0), books: base.books + (extra?.books ?? 0) };
+                    const more = extra === undefined ? "" : "（含宫殿板块多给的）";
+                    const text = `${competencyLabel(tile, state.options).text}。拿这一格：${DISCIPLINE_NAME[d]} +${reward.levels} 级${reward.books > 0 ? `、+${reward.books} 本书` : ""}${more}。还剩 ${left} 张`;
                     const owners = state.players.filter((p) => p.competencies.includes(tile));
                     const can = choosing !== null && send !== undefined && choosing.options.includes(tile);
-                    const url = assetUrl("competency", tile);
+                    const url = assetUrl(competencyArt(state.options, tile), tile);
                     return (
                         <g
                             key={tile}
@@ -81,7 +87,7 @@ export function DisplayBoard({ state, name, choosing, send }: Props) {
             {/* 过去与未来扩展：17 种里随机拿掉的那几种，这局没有 */}
             {(state.board.competenciesOut ?? []).length > 0 && (
                 <p className="display-out" title="开了过去与未来扩展：能力板块随机拿掉了这几种，这局不用">
-                    这局没有：{(state.board.competenciesOut ?? []).map((c) => `「${COMPETENCY_LABEL[c].short}」`).join("")}
+                    这局没有：{(state.board.competenciesOut ?? []).map((c) => `「${competencyLabel(c, state.options).short}」`).join("")}
                 </p>
             )}
         </section>

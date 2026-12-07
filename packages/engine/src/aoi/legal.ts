@@ -217,7 +217,10 @@ function turnMoves(state: GameState, seat: Seat): Move[] {
     const special = palace === null ? undefined : palaceTileDef(palace, state.options).special;
     if (special !== undefined) {
         const source = `palace:${palace}`;
-        if (special.building !== "downgradeSchool") moves.push({ t: "specialAction", source });
+        if (special.orSailing !== undefined) {
+            // 二选一（宫殿板块 2 的 DIY 版）：两种选法各一条
+            moves.push({ t: "specialAction", source, pick: "spades" }, { t: "specialAction", source, pick: "sailing" });
+        } else if (special.building !== "downgradeSchool") moves.push({ t: "specialAction", source });
         if (special.building !== undefined) {
             for (const hex of landHexes(state)) {
                 if (state.hexes[hex].structure?.owner === seat) moves.push({ t: "specialAction", source, hex });

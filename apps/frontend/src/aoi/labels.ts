@@ -167,6 +167,16 @@ export const COMPETENCY_LABEL: Record<CompetencyId, { short: string; text: strin
     actionGuildVpCoins: { short: "行会得分", text: "特殊行动：自己的每座行会 1 分、1 金币" },
 };
 
+/** 能力板块开了"DIY 平衡"（diyTiles）以后不一样的（引擎的 DIY_COMPETENCIES） */
+export const COMPETENCY_LABEL_DIY: Partial<Record<CompetencyId, { short: string; text: string }>> = {
+    actionPower4: { short: "6 能量", text: "特殊行动：获得 6 能量，不算主行动（做完还能做主行动）" },
+};
+
+/** 能力板块的短名字和说明：开了"DIY 平衡"用 DIY 版，没开用官方的 */
+export function competencyLabel(id: CompetencyId, options: Pick<SetupOptions, "diyTiles"> = {}): { short: string; text: string } {
+    return (options.diyTiles === true ? COMPETENCY_LABEL_DIY[id] : undefined) ?? COMPETENCY_LABEL[id];
+}
+
 /** 17 个宫殿板块的效果（收入另外从引擎的 PALACE_TILE_INCOME 算）。宫殿建好以后才生效 */
 export const PALACE_TILE_EFFECT: Record<PalaceTileId, string> = {
     1: "特殊行动：2 工具",
@@ -194,13 +204,21 @@ export const PALACE_TILE_EFFECT: Record<PalaceTileId, string> = {
 
 /**
  * 宫殿板块开了"DIY 平衡"（diyTiles）以后效果不一样的（收入另外从引擎的 palaceTileIncome 算）。
- * 只写引擎里已经按 DIY 版算的（引擎的 DIY_PALACE_TILES），说明和引擎一致；1 号只改了收入，效果不变
+ * 说明和引擎的 DIY_PALACE_TILES 一致；1 号只改了收入，效果不变
  */
 export const PALACE_TILE_EFFECT_DIY: Partial<Record<PalaceTileId, string>> = {
+    2: "特殊行动：二选一，一次改造并建造带 2 把免费铲子，或者航行轨免费前进 1 格（照常拿奖励）",
     3: "特殊行动：把一座学校变回行会（算建了一座行会）",
+    4: "特殊行动：把一座工坊免费升成行会；建宫殿时：1 工具，一次改造并建造带 1 把免费铲子",
+    5: "建宫殿时：免费拿一块能力板块，那一格的学科多前进 1 级、那种颜色的书多拿 1 本",
+    6: "特殊行动：任选学科一共前进 3 级（一次 1 级，分开选）",
     7: "pass 时：每座学校 2 分",
     8: "组成城市只要 3 座建筑、6 能量值",
-    15: "建宫殿时：一次带 3 把免费铲子的改造并建造、免费建 2 座桥、2 本不同学科的书；顺序自己定，一份做完才能开始下一份",
+    9: "改造并建造时可以飞过 1~2 格（陆地、河流都行），每次飞行付 1 学者、得 3 分，再任选一门学科前进 1 级；终局区域计分时飞得到的也算连着",
+    11: "建宫殿时：免费拿一个城市板块（算组成了一座城市）；收入：一门学科前进 2 级",
+    12: "特殊行动：8 能量，不算主行动（做完还能做主行动）；每建一座工坊 2 分",
+    // 15 号只把 2 把铲子改成 3 把，其余跟官方说明走（官方说明以后改了也不用动这里）
+    15: PALACE_TILE_EFFECT[15].replace("2 把免费铲子", "3 把免费铲子"),
 };
 
 /** 宫殿板块的效果：开了"DIY 平衡"用 DIY 版，没开用官方的 */

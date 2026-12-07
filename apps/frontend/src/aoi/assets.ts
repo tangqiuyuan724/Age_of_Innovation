@@ -2,8 +2,8 @@
 // 这些图只在你自己电脑上有（不提交、不发布）。整个桌面都靠它们画，
 // 某张图加载失败时，Table 顶上会出现"缺少素材"的提示，告诉你运行哪个脚本。
 import {
-    DIY_BONUS_TILES, DIY_BOOK_ACTIONS, DIY_PALACE_TILES, DIY_PALACE_TILE_INCOME,
-    type BonusTileId, type BookActionId, type PalaceTileId, type SetupOptions,
+    DIY_BONUS_TILES, DIY_BOOK_ACTIONS, DIY_COMPETENCIES, DIY_PALACE_TILES, DIY_PALACE_TILE_INCOME,
+    type BonusTileId, type BookActionId, type CompetencyId, type PalaceTileId, type SetupOptions,
 } from "@aoi/engine/aoi";
 import { create } from "zustand";
 
@@ -57,6 +57,11 @@ export function palaceArt(options: TileRules, id: PalaceTileId): "palace" | "pal
 /** 回合奖励板块的图 */
 export function bonusArt(options: TileRules, id: BonusTileId): "bonus" | "bonusDiy" {
     return options.diyTiles === true && id in DIY_BONUS_TILES ? "bonusDiy" : "bonus";
+}
+
+/** 能力板块的图 */
+export function competencyArt(options: TileRules, id: CompetencyId): "competency" | "competencyDiy" {
+    return options.diyTiles === true && id in DIY_COMPETENCIES ? "competencyDiy" : "competency";
 }
 
 /** 书本行动的图 */

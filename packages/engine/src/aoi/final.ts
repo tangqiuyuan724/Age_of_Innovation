@@ -6,7 +6,7 @@
 //  - 资源：金币、工具、书、学者、碗 III 里的能量各算 1 金币，每 5 金币 1 分
 // 双人局：中立派系也一起排名（区域按区域计分板块上的数字，学科按它的学科标记），但它自己不得分（twoPlayer.ts）
 import { AREA_SCORE_POINTS, COINS_PER_VP, DISCIPLINES, SCIENCE_SCORE_POINTS } from "./constants.js";
-import { flightVp } from "./flight.js";
+import { canFly } from "./flight.js";
 import { factionOf } from "./faction.js";
 import { flightFrom, groupHexes, reachFrom, tunnelFrom } from "./map.js";
 import { chronoPenalty } from "./chrono.js";
@@ -26,7 +26,7 @@ export function largestArea(state: GameState, seat: Seat): number {
     const own = [...buildings, ...chronoHexesOf(state, seat)];
     const bridges = state.bridges.filter((b) => b.owner === seat);
     const sailing = sailingValue(state.players[seat]); // 能力板块"航运"的 +1 也算
-    const fly = flightVp(state.players[seat]) !== null;
+    const fly = canFly(state.players[seat]);
     const tunnel = factionOf(state, seat).tunnel !== undefined;
     // 每座建筑够得着的格子：可达范围；有飞行能力的，再加上飞得到的；鼹鼠再加上隔一格的
     const reach = new Map(own.map((h) => {

@@ -3,7 +3,7 @@ import { bonusTileDef } from "./content/bonusTiles.js";
 import { COMPETENCIES } from "./content/competencies.js";
 import { FACTIONS } from "./content/factions.js";
 import { innovationDef } from "./content/innovations.js";
-import { palaceTileIncome } from "./content/palaceTiles.js";
+import { palaceTileDef, palaceTileIncome } from "./content/palaceTiles.js";
 import { PLANNING_DISPLAYS } from "./content/planning.js";
 import { discardFuturistIncome, futuristIncome } from "./futurist.js";
 import { addBundles, gainResources, scaleBundle } from "./resources.js";
@@ -50,6 +50,12 @@ export function incomeOf(p: PlayerState, options: Pick<SetupOptions, "diyBalance
     return total;
 }
 
+/** 宫殿板块收入时一门学科前进几级（宫殿板块 11 的 DIY 版，宫殿建好以后才有）；没有是 0 */
+export function palaceIncomeLevels(p: PlayerState, options: Pick<SetupOptions, "diyTiles"> = {}): number {
+    if (p.palaceTile === null || p.buildingsLeft.palace !== 0) return 0;
+    return palaceTileDef(p.palaceTile, options).incomeLevels ?? 0;
+}
+
 /** 收入阶段：所有玩家同时拿收入。要选颜色的书、能力板块的"任选学科前进 1 级"排进待决策队列 */
 export function collectIncome(state: GameState): GameState {
     const pending = [...state.pending];
@@ -71,6 +77,11 @@ export function collectIncome(state: GameState): GameState {
         const bonusLevels = p.bonusTile === null ? 0 : bonusTileDef(p.bonusTile, state.options).incomeLevels ?? 0;
         for (let i = 0; i < bonusLevels; i++) {
             pending.push({ id: `income-${state.round}-${p.seat}-bonus-${i}`, seat: p.seat, kind: "scienceLevels", levels: 1 });
+        }
+        // 宫殿板块 11 的 DIY 版（宫殿建好以后）：收入时一门学科前进 2 级（同一门，可以放弃）
+        const palaceLevels = palaceIncomeLevels(p, state.options);
+        if (palaceLevels > 0) {
+            pending.push({ id: `income-${state.round}-${p.seat}-palace`, seat: p.seat, kind: "scienceLevels", levels: palaceLevels });
         }
         return player;
     });

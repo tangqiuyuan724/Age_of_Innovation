@@ -1,8 +1,11 @@
 // 12 种能力板块。每种 4 张，开局随机摆进创新展示板下方的 12 个格子。
 // 拿板块时的学科奖励由"从展示区哪一格拿"决定（M1-5）；板块本身的效果写在 COMPETENCIES 里（M3-1）。
 // 来源：规则书附录 VIII，和 Images 里的 14~25 号图核对过。
+// COMPETENCIES 是官方规则书的版本；开了"DIY 平衡"（SetupOptions.diyTiles）时 DIY_COMPETENCIES 里写了的项盖掉官方的。
+// 用 competencyDef 拿这局实际用的那一份。
 import type { CompetencyId, Discipline, ResourceBundle, StructureType } from "../types.js";
 import type { ScoreAction } from "./roundScores.js";
+import type { TileRules } from "./tiles.js";
 
 /** 顺序和图片编号 #1~#12 一样（Images 里的 14~25 号图） */
 export const COMPETENCY_IDS: readonly CompetencyId[] = [
@@ -51,6 +54,8 @@ export interface CompetencyDef {
     pass?: "lowestScience" | "cityTiles";
     /** 特殊行动（每轮一次，不用付东西）：获得这些 */
     special?: ResourceBundle;
+    /** 特殊行动不算主行动：做完这回合还能做主行动（DIY 版「4 能量」改成的「6 能量」） */
+    specialFree?: boolean;
     /** 拿到时拿 1 个时间旅行板块并放下（过去与未来扩展） */
     chrono?: true;
     /** 每组成一座城市获得这些（灰色的书要选颜色）（过去与未来扩展"建城"） */
@@ -80,3 +85,14 @@ export const COMPETENCIES: Record<CompetencyId, CompetencyDef> = {
     sailingTool: { id: "sailingTool", bonus: { tools: 1 }, sailingBonus: 1 },
     actionGuildVpCoins: { id: "actionGuildVpCoins", specialPerGuild: { vp: 1, coins: 1 } },
 };
+
+/** DIY 平衡版和官方不一样的地方（照开局工具）：「4 能量」改成 6 能量，用完立即再做 1 个行动（编号 actionPower4 不变） */
+export const DIY_COMPETENCIES: Partial<Record<CompetencyId, Partial<CompetencyDef>>> = {
+    actionPower4: { special: { power: 6 }, specialFree: true },
+};
+
+/** 这一局 id 这种能力板块实际用的那一份：开了"DIY 平衡"（diyTiles）时盖上 DIY 版改过的项 */
+export function competencyDef(id: CompetencyId, rules: TileRules = {}): CompetencyDef {
+    const diy = rules.diyTiles === true ? DIY_COMPETENCIES[id] : undefined;
+    return diy === undefined ? COMPETENCIES[id] : { ...COMPETENCIES[id], ...diy };
+}

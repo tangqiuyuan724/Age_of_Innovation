@@ -7,12 +7,12 @@ import {
     PALACE_TILE_IDS, PLANNING_DISPLAYS, PLANNING_IDS, POWER_ACTION_COST, ROUND_SCORE_IDS, palaceTileIncome,
     type BookActionId, type FactionId, type PalaceTileId, type PlanningId, type PowerActionId,
 } from "@aoi/engine/aoi";
-import { assetUrl, bonusArt, bookActionArt, factionArt, palaceArt } from "../../aoi/assets.ts";
+import { assetUrl, bonusArt, bookActionArt, competencyArt, factionArt, palaceArt } from "../../aoi/assets.ts";
 import { TERRAIN_COLOR } from "../../aoi/colors.ts";
 import { describeBundle, factionAbilityLines } from "../../aoi/describe.ts";
 import {
     BOOK_ACTION_LABEL, BONUS_TILE_LABEL, CITY_TILE_LABEL, CITY_TILES_IN_ORDER, COMPETENCY_LABEL, DISCIPLINE_NAME, FINAL_ROUND_LABEL,
-    POWER_ACTION_LABEL, ROUND_SCORE_LABEL, TERRAIN_NAME, bonusTileLabel, bookActionLabel, factionName, innovationLabel, palaceEffect,
+    POWER_ACTION_LABEL, ROUND_SCORE_LABEL, TERRAIN_NAME, bonusTileLabel, bookActionLabel, competencyLabel, factionName, innovationLabel, palaceEffect,
 } from "../../aoi/labels.ts";
 import type { CodexEdition } from "./edition.ts";
 import {
@@ -176,6 +176,9 @@ const innovations: CodexItem[] = INNOVATION_IDS.map((id) => {
 
 const competencies: CodexItem[] = COMPETENCY_IDS.map((id) => ({
     id, name: COMPETENCY_LABEL[id].short, note: COMPETENCY_LABEL[id].text, lines: COMPETENCY_LABEL[id].text.split("；"), img: assetUrl("competency", id),
+    versions: competencyArt(DIY_TILES, id) === "competencyDiy"
+        ? { diy: { name: competencyLabel(id, DIY_TILES).short, img: assetUrl("competencyDiy", id), lines: competencyLabel(id, DIY_TILES).text.split("；") } }
+        : undefined,
 }));
 
 const bonuses: CodexItem[] = BONUS_TILE_IDS.map((id) => ({
