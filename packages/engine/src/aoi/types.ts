@@ -5,7 +5,7 @@
 // 所有类型都必须能直接 JSON 序列化：不用 class、Map、Set、Date。
 // ============================================================
 
-export const CONTRACT_VERSION = 39; // 27、28 在分支 feat/bot-handicap 上（电脑的开关和强度）
+export const CONTRACT_VERSION = 40; // 27、28 在分支 feat/bot-handicap 上（电脑的开关和强度）；39 在分支 feat/community-factions 上
 
 // ---------- 基础 ----------
 
@@ -498,8 +498,14 @@ export interface TurnInfo {
     seat: Seat;
     /** 本回合是否已经做过主行动 */
     mainActionDone: boolean;
-    /** 本回合新建或升级了建筑的格子。回合结束时，从这些格子向邻居发起吸能 */
+    /** 本回合新建或升级了建筑的格子，一次记一项（同一格先建后升是两项）。回合结束时，每一项向邻居发起一次吸能 */
     builtHexes: HexId[];
+    /**
+     * 和 builtHexes 一一对应：那一次建造 / 升级时版图上已经有几座桥（GameState.bridges 的长度；桥只会多、不会少）。
+     * 吸能看的是建造、升级那一刻谁和这一格相邻：同一回合后来才建的桥不算（比如宫殿板块 15 先升宫殿、再建桥）。
+     * applyMove 统一记。没有这一项、或者比 builtHexes 短的（测试里手摆的局面），缺的按回合结束时所有的桥算
+     */
+    builtBridges?: number[];
     /** 本回合已经用过解锁了（每回合最多 1 个）。不写就是没用过 */
     unlockUsed?: boolean;
 }

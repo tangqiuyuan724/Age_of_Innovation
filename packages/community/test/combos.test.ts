@@ -10,7 +10,8 @@
 //  2. 一局里没有人要放初始工坊时（比如 2 人局，两边都是"只放大学"或者熔岩族），引擎排出一个空的决策，局就卡住了。
 //     引擎 setup.ts 的问题，12-08 修了。准入测试也加了"开局配对"（和每个别的派系各打一个 2 人局的开局），以后这类问题能自己查出来。
 //  3. 同一回合在同一格先建工坊、再用"组城时免费升成行会"把它升级，回合结束时邻居的吸能决策编号重复。
-//     官方的城市规划师也会碰到，是引擎 endturn 的问题。拼派系时先不勾"免费升成行会"（build.ts），combos-max.test.ts 最后有一条 it.fails 记着它。
+//     官方的城市规划师也会碰到，是引擎吸能的问题。12-08 在 main 上照规则书改了（《改动说明-同一格先建后升的吸能》），合过来以后
+//     拼派系时"免费升成行会""学校降成行会"也照常随机拼了；combos-max.test.ts 最后那条测试守着它。
 import { afterAll, describe, expect, it } from "vitest";
 import { clearFactions } from "@aoi/engine/aoi";
 import { SETUP_VARIANTS, acceptFaction, recordId, registerRecord, validateRecord, type FactionRecord } from "../src/index.ts";

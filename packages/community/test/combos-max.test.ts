@@ -2,7 +2,7 @@
 //  - 每一项都拉满的派系
 //  - 什么都没有的白板派系
 //  - 专门摆出来的局面：没有人要放初始工坊；开局放大学时拿到免费铲子
-//  - 已知的引擎问题（it.fails）
+//  - 同一格先建后升的吸能（原来是已知的引擎问题，12-08 在 main 上修好合过来了）
 // 平常（npm test）每种少打几局；彻底版（npm run test:full）打全。
 import { afterAll, describe, expect, it } from "vitest";
 import {
@@ -119,10 +119,9 @@ describe("开局放大学时拿到的免费铲子（12-08 引擎统一改成只�
     }, 240_000);
 });
 
-// 下面这条是 it.fails：里面写的是"应该成立"的事，现在不成立，所以整条算通过；
-// 等引擎修好了（秋源在 main 上照规则书改，再合过来），里面成立了，这条反而会报错，那时把 it.fails 改回 it，并把上面绕开的地方放开。
-describe("已知的引擎问题（等 main 上修好合过来）", () => {
-    it.fails("同一回合在同一格先建工坊、再免费升成行会，回合结束时邻居的吸能决策编号不应该重复", () => {
+// 这条原来是 it.fails（引擎的问题还没修）。12-08 main 上照规则书改了吸能，合过来以后改回普通的测试
+describe("同一格先建后升的吸能（12-08 main 上修的引擎问题）", () => {
+    it("同一回合在同一格先建工坊、再免费升成行会，回合结束时邻居的吸能决策编号不重复", () => {
         // 官方的城市规划师也会这样；这里直接摆出"这一回合在 H7 建了又升了"的局面
         const game = placeAll(draftGame([{ faction: "urbaneers" }, { faction: "goblins" }], { expansion: true })).state;
         const me = seatOf(game, "urbaneers");
@@ -134,6 +133,6 @@ describe("已知的引擎问题（等 main 上修好合过来）", () => {
         const ready: GameState = { ...turnOf(withNeighbor, me), round: 1, turn: { seat: me, mainActionDone: true, builtHexes: [mine, mine] } };
         const ids = applyMove(ready, me, { t: "endTurn" }).state.pending.map((d) => d.id);
         expect(ids.length).toBeGreaterThan(0);
-        expect(new Set(ids).size).toBe(ids.length); // 现在是两个一样的 leech-…
+        expect(new Set(ids).size).toBe(ids.length); // 以前是两个一样的 leech-…，现在第 2 个后面加 -2
     });
 });

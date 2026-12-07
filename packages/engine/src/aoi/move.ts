@@ -15,6 +15,7 @@ import { afterMoveHooks, applyFactionAction, validateFactionAction } from "./ext
 import { factionTriggers } from "./faction.js";
 import { futuristProfits } from "./futurist.js";
 import { applyDevelopInnovation, validateDevelopInnovation } from "./innovation.js";
+import { recordBuilds } from "./leech.js";
 import { applyPass, validatePass } from "./pass.js";
 import { sacrificePower } from "./power.js";
 import { applyPowerAction, validatePowerAction } from "./powerActions.js";
@@ -77,6 +78,7 @@ export function validateMove(state: GameState, seat: Seat, original: Move): Rule
  *  3. 按这一步发生的事件加行动分（回合计分板块、回合奖励板块）
  *  4. 未来人的利润板块（分数第一次到 30 / 40 分），自动推进（开始第 1 轮、一轮结束、进入下一轮……）
  *  5. 解锁的公共储备只有 9 个：这一步拿超了的还回去（unlock.ts）
+ *  6. 这一步建造 / 升级了的格子：记下这时版图上有几座桥（吸能按建造那一刻的桥算，leech.ts 的 recordBuilds）
  * 最后把 version 加 1
  */
 export function applyMove(before: GameState, seat: Seat, original: Move): Applied {
@@ -104,7 +106,7 @@ export function applyMove(before: GameState, seat: Seat, original: Move): Applie
     const packed = terraformOnly(startBatch(startPack(supply.state, decided?.pack), state.phase === "setup" ? undefined : decided));
     const events = [...result.events, ...cities.events, ...faction.events, ...hooks.events, ...points.events, ...next.events, ...supply.events];
     return {
-        state: { ...packed, version: state.version + 1 },
+        state: { ...recordBuilds(packed), version: state.version + 1 },
         // 开了"无视资源"的电脑没真的付的费用，不写进事件（日志里不出现"-2 金币"）
         events: dropFreeCosts(packed.players, events),
     };

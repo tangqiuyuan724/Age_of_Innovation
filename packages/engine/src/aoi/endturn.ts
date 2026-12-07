@@ -1,7 +1,7 @@
-// 结束回合：本回合建过东西的格子向邻居发起吸能，然后轮到下一个人。
+// 结束回合：本回合每一次建造、升级向邻居发起一次吸能，然后轮到下一个人。
 import { leechDecisions } from "./leech.js";
 import { checkFreeAction, type Applied } from "./turn.js";
-import type { GameEvent, GameState, RuleError, Seat } from "./types.js";
+import type { GameEvent, GameState, HexId, RuleError, Seat } from "./types.js";
 
 /** 行动顺序里，seat 之后下一个还没 pass 的人；所有人都 pass 了返回 null */
 export function nextSeat(state: GameState, seat: Seat): Seat | null {
@@ -25,8 +25,15 @@ export function validateEndTurn(state: GameState, seat: Seat): RuleError | null 
 export function applyEndTurn(state: GameState, seat: Seat): Applied {
     const events: GameEvent[] = [];
     let next = state;
-    for (const hex of state.turn!.builtHexes) {
-        const result = leechDecisions(next, seat, hex);
+    // builtHexes 里一格出现几次，就是这一回合在这一格建造 / 升级了几次（比如先建工坊、组城后免费升成行会）：每次各发起一次吸能
+    // 谁和这一格相邻，按那一次建造 / 升级时的桥算（turn.builtBridges 记着当时有几座）：同一回合后来才建的桥不算
+    const { builtHexes, builtBridges } = state.turn!;
+    const times = new Map<HexId, number>();
+    for (const [i, hex] of builtHexes.entries()) {
+        const nth = times.get(hex) ?? 0;
+        times.set(hex, nth + 1);
+        const then = builtBridges?.[i];
+        const result = leechDecisions(next, seat, hex, nth, then === undefined ? next.bridges : next.bridges.slice(0, then));
         next = result.state;
         events.push(...result.events);
     }

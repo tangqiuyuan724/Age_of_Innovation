@@ -29,9 +29,8 @@ function bundle(max: BundleLimits, random: () => number, pick: Pick): RecordBund
 function param(spec: ParamSpec, random: () => number, pick: Pick): Params[string] {
     const int = (min: number, max: number) => (pick === "min" ? min : pick === "max" ? max : min + Math.floor(random() * (max - min + 1)));
     switch (spec.kind) {
-        case "int": return spec.key === "schoolGuildVp" ? 0 : int(spec.min, spec.max);
-        // 上面说的第 3 件事：先不勾"免费升成行会"（它由对照测试里的城市规划师盖着）
-        case "bool": return spec.key === "freeGuild" ? false : pick === "max" ? true : pick === "min" ? false : random() < 0.5;
+        case "int": return int(spec.min, spec.max);
+        case "bool": return pick === "max" ? true : pick === "min" ? false : random() < 0.5;
         case "bundle": return bundle(spec.max, random, pick);
         case "byCount": return [int(spec.min, spec.max), int(spec.min, spec.max), int(spec.min, spec.max), int(spec.min, spec.max)];
     }

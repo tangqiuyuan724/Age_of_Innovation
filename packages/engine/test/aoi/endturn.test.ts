@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
-    applyEndTurn, applyLeech, applyUpgrade, checkFreeAction, gainPower, leechAmounts, nextSeat,
-    validateEndTurn, validateLeech, type GameState,
+    applyEndTurn, applyLeech, applyMove, applyUpgrade, checkFreeAction, gainPower, leechAmounts, nextSeat,
+    validateEndTurn, validateLeech, validateMove, type GameState, type PowerBowls,
 } from "../../src/aoi/index.ts";
 import { readyGame, seatOf, turnOf, withPlayer, withStructure } from "./fixtures.ts";
 
@@ -120,5 +120,125 @@ describe("吸能：回应", () => {
         const { state: after } = applyLeech(state, swamp, false);
         expect(after.players[swamp]).toEqual(state.players[swamp]);
         expect(after.pending).toEqual([]);
+    });
+});
+
+describe("吸能：每次建造、每次升级各算一次（规则书）", () => {
+    // 沼泽的 C7 是行会（能量 2），挨着 C6 和 D6。平原这一回合在 D6 先建了工坊，又把它升成了行会（城市规划师组城时的免费升级）
+    const twice = (power: PowerBowls, vp = 20): GameState => {
+        const g = withStructure(withStructure(game, "C7", swamp, "guild"), "D6", plains, "guild");
+        return { ...withPlayer(g, swamp, { power, vp }), turn: { seat: plains, mainActionDone: true, builtHexes: ["D6", "D6"] } };
+    };
+    const first = (g: GameState) => `leech-${g.version}-D6-${swamp}`;
+    const accept = (state: GameState, id: string) => {
+        expect(validateMove(state, swamp, { t: "decide", id, choice: { kind: "leech", accept: true } })).toBeNull();
+        return applyMove(state, swamp, { t: "decide", id, choice: { kind: "leech", accept: true } });
+    };
+    const leeches = (state: GameState) => state.pending.filter((d) => d.kind === "leech").map((d) => [d.id, d.power, d.vpCost]);
+
+    it("同一格先建后升：邻居被问两次，点数看邻居自己的建筑（都是 2 点），决策编号不重复", () => {
+        const g = twice([3, 9, 0]);
+        const { state } = applyEndTurn(g, plains);
+        expect(leeches(state)).toEqual([[first(g), 2, 1], [`${first(g)}-2`, 2, 1]]);
+        expect(new Set(state.pending.map((d) => d.id)).size).toBe(state.pending.length);
+    });
+    it("两次都接受、碗够装：一共拿 4 点、付 2 分；先回应哪个都行", () => {
+        const g = twice([3, 9, 0]);
+        const asked = applyEndTurn(g, plains).state;
+        const one = accept(asked, `${first(g)}-2`).state; // 先回应第 2 个
+        expect(leeches(one)).toEqual([[first(g), 2, 1]]);
+        const two = accept(one, first(g)).state;
+        expect(two.pending).toEqual([]);
+        expect(two.players[swamp].power).toEqual(gainPower([3, 9, 0], 4).bowls);
+        expect(two.players[swamp].vp).toBe(18);
+    });
+    it("第 2 次按第 1 次拿完以后的碗算：碗里只能再走 3 点，第 1 次拿 2 点付 1 分，第 2 次只剩 1 点、不用付分，直接给", () => {
+        const g = twice([1, 1, 10]);
+        const { state, events } = accept(applyEndTurn(g, plains).state, first(g));
+        expect(state.pending).toEqual([]);
+        expect(state.players[swamp].power).toEqual([0, 0, 12]);
+        expect(state.players[swamp].vp).toBe(19); // 以前是 18：第 2 次只拿到 1 点也扣了 1 分
+        expect(events.filter((e) => e.type === "leech")).toEqual([
+            { type: "leech", seat: swamp, from: plains, power: 2, vpCost: 1, accepted: true },
+            { type: "leech", seat: swamp, from: plains, power: 1, vpCost: 0, accepted: true },
+        ]);
+    });
+    it("第 1 次拿完碗就满了：第 2 次不再问", () => {
+        const g = twice([1, 0, 11]);
+        const { state } = accept(applyEndTurn(g, plains).state, first(g));
+        expect(state.pending).toEqual([]);
+        expect(state.players[swamp].power).toEqual([0, 0, 12]);
+        expect(state.players[swamp].vp).toBe(19);
+    });
+    it("第 1 次不要：第 2 次不变", () => {
+        const g = twice([1, 1, 10]);
+        const asked = applyEndTurn(g, plains).state;
+        const { state } = applyMove(asked, swamp, { t: "decide", id: first(g), choice: { kind: "leech", accept: false } });
+        expect(leeches(state)).toEqual([[`${first(g)}-2`, 2, 1]]);
+        expect(state.players[swamp]).toEqual(asked.players[swamp]);
+    });
+    it("分数只够付一次：第 1 次付掉 1 分，第 2 次只能拿 1 点（不用付分），直接给", () => {
+        const g = twice([3, 9, 0], 1);
+        const { state } = accept(applyEndTurn(g, plains).state, first(g));
+        expect(state.pending).toEqual([]);
+        expect(state.players[swamp].vp).toBe(0);
+        expect(state.players[swamp].power).toEqual(gainPower([3, 9, 0], 3).bowls);
+    });
+    it("不同的两格也一样：后回应的那个按拿完以后的碗重新算", () => {
+        // C6 和 D6 都挨着沼泽的行会 C7；碗里只能再走 3 点
+        const g: GameState = { ...twice([1, 1, 10]), turn: { seat: plains, mainActionDone: true, builtHexes: ["C6", "D6"] } };
+        const asked = applyEndTurn(g, plains).state;
+        const c6 = `leech-${g.version}-C6-${swamp}`;
+        expect(leeches(asked)).toEqual([[c6, 2, 1], [first(g), 2, 1]]);
+        const { state } = accept(asked, c6); // 拿 2 点付 1 分；D6 那个只剩 1 点，直接给
+        expect(state.pending).toEqual([]);
+        expect(state.players[swamp].power).toEqual([0, 0, 12]);
+        expect(state.players[swamp].vp).toBe(19);
+    });
+    it("后面的格子只给 1 点（直接给）：前面还没回应的那个跟着重新算", () => {
+        // C6 挨着沼泽的行会 C7（2 点，要问）；E1 挨着沼泽在 E2 的工坊（1 点，直接给）
+        const base2 = withStructure(twice([1, 0, 11]), "E2", swamp, "workshop");
+        const g: GameState = { ...base2, turn: { seat: plains, mainActionDone: true, builtHexes: ["C6", "E1"] } };
+        const { state, events } = applyEndTurn(g, plains);
+        // 碗里只能再走 2 点：E1 直接给了 1 点以后，C6 那个只剩 1 点、不用付分，也直接给
+        expect(state.pending).toEqual([]);
+        expect(state.players[swamp].power).toEqual([0, 0, 12]);
+        expect(state.players[swamp].vp).toBe(20);
+        expect(events.filter((e) => e.type === "leech" && e.seat === swamp)).toHaveLength(2);
+    });
+});
+
+describe("吸能：谁相邻按建造、升级那一刻的桥算", () => {
+    // 平原在 D8 有一座工坊；沼泽的 C7 在河对面（C7—D8 之间能架桥），不架桥就不相邻
+    const start = withStructure(game, "D8", plains, "workshop");
+    const upgrade = (state: GameState) => applyMove(state, plains, { t: "upgrade", hex: "D8", to: "guild" }).state;
+    /** 平原得到一次免费建桥（就像宫殿板块 15 的奖励），建在 C7—D8 */
+    const bridge = (state: GameState) => {
+        const asked: GameState = { ...state, pending: [{ id: "b", seat: plains, kind: "bridge" }] };
+        expect(validateMove(asked, plains, { t: "decide", id: "b", choice: { kind: "bridge", a: "D8", b: "C7" } })).toBeNull();
+        return applyMove(asked, plains, { t: "decide", id: "b", choice: { kind: "bridge", a: "D8", b: "C7" } }).state;
+    };
+    const swampLeech = (state: GameState) => applyMove(state, plains, { t: "endTurn" }).events.filter((e) => e.type === "leech" && e.seat === swamp);
+
+    it("不架桥：D8 升级，河对面的沼泽吸不到", () => {
+        expect(leechAmounts(start, plains, "D8").some((a) => a.seat === swamp)).toBe(false);
+        expect(swampLeech(upgrade(start))).toEqual([]);
+    });
+    it("先升级、同一回合再架桥：升级那一刻还不相邻，沼泽吸不到（以前回合结束时按有桥算，会被问）", () => {
+        const done = bridge(upgrade(start));
+        expect(done.turn).toMatchObject({ builtHexes: ["D8"], builtBridges: [0] });
+        expect(done.bridges).toHaveLength(1);
+        expect(leechAmounts(done, plains, "D8").some((a) => a.seat === swamp)).toBe(true); // 现在是相邻的
+        expect(swampLeech(done)).toEqual([]);
+    });
+    it("先架桥、再升级：升级时已经相邻，沼泽照常吸 1 点", () => {
+        const done = upgrade(bridge(start));
+        expect(done.turn).toMatchObject({ builtHexes: ["D8"], builtBridges: [1] });
+        expect(swampLeech(done)).toEqual([{ type: "leech", seat: swamp, from: plains, power: 1, vpCost: 0, accepted: true }]);
+    });
+    it("手摆的局面没有 builtBridges：按回合结束时所有的桥算", () => {
+        const done = bridge(upgrade(start));
+        const bare: GameState = { ...done, turn: { seat: plains, mainActionDone: true, builtHexes: ["D8"] } };
+        expect(swampLeech(bare)).toHaveLength(1);
     });
 });
