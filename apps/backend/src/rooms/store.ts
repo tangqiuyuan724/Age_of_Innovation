@@ -31,6 +31,20 @@ export interface SavedGame {
     moves: { seat: Seat; move: Move }[];
 }
 
+/** 存档列表里的一行（listGames） */
+export interface GameRow {
+    code: string;
+    options: SetupOptions;
+    seats: SavedSeat[];
+    contractVersion: number;
+    /** 开局时间，UTC，"2026-12-08 03:23:25" */
+    createdAt: string;
+    /** 现在一共几步 */
+    steps: number;
+    /** 最后一步的时间，UTC；一步都没走是 null */
+    lastMoveAt: string | null;
+}
+
 export class GameStore {
     private db: DatabaseSync;
 
@@ -85,6 +99,34 @@ export class GameStore {
             .prepare("DELETE FROM moves WHERE code = ? AND seq = ? AND seq = (SELECT MAX(seq) FROM moves WHERE code = ?)")
             .run(code, seq, code);
         if (result.changes !== 1) throw new Error(`${code} 的最后一步不是第 ${seq} 步`);
+    }
+
+    /**
+     * 所有存档的概要（管理页的对局列表用，admin.ts）：开局设置、座位、走了几步、什么时候开局、最后一步什么时候走的。
+     * 不读每一步的内容，几百局也很快。时间是 SQLite 记的 UTC，写成 "2026-12-08 03:23:25" 这样
+     */
+    listGames(): GameRow[] {
+        const rows = this.db.prepare(`
+            SELECT g.code, g.options, g.seats, g.contract_version, g.created_at,
+                   COUNT(m.seq) AS steps, MAX(m.created_at) AS last_move_at
+            FROM games g LEFT JOIN moves m ON m.code = g.code
+            GROUP BY g.code
+        `).all() as { code: string; options: string; seats: string; contract_version: number; created_at: string; steps: number; last_move_at: string | null }[];
+        return rows.map((r) => ({
+            code: r.code,
+            options: JSON.parse(r.options),
+            seats: JSON.parse(r.seats),
+            contractVersion: r.contract_version,
+            createdAt: r.created_at,
+            steps: r.steps,
+            lastMoveAt: r.last_move_at,
+        }));
+    }
+
+    /** 一局开局的时间（SQLite 记的 UTC）；没有这一局是 null */
+    createdAt(code: string): string | null {
+        const row = this.db.prepare("SELECT created_at FROM games WHERE code = ?").get(code) as { created_at: string } | undefined;
+        return row?.created_at ?? null;
     }
 
     /** 这个房间码有没有存档 */

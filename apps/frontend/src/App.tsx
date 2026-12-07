@@ -4,6 +4,8 @@ import { href, navigate, useRoute } from "./app/router.ts";
 import { resumeAfterReload, useOnline } from "./net.ts";
 import { AoiPreview } from "./aoi/AoiPreview.tsx";
 import { CodexPage } from "./pages/codex/CodexPage.tsx";
+import { GamesPage } from "./pages/games/GamesPage.tsx";
+import { ReplayPage } from "./pages/games/ReplayPage.tsx";
 import { HomePage } from "./pages/HomePage.tsx";
 import { LocalPage } from "./pages/LocalPage.tsx";
 import { RoomPage } from "./pages/RoomPage.tsx";
@@ -22,7 +24,8 @@ export function App() {
 
     // 刷新页面以后：这个标签页刚才在一个房间里，自动带着座位令牌回去
     useEffect(() => {
-        if (route.name !== "local" && route.name !== "preview") resumeAfterReload();
+        // 管理页（历史对局、回放）也不回：在那边刷新不要被拉回房间
+        if (route.name !== "local" && route.name !== "preview" && route.name !== "games" && route.name !== "replay") resumeAfterReload();
     }, []);   // eslint-disable-line react-hooks/exhaustive-deps
 
     // 进了一个房间（开房间、用房间码加入、回到房间）：网址换成这个房间的，分享出去朋友点开就能进
@@ -37,6 +40,8 @@ export function App() {
         case "codex": return <CodexPage category={route.category} item={route.item} />;
         case "rules": return <RulesPage book={route.book} page={route.page} />;
         case "preview": return <AoiPreview />;
+        case "games": return <GamesPage />;
+        case "replay": return <ReplayPage code={route.code} />;
         case "notFound":
             return (
                 <Shell>

@@ -11,6 +11,14 @@ __DOMAIN__ {
 	# 这里去掉 /colyseus 前缀，转给本机 2567 端口上的 Colyseus。
 	# 这部分不设密码：这里只有对局数据，没有贴图；而且 Safari 连 WebSocket 时不一定会带上密码。
 	handle_path /colyseus/* {
+		# 管理页的接口（历史对局、回放）：请求头 X-Admin-Key 要等于 server.env 里的 ADMIN_KEY（set-admin-key.sh 生成）。
+		# 管理页第一次打开时让你粘贴密钥，浏览器记住，以后每次请求自动带上。不对或没带：403
+		@adminBlocked {
+			path /admin/*
+			not header X-Admin-Key __ADMIN_KEY__
+		}
+		respond @adminBlocked "need admin key" 403
+
 		reverse_proxy localhost:2567
 	}
 

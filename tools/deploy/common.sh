@@ -19,6 +19,9 @@ SSH_USER="${SSH_USER:-ubuntu}"
 SSH_KEY="${SSH_KEY:-$HOME/.ssh/oracle_aoi}"
 SSH_KEY="${SSH_KEY/#\~/$HOME}"            # 把开头的 ~ 换成家目录
 WEB_USER="${WEB_USER:-aoi}"
+# 管理页（历史对局、回放）的密钥，用 set-admin-key.sh 生成。
+# 还没生成时随手编一串谁也不知道的填进 Caddy 配置，等于谁都打不开（每次部署都换，反正没人用得上）
+ADMIN_KEY="${ADMIN_KEY:-locked-$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')}"
 DOMAIN="${DOMAIN:-${SERVER_IP//./-}.sslip.io}"
 case "$DOMAIN" in
     *://*) SITE_URL="$DOMAIN" ;;           # 本地测试时会写成 http://localhost:8080
@@ -80,7 +83,7 @@ render_caddy() {
             echo '服务器上还没有设网页密码，先跑 tools/deploy/set-password.sh'; exit 1
         fi
         HASH=\$(sudo cat /etc/caddy/aoi-password.hash)
-        sed -e 's|__DOMAIN__|$DOMAIN|g' -e 's|__USER__|$WEB_USER|g' -e \"s|__HASH__|\$HASH|g\" \
+        sed -e 's|__DOMAIN__|$DOMAIN|g' -e 's|__USER__|$WEB_USER|g' -e 's|__ADMIN_KEY__|$ADMIN_KEY|g' -e \"s|__HASH__|\$HASH|g\" \
             | sudo tee /etc/caddy/Caddyfile.new >/dev/null
         sudo caddy validate --config /etc/caddy/Caddyfile.new --adapter caddyfile >/dev/null 2>&1 \
             || { sudo caddy validate --config /etc/caddy/Caddyfile.new --adapter caddyfile; exit 1; }

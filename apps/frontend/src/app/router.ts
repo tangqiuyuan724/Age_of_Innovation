@@ -10,6 +10,8 @@
 //   #/rules                    规则速查（默认第一本：基础规则）
 //   #/rules/future-past-zh/3   规则速查：扩展规则中文版，翻到第 3 页
 //   #/preview                  界面预览（假数据）
+//   #/games                    历史对局（管理页，不在导航栏上；要管理密钥才能看到数据）
+//   #/games/22TFE              回放 22TFE 这一局
 //
 // 以前的网址 #aoi-local、#aoi-preview 还认，自动换成新的。
 // 加一个新页面：在 Route 里加一种，在 parseRoute 里认出来，在 App.tsx 里渲染，要出现在导航栏就在 nav.ts 里加一项
@@ -22,6 +24,8 @@ export type Route =
     | { name: "codex"; category: string | null; item: string | null }
     | { name: "rules"; book: string | null; page: number | null }
     | { name: "preview" }
+    | { name: "games" }
+    | { name: "replay"; code: string }
     | { name: "notFound" };
 
 /** 把网址 # 后面的部分认成一页 */
@@ -39,6 +43,7 @@ export function parseRoute(hash: string): Route {
         case "codex": return { name: "codex", category: a ?? null, item: b ?? null };
         case "rules": return { name: "rules", book: a ?? null, page: b && /^\d+$/.test(b) ? Number(b) : null };
         case "preview": return { name: "preview" };
+        case "games": return a ? { name: "replay", code: a.toUpperCase() } : { name: "games" };
         default: return { name: "notFound" };
     }
 }
@@ -52,6 +57,8 @@ export function href(route: Route): string {
         case "codex": return "#/codex" + (route.category ? `/${route.category}` + (route.item ? `/${encodeURIComponent(route.item)}` : "") : "");
         case "rules": return "#/rules" + (route.book ? `/${route.book}` + (route.page ? `/${route.page}` : "") : "");
         case "preview": return "#/preview";
+        case "games": return "#/games";
+        case "replay": return `#/games/${route.code}`;
         case "notFound": return "#/";
     }
 }

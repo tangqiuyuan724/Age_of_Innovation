@@ -11,6 +11,7 @@ import {
  * Import your Room files
  */
 import { GameRoom } from "./rooms/GameRoom.js";
+import { adminRoutes } from "./admin.js";
 
 const server = defineServer({
 
@@ -43,6 +44,12 @@ const server = defineServer({
     app.get("/hi", (req, res) => {
       res.send("It's time to kick ass and chew bubblegum!");
     });
+
+    /**
+     * 管理页（前端 #/games）：历史对局列表、单局存档。
+     * 部署以后要带着管理密钥才能从外面访问到（Caddy 核对），见 admin.ts 开头
+     */
+    adminRoutes(app);
 
     /**
      * Use @colyseus/monitor
