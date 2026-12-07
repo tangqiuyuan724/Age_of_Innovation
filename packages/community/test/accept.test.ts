@@ -1,7 +1,7 @@
 // 准入测试（acceptFaction）：包里的每个派系都要过；故意写坏的派系要被查出来。
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-    applyMove, clearFactions, getLegalMoves, invariantErrors, pickRandomMove, registerFaction,
+    ALL_FACTION_IDS, applyMove, clearFactions, getLegalMoves, invariantErrors, pickRandomMove, registerFaction,
     type FactionId, type FactionModule, type GameState, type Seat,
 } from "@aoi/engine/aoi";
 import { COMMUNITY_FACTIONS, acceptFaction, registerCommunity } from "../src/index.ts";
@@ -18,6 +18,8 @@ describe("包里的每个派系都通过准入测试", () => {
             expect(report.ok).toBe(true);
             expect(report.games).toHaveLength(12);
             expect(report.games.map((g) => `${g.playerCount} ${g.mode}`)).toEqual([2, 3, 4, 5].flatMap((n) => [`${n} 固定组合`, `${n} 轮抽`, `${n} 全摆轮抽`]));
+            // 开局配对：官方 18 个派系，加上包里别的民间派系，每个对手一局
+            expect(report.openings).toBe(ALL_FACTION_IDS.length + COMMUNITY_FACTIONS.length - 1);
         }, 120_000);
         it(`${module.text.name}：和过去与未来扩展、DIY 平衡、派系强化包一起开`, () => {
             const report = acceptFaction(id, { options: { expansion: true, diyBalance: true, diyTiles: true, enhanced: true }, seed: "all-on" });
@@ -124,6 +126,29 @@ describe("写坏的派系会被查出来", () => {
         const report = acceptFaction(id, quick);
         expect(report.ok).toBe(false);
         expect(report.errors.some((e) => e.includes("重放"))).toBe(true);
+    });
+    it("开局配对：只在碰到某个对手时才出的问题也查得出来，报告里写着是哪个对手", () => {
+        // 对手是僧侣时，开局摆放结束那一下报错（整局的随机对局不一定抽得到僧侣当对手）
+        const id = bad("c-zz-vs-monks", {
+            setupDone: (state) => {
+                if (state.players.some((p) => p.faction === "monks")) throw new Error("碰到僧侣就坏");
+                return state;
+            },
+        });
+        const report = acceptFaction(id, { playerCounts: [] }); // 不打整局，只做开局配对
+        expect(report.ok).toBe(false);
+        expect(report.errors).toHaveLength(1);
+        expect(report.errors[0]).toContain("开局配对（2 人局，对手 monks）");
+        expect(report.errors[0]).toContain("碰到僧侣就坏");
+        expect(report.openings).toBe(ALL_FACTION_IDS.length + COMMUNITY_FACTIONS.length - 1);
+        // 关掉开局配对就查不出来了
+        expect(acceptFaction(id, { playerCounts: [], openings: false })).toMatchObject({ ok: true, openings: 0, errors: [] });
+    });
+    it("开局配对：不放工坊的派系碰到僧侣、熔岩族（12-08 修的引擎问题）", () => {
+        const id = bad("c-zz-no-workshops", { setup: { main: [], late: ["guild"] } });
+        const report = acceptFaction(id, { playerCounts: [] });
+        expect(report.errors).toEqual([]);
+        expect(report.openings).toBe(ALL_FACTION_IDS.length + COMMUNITY_FACTIONS.length);
     });
     it("没完没了：超过步数上限", () => {
         const report = acceptFaction("c-bison", { ...quick, maxSteps: 40 });

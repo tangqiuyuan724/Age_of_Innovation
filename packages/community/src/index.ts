@@ -10,3 +10,7 @@ export function registerCommunity(): void {
 
 export { COMMUNITY_FACTIONS };
 export * from "./accept/index.js";
+// 派系工坊（M7-2）：派系记录、能力清单、解释器
+export * from "./catalog/index.js";
+export * from "./record/index.js";
+export * from "./bricks/index.js";

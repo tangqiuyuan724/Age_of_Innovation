@@ -244,6 +244,61 @@ describe("开局摆放单", () => {
         ]);
         expect(state.round).toBe(1);
     });
+    it("一局里没有人要放初始工坊（固定组合）：直接放后面的建筑，照常进第 1 轮", () => {
+        registerFaction("c-late", mod("c-late", { setup: { main: [], late: ["palace"] } }));
+        registerFaction("c-none", mod("c-none", { setup: { main: [] } })); // 什么都不放
+        const s = picked(["c-late", "monks", "c-none"]);
+        const late = seatWith(s, "c-late"), monks = seatWith(s, "monks"), none = seatWith(s, "c-none");
+        expect(setupPlacementOrder(s)).toEqual([]);
+        expect(invariantErrors(s)).toEqual([]);
+        // 选完组合就轮到僧侣放大学，没有空的决策
+        expect(s.pending).toEqual([{ id: `setup-university-${monks}`, seat: monks, kind: "placeBuilding", structure: "university" }]);
+        const { state, placed } = placeAll(s);
+        expect(placed.map((x) => [x.seat, x.structure])).toEqual([[monks, "university"], [late, "palace"]]);
+        expect(onMap(state, none)).toEqual({});
+        expect(state.round).toBe(1);
+        expect(state.phase).not.toBe("setup");
+        expect(invariantErrors(state)).toEqual([]);
+    });
+    it("一局里所有人什么都不放：选完组合直接进第 1 轮", () => {
+        for (const id of ["c-a", "c-b", "c-c"] as FactionId[]) registerFaction(id, mod(id, { setup: { main: [] } }));
+        const s = picked(["c-a", "c-b", "c-c"]);
+        expect(s.round).toBe(1);
+        expect(s.phase).not.toBe("setup");
+        expect(s.pending.every((d) => d !== null && d !== undefined)).toBe(true);
+        expect(invariantErrors(s)).toEqual([]);
+    });
+    it("一局里没有人要放初始工坊（全摆轮抽，同局还有未来人）：未来人摆完板块以后照常往下走", () => {
+        registerFaction("c-late", mod("c-late", { setup: { main: [], late: ["palace"] } }));
+        registerFaction("c-none", mod("c-none", { setup: { main: [] } }));
+        // 2 人局：一边不放工坊，一边僧侣；再来一局：一边不放工坊，一边未来人（未来人要放工坊，这一局是对照）
+        for (const [other, workshops] of [["monks", 0], ["futurists", 2]] as const) {
+            let s = createGame({
+                playerCount: 2, mapId: "aoi-base", setupMode: { kind: "draft", order: "snake", all: true }, expansion: true, communityFactions: ["c-late", "c-none"],
+            }, "m71-none");
+            const want: FactionId[] = ["c-late", other];
+            while (s.pending[0]?.kind === "draftPick") {
+                const d = s.pending[0];
+                const taken = s.board.draft!.picks.map((p) => p.faction);
+                const item = d.options.find((o) => o.category === "faction" && want.includes(o.id as FactionId) && !taken.includes(o.id as FactionId))
+                    ?? d.options.find((o) => o.category !== "faction")!;
+                s = applyMove(s, d.seat, { t: "decide", id: d.id, choice: { kind: "draftPick", item } }).state;
+            }
+            expect(s.players.map((p) => p.faction).sort(), other).toEqual([...want].sort());
+            expect(invariantErrors(s), other).toEqual([]);
+            // 未来人先摆自己的板块
+            if (s.pending[0].kind === "futuristSetup") {
+                const d = s.pending[0];
+                s = applyMove(s, d.seat, getLegalMoves(s, d.seat)[0]).state;
+                expect(invariantErrors(s), other).toEqual([]);
+            }
+            const { state, placed } = placeAll(s);
+            expect(placed.filter((x) => x.structure === "workshop"), other).toHaveLength(workshops);
+            expect(placed.at(-1), other).toMatchObject({ seat: seatWith(state, "c-late"), structure: "palace" });
+            expect(state.round, other).toBe(1);
+            expect(invariantErrors(state), other).toEqual([]);
+        }
+    });
     it("setupDone：开局摆放结束时每个模块叫一次，这时已经是第 1 轮的收入阶段、收入还没发", () => {
         const calls: { seat: Seat; phase: string; round: number; coins: number }[] = [];
         registerFaction("c-a", mod("c-a", {

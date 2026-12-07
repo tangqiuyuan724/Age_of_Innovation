@@ -423,9 +423,13 @@ function nextFuturistSetup(state: GameState): Decision | null {
     return seat === undefined ? null : { id: `futurist-setup-${seat}`, seat, kind: "futuristSetup" };
 }
 
-/** 两种开局方式选完后都从这里接着走：未来人先摆好板块，然后开始放初始工坊 */
+/**
+ * 两种开局方式选完后都从这里接着走：未来人先摆好板块，然后开始放初始工坊。
+ * 没有人要放初始工坊时（登记的派系可以不放工坊，比如 2 人局一边僧侣、一边熔岩族），直接去放后面的建筑
+ */
 function startInitialWorkshops(state: GameState): GameState {
-    return { ...state, pending: [nextFuturistSetup(state) ?? nextInitialWorkshop(state)!] };
+    const decision = nextFuturistSetup(state) ?? nextInitialWorkshop(state);
+    return decision === null ? continueSetup(state) : { ...state, pending: [decision] };
 }
 
 export function validateFuturistSetup(

@@ -13,6 +13,8 @@ export function invariantErrors(state: GameState): string[] {
     const check = (ok: boolean, text: string) => {
         if (!ok) errors.push(text);
     };
+    // 队列里的每一项都得是一个决策（排进去一个空的，游戏就卡住了）
+    if (state.pending.some((d) => d === null || d === undefined)) return ["队列里有空的决策"];
     // 回应决策是按编号找的（同一个人的几个决策并列，可以挑着做），队列里不能有两个编号一样的
     const pendingIds = state.pending.map((d) => d.id);
     check(new Set(pendingIds).size === pendingIds.length, `队列里有编号一样的决策：${pendingIds.join("、")}`);

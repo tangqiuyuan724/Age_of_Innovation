@@ -4,11 +4,14 @@
 //  3. 能打到终局，不会没完没了
 //  4. 局面随时能存成 JSON 再读回来接着打（存档、发给前端都靠这个）
 //  5. 同一局照着指令再打一遍，结果一模一样（存档重放靠这个）
+// 另外有"开局配对"：和每一个别的派系各打一个 2 人局的开局（打到第 1 轮行动阶段开始）。
+// 开局摆放和别人不一样的派系碰到一起最容易出问题（比如两边都不放工坊），整局的随机对局不一定抽得到这样的对手，所以单独配一遍。
 // 不依赖测试框架：返回一份报告。包里的测试用它，以后网页上的自检也用它。
 import {
-    applyMove, createGame, factionActions, factionModule, getLegalMoves, invariantErrors, pickRandomMove,
+    ALL_FACTION_IDS, applyMove, createGame, factionActions, factionModule, getLegalMoves, invariantErrors, pickRandomMove,
     type FactionId, type GameState, type Move, type Seat, type SetupMode, type SetupOptions,
 } from "@aoi/engine/aoi";
+import { COMMUNITY_FACTIONS } from "../factions/index.js";
 
 export interface AcceptOptions {
     /** 人数。默认 2、3、4、5 */
@@ -23,6 +26,8 @@ export interface AcceptOptions {
     seed?: string;
     /** 一局最多走几步，超过算没完没了。默认 6000 */
     maxSteps?: number;
+    /** 做不做"开局配对"。默认做 */
+    openings?: boolean;
 }
 
 export interface AcceptGame {
@@ -40,6 +45,8 @@ export interface AcceptReport {
     errors: string[];
     /** 打完的局 */
     games: AcceptGame[];
+    /** "开局配对"顺利打完开局的有几局（对手是官方的每个派系，和包里写成代码的每个民间派系） */
+    openings: number;
     /**
      * 这个派系的专属行动、专属决策在这些局里各用了几次："行动 xxx"、"决策 xxx"。
      * 列出来过但一次都没做的也在里面，是 0：说明这几局没测到它，可以多打几局或者补单独的测试
@@ -147,9 +154,60 @@ function play(
     return { state, log, error: null };
 }
 
+/** 开局配对最多走几步（正常几十步就到行动阶段了） */
+const OPENING_STEPS = 400;
+
+/**
+ * 开局配对：id 和 other 打一个 2 人局（全摆轮抽，扩展开着，这样每个派系都摆得出来），各拿各的派系，别的随机走，
+ * 打到第 1 轮的行动阶段开始。出了问题返回一句话，顺利返回 null
+ */
+function playOpening(id: FactionId, other: FactionId, options: AcceptOptions): string | null {
+    const community = [id, other].filter((f) => factionModule(f) !== undefined);
+    const setup: SetupOptions = {
+        mapId: "aoi-base", ...options.options, expansion: true, playerCount: 2,
+        setupMode: { kind: "draft", order: "snake", all: true }, communityFactions: community,
+    };
+    const seed = `${options.seed ?? "accept"}-opening-${other}`;
+    let state: GameState;
+    try {
+        state = createGame(setup, seed);
+    } catch (e) {
+        return `开局报错：${String(e)}`;
+    }
+    const random = randomFrom(seed);
+    /** 第一个拿的人拿 id，另一个人拿 other */
+    let mine: Seat | null = null;
+    for (let step = 1; !(state.phase === "actions" && state.pending.length === 0) && state.phase !== "ended"; step++) {
+        if (step > OPENING_STEPS) return `走了 ${OPENING_STEPS} 步还没到行动阶段`;
+        const seat = state.pending[0]?.seat ?? state.turn?.seat;
+        if (seat === undefined) return `第 ${step} 步：游戏没结束，却没有人该行动`;
+        let moves: Move[];
+        try {
+            moves = getLegalMoves(state, seat);
+        } catch (e) {
+            return `第 ${step} 步：列能做的走法时报错：${String(e)}`;
+        }
+        if (moves.length === 0) return `第 ${step} 步：座位 ${seat} 没有能做的事，卡住了（等着的决策：${state.pending[0]?.kind ?? "无"}）`;
+        mine ??= seat;
+        const take = moves.find((m) => takes(state, m, seat === mine ? id : other));
+        // 自己的派系还没拿到手时，别的类别先不拿（免得轮到的时候派系已经不能拿了）；拿到以后随机
+        const rest = moves.filter((m) => !takes(state, m, id) && !takes(state, m, other));
+        const move = take ?? pickRandomMove(state, rest.length > 0 ? rest : moves, random);
+        try {
+            state = applyMove(state, seat, move).state;
+        } catch (e) {
+            return `第 ${step} 步：座位 ${seat} 做 ${JSON.stringify(move)} 时报错：${String(e)}`;
+        }
+        const broken = invariantErrors(state);
+        if (broken.length > 0) return `第 ${step} 步（${JSON.stringify(move)}）之后：${broken.join("；")}`;
+    }
+    const factions = state.players.map((p) => p.faction);
+    return factions.includes(id) && factions.includes(other) ? null : `两个派系没有都上场（上场的是 ${factions.join("、")}）`;
+}
+
 /** 让 id 这个派系打若干局随机对局。派系要先登记（registerCommunity，或者 registerFaction） */
 export function acceptFaction(id: FactionId, options: AcceptOptions = {}): AcceptReport {
-    const report: AcceptReport = { faction: id, ok: false, errors: [], games: [], used: {} };
+    const report: AcceptReport = { faction: id, ok: false, errors: [], games: [], openings: 0, used: {} };
     const module = factionModule(id);
     if (module === undefined) {
         report.errors.push(`派系 ${id} 没有登记`);
@@ -196,6 +254,16 @@ export function acceptFaction(id: FactionId, options: AcceptOptions = {}): Accep
                 else if (JSON.stringify(again.state) !== JSON.stringify(first.state)) report.errors.push(`${where}：同一局重放，结果不一样`);
                 else report.games.push({ playerCount, mode: modeName(mode), seed, steps: first.log.length });
             }
+        }
+    }
+    if (options.openings !== false) {
+        // 对手：官方的每个派系，和这个包里写成代码的民间派系（登记了的）。别的自制派系不配：它们来来去去，配不过来
+        const builtIn = COMMUNITY_FACTIONS.map((m) => m.def.id).filter((f) => factionModule(f) !== undefined);
+        const others = [...ALL_FACTION_IDS, ...builtIn].filter((f) => f !== id);
+        for (const other of others) {
+            const problem = playOpening(id, other, options);
+            if (problem === null) report.openings++;
+            else report.errors.push(`开局配对（2 人局，对手 ${factionModule(other)?.text.name ?? other}）${problem}`);
         }
     }
     report.ok = report.errors.length === 0;
