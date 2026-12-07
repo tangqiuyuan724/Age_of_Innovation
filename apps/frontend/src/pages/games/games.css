@@ -82,3 +82,74 @@
 .admin-key-form { display: flex; gap: 8px; width: 100%; }
 .admin-key-form .field-input { flex: 1; font-family: ui-monospace, "SF Mono", Menlo, monospace; }
 .admin-key-hint { font-size: 12px; }
+
+/* ---------- 数据统计（StatsPage.tsx、charts.tsx） ---------- */
+.stats { display: grid; gap: 14px; transition: opacity .2s; }
+.stats.is-loading { opacity: .55; }   /* 刷新时旧的图先留着、变淡，不闪 */
+.stats-loading, .stats-empty { padding: 18px 4px; }
+
+.stat-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.stat-tile {
+    display: grid; gap: 4px; align-content: start; padding: 14px 16px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+}
+.stat-label { font-size: 12px; color: var(--text-2); }
+.stat-value { font-size: 26px; font-weight: 600; line-height: 1.2; color: var(--text); }
+.stat-note { font-size: 11.5px; color: var(--text-3); }
+
+.stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); gap: 14px; }
+
+.chart-card { padding: 16px 18px 12px; }
+.chart-head { display: grid; gap: 3px; margin-bottom: 10px; }
+.chart-head h2 { font-size: 15px; }
+.chart-head p { font-size: 12px; }
+.chart-legend { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; font-size: 12px; color: var(--text-2); }
+.chart-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.chart-legend i { width: 10px; height: 10px; border-radius: 3px; }
+
+.chart { position: relative; width: 100%; }
+.chart svg { display: block; overflow: visible; }
+.chart-grid { stroke: rgba(148, 178, 220, .1); stroke-width: 1; shape-rendering: crispEdges; }
+.chart-axis { stroke: rgba(148, 178, 220, .28); stroke-width: 1; shape-rendering: crispEdges; }
+.chart-tick { fill: var(--text-3); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.chart-col { transition: filter .12s; }
+.chart-col.is-hover { filter: brightness(1.25); }
+.chart-hit { fill: transparent; cursor: default; outline: none; }
+.chart-hit:focus-visible { fill: rgba(92, 200, 240, .08); }
+.chart-tip {
+    position: absolute; z-index: 5; transform: translate(-50%, -100%); pointer-events: none;
+    display: grid; gap: 3px; min-width: 110px; padding: 8px 10px; border-radius: 8px;
+    font-size: 12px; white-space: nowrap; color: var(--text-2);
+    background: rgba(9, 13, 20, .96); border: 1px solid var(--line-strong); box-shadow: 0 8px 24px rgba(0, 0, 0, .45);
+}
+.chart-tip-title { color: var(--text-3); font-size: 11px; }
+.chart-tip-row { display: flex; align-items: center; gap: 6px; }
+.chart-tip-row i { width: 10px; height: 2px; border-radius: 1px; }
+.chart-tip-row b { color: var(--text); font-size: 13px; font-variant-numeric: tabular-nums; }
+.chart-tip-total { padding-top: 3px; border-top: 1px solid var(--line); }
+
+.chart-table { margin-top: 6px; font-size: 12px; }
+.chart-table summary { cursor: pointer; color: var(--text-3); width: max-content; }
+.chart-table summary:hover { color: var(--text-2); }
+.chart-table-scroll { max-height: 320px; overflow: auto; margin-top: 6px; }
+.chart-table table, .stats-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.chart-table th, .chart-table td, .stats-table th, .stats-table td { padding: 6px 10px; text-align: left; border-bottom: 1px solid var(--line); }
+.chart-table th, .stats-table th { position: sticky; top: 0; font-size: 11px; font-weight: 700; color: var(--text-3); background: #0F1620; }
+.chart-table .num, .stats-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.stats-table .nowrap { white-space: nowrap; }
+.stats-card-table { max-height: none; }
+
+.bar-list { list-style: none; display: grid; gap: 6px; }
+.bar-list li { display: grid; grid-template-columns: minmax(70px, 7.5em) minmax(0, 1fr) auto; align-items: center; gap: 10px; font-size: 12.5px; }
+.bar-label { color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar-track { display: block; height: 8px; border-radius: 4px; background: rgba(148, 178, 220, .08); overflow: hidden; }
+.bar-track i { display: block; height: 100%; border-radius: 4px; background: #338ced; }
+.bar-value { min-width: 64px; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
+
+.stats-settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px 22px; }
+.stats-settings h3 { margin-bottom: 8px; font-size: 12px; color: var(--text-3); font-weight: 600; }
+
+.stats-bar-cell { display: flex; align-items: center; gap: 8px; min-width: 160px; }
+.stats-bar-cell .bar-track { flex: 1; }
+.stats-bar-cell .num { min-width: 32px; }
+.stats-more { margin-top: 8px; }

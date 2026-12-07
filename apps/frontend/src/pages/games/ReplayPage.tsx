@@ -8,7 +8,7 @@ import { RULE_ERROR_TEXT } from "../../aoi/labels.ts";
 import { Table } from "../../aoi/Table.tsx";
 import { fetchGame, type AdminGame, type Fetched } from "./api.ts";
 import { AdminKey } from "./AdminKey.tsx";
-import { shortTime } from "./GamesPage.tsx";
+import { shortTime } from "./data.ts";
 
 // #/games/房间码：回放一局。
 // 从服务器拿这局的开局设置、种子和每一步，在浏览器里用引擎从头重放一遍，把每一步之后的局面都记下来；

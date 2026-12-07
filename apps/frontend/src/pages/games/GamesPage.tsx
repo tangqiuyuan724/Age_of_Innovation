@@ -4,7 +4,8 @@ import { create } from "zustand";
 import { Shell } from "../../app/Shell.tsx";
 import { href, navigate } from "../../app/router.ts";
 import { PHASE_NAME, factionName } from "../../aoi/labels.ts";
-import { fetchGameList, setAdminKey, type AdminGameSummary, type Fetched, type AdminGameList } from "./api.ts";
+import { setAdminKey, type AdminGameSummary } from "./api.ts";
+import { ago, clearGames, humans, loadGames, localDay, modeName, shortTime, useGameList, winners } from "./data.ts";
 import { AdminKey } from "./AdminKey.tsx";
 
 // #/games：历史对局列表（要管理密钥才能看，见 api.ts）。
@@ -33,8 +34,6 @@ interface Filters {
 const NO_FILTERS: Filters = { q: "", status: "all", players: 0, map: "all", bots: "all", minSteps: 0, from: "", to: "", sort: "created" };
 
 interface GamesStore {
-    list: Fetched<AdminGameList> | null;
-    loading: boolean;
     filters: Filters;
     /** 第几页，从 1 数 */
     page: number;
@@ -53,7 +52,7 @@ function savedPageSize(): number {
     }
 }
 
-const useGames = create<GamesStore>(() => ({ list: null, loading: false, filters: NO_FILTERS, page: 1, pageSize: savedPageSize() }));
+const useGames = create<GamesStore>(() => ({ filters: NO_FILTERS, page: 1, pageSize: savedPageSize() }));
 
 function setPageSize(pageSize: number) {
     // 换了一页几局：尽量还停在刚才看的那几局（第一局还在新的那一页上）
@@ -65,47 +64,11 @@ function setPageSize(pageSize: number) {
     }
 }
 
-async function load() {
-    if (useGames.getState().loading) return;
-    useGames.setState({ loading: true });
-    const list = await fetchGameList();
-    useGames.setState({ list, loading: false });
-}
-
 function setFilters(patch: Partial<Filters>) {
     useGames.setState((s) => ({ filters: { ...s.filters, ...patch }, page: 1 }));
 }
 
-// ---------- 时间 ----------
-
-const pad = (n: number) => String(n).padStart(2, "0");
-
-/** 本地时区的那一天："2026-12-08" */
-function localDay(iso: string): string {
-    const d = new Date(iso);
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
-/** "12-08 03:23"；不是今年的带上年份 */
-export function shortTime(iso: string): string {
-    const d = new Date(iso);
-    const md = `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-    return d.getFullYear() === new Date().getFullYear() ? md : `${d.getFullYear()}-${md}`;
-}
-
-/** "3 分钟前"、"2 小时前"、"5 天前" */
-function ago(iso: string): string {
-    const min = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
-    if (min < 1) return "刚刚";
-    if (min < 60) return `${min} 分钟前`;
-    const h = Math.floor(min / 60);
-    if (h < 24) return `${h} 小时前`;
-    return `${Math.floor(h / 24)} 天前`;
-}
-
 // ---------- 筛选 ----------
-
-const humans = (g: AdminGameSummary) => g.seats.filter((s) => !s.bot);
 
 function matches(g: AdminGameSummary, f: Filters): boolean {
     const q = f.q.trim().toLowerCase();
@@ -132,15 +95,15 @@ function sortKey(g: AdminGameSummary, sort: Sort): string | number {
 // ---------- 页面 ----------
 
 export function GamesPage() {
-    const list = useGames((s) => s.list);
-    const loading = useGames((s) => s.loading);
+    const list = useGameList((s) => s.list);
+    const loading = useGameList((s) => s.loading);
     const filters = useGames((s) => s.filters);
     const pageSize = useGames((s) => s.pageSize);
     const wantedPage = useGames((s) => s.page);
     const panel = useRef<HTMLElement>(null);
 
     // 每次进这一页都重新拉一次（看看有没有新的对局）；之前拉到的先照样显示
-    useEffect(() => { void load(); }, []);
+    useEffect(() => { void loadGames(); }, []);
 
     const games = list?.ok ? list.data.games : [];
     const shown = useMemo(() => {
@@ -163,7 +126,7 @@ export function GamesPage() {
         if (top < 0) window.scrollBy({ top: top - 70 });
     };
 
-    if (list && !list.ok && list.needKey) return <Shell><AdminKey onSaved={() => void load()} /></Shell>;
+    if (list && !list.ok && list.needKey) return <Shell><AdminKey onSaved={() => void loadGames()} /></Shell>;
 
     const counts = {
         ended: games.filter((g) => g.outcome.status === "ended").length,
@@ -183,13 +146,14 @@ export function GamesPage() {
                     </p>
                 </div>
                 <div className="games-head-actions">
+                    <a className="ui-btn ui-btn-quiet" href={href({ name: "stats" })}>数据统计 →</a>
                     <button
                         type="button" className="ui-btn ui-btn-quiet" title="这个浏览器不再记着管理密钥（用的是别人的电脑时）"
-                        onClick={() => { setAdminKey(""); useGames.setState({ list: null }); void load(); }}
+                        onClick={() => { setAdminKey(""); clearGames(); void loadGames(); }}
                     >
                         忘掉密钥
                     </button>
-                    <button type="button" className="ui-btn" onClick={() => void load()} disabled={loading}>{loading ? "正在读…" : "刷新"}</button>
+                    <button type="button" className="ui-btn" onClick={() => void loadGames()} disabled={loading}>{loading ? "正在读…" : "刷新"}</button>
                 </div>
             </header>
 
@@ -327,16 +291,9 @@ function Seg<T extends string | number>({ label, value, options, onChange }: { l
     );
 }
 
-const MODE_NAME = (g: AdminGameSummary): string => {
-    const m = g.options.setupMode;
-    if (m.kind === "sets") return "固定组合";
-    const base = "all" in m && m.all ? "全摆轮抽" : "轮抽";
-    return "order" in m && m.order === "reverseSnake" ? `${base}·逆序` : base;
-};
-
 function GameRow({ game: g }: { game: AdminGameSummary }) {
     const o = g.outcome;
-    const best = o.status === "ended" ? Math.max(...o.scores.map((s) => s ?? -Infinity)) : null;
+    const won = winners(g);
     const open = () => navigate({ name: "replay", code: g.code });
     return (
         <tr className="games-row" tabIndex={0} onClick={open} onKeyDown={(e) => { if (e.key === "Enter") open(); }}>
@@ -347,9 +304,8 @@ function GameRow({ game: g }: { game: AdminGameSummary }) {
                     {g.seats.map((s) => {
                         const faction = o.factions[s.seat];
                         const score = o.scores[s.seat];
-                        const won = best !== null && score === best;
                         return (
-                            <li key={s.seat} className={[s.bot ? "is-bot" : "", won ? "is-winner" : ""].join(" ").trim() || undefined}
+                            <li key={s.seat} className={[s.bot ? "is-bot" : "", won.includes(s.seat) ? "is-winner" : ""].join(" ").trim() || undefined}
                                 title={s.bot ? "电脑" : s.host ? "房主" : undefined}>
                                 <b>{s.nickname}</b>
                                 {faction && <span>{factionName(faction)}</span>}
@@ -363,7 +319,7 @@ function GameRow({ game: g }: { game: AdminGameSummary }) {
                 <span className="games-tags">
                     <span className="ui-tag">{g.options.playerCount} 人</span>
                     {g.options.mapId === "aoi-small" && <span className="ui-tag">小地图</span>}
-                    <span className="ui-tag">{MODE_NAME(g)}</span>
+                    <span className="ui-tag">{modeName(g)}</span>
                     {g.options.expansion && <span className="ui-tag">扩展</span>}
                     {g.options.diyBalance && <span className="ui-tag">DIY</span>}
                     {g.options.enhanced && <span className="ui-tag">强化</span>}
