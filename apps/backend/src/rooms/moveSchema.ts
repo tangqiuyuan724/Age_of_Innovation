@@ -57,7 +57,6 @@ const DecisionChoice = z.union([
     z.object({ kind: z.literal("neutralBuilding"), skip: z.literal(true) }),
     z.object({ kind: z.literal("placeBuilding"), hex: HexId }),
     z.object({ kind: z.literal("placeBuilding"), skip: z.literal(true) }),
-    z.object({ kind: z.literal("rewardOrder"), next: z.enum(["spades", "bridges", "books"]) }),
     z.object({ kind: z.literal("swapTower"), tower: HexId, guild: HexId }),
     z.object({ kind: z.literal("swapTower"), skip: z.literal(true) }),
     z.object({

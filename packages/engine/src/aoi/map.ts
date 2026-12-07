@@ -40,13 +40,18 @@ export function initialHexes(geo: MapGeometry): Record<HexId, HexState> {
 const EVEN_ROW_DIRS: [number, number][] = [[0, -1], [0, 1], [-1, -1], [-1, 0], [1, -1], [1, 0]];
 const ODD_ROW_DIRS: [number, number][] = [[0, -1], [0, 1], [-1, 0], [-1, 1], [1, 0], [1, 1]];
 
+/** 一个格子周围 6 个位置的（行, 列），版图外的位置也算在里面 */
+function around(h: { row: number; col: number }): [number, number][] {
+    const dirs = h.row % 2 === 0 ? EVEN_ROW_DIRS : ODD_ROW_DIRS;
+    return dirs.map(([dr, dc]) => [h.row + dr, h.col + dc]);
+}
+
 /** 一个格子的所有邻居（陆地和河流都算），地图外的不算 */
 export function neighbors(geo: MapGeometry, id: HexId): HexId[] {
-    const h = geo.byId[id];
-    const dirs = h.row % 2 === 0 ? EVEN_ROW_DIRS : ODD_ROW_DIRS;
     const result: HexId[] = [];
-    for (const [dr, dc] of dirs) {
-        const n = hexId(h.row + dr, h.col + dc);
+    for (const [row, col] of around(geo.byId[id])) {
+        if (row < 0 || col < 0) continue; // 版图外
+        const n = hexId(row, col);
         if (n in geo.byId) result.push(n);
     }
     return result;
@@ -157,17 +162,26 @@ export function groupHexes(ids: HexId[], linked: (a: HexId, b: HexId) => boolean
 
 /**
  * 从陆地格 from 出发，能架桥到哪些陆地格。桥要跨过河：
- * 对面那格和 from 不相邻，两格正好有 2 个共同邻居，而且这 2 个都是河流格
-  * （桥就架在这两个河流格中间那条边上）。
+ * 对面那格和 from 不相邻，两格周围正好有 2 个共同的位置，而且这 2 个都是河流格
+ * （桥就架在这两个河流格中间那条边上）。
+ * 版图边上：2 个共同位置里有一个在版图外、另一个是河流格，也能架（桥沿着版图边，比如大地图的 G1—I1）。
  * overLand 为真时（鼹鼠付工具建的桥），共同邻居是陆地也行
  */
 export function bridgeSpots(geo: MapGeometry, from: HexId, overLand = false): HexId[] {
-    const mine = neighbors(geo, from);
+    const key = ([row, col]: [number, number]) => `${row},${col}`;
+    const f = geo.byId[from];
+    const mine = around(f).map(key);
     const result: HexId[] = [];
     for (const h of geo.hexes) {
-        if (h.river || h.id === from || mine.includes(h.id)) continue;
-        const common = neighbors(geo, h.id).filter((n) => mine.includes(n));
-        if (common.length === 2 && (overLand || common.every((n) => geo.byId[n].river))) result.push(h.id);
+        if (h.river || h.id === from || mine.includes(key([h.row, h.col]))) continue;
+        const common = around(h).filter((cell) => mine.includes(key(cell)));
+        if (common.length !== 2) continue;
+        // 共同位置里在版图上的那几格（版图外的位置没有格子）
+        const onMap = common.filter(([row, col]) => row >= 0 && col >= 0).map(([row, col]) => geo.byId[hexId(row, col)]).filter((x) => x !== undefined);
+        const ok = onMap.length === 2
+            ? overLand || onMap.every((n) => n.river)
+            : onMap.length === 1 && onMap[0].river; // 版图边上：另一边是版图外，这一边要是河
+        if (ok) result.push(h.id);
     }
     return result;
 }

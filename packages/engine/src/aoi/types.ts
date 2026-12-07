@@ -5,7 +5,7 @@
 // 所有类型都必须能直接 JSON 序列化：不用 class、Map、Set、Date。
 // ============================================================
 
-export const CONTRACT_VERSION = 28;
+export const CONTRACT_VERSION = 35; // 27、28 在分支 feat/bot-handicap 上（电脑的开关和强度）
 
 // ---------- 基础 ----------
 
@@ -573,9 +573,26 @@ export interface GameState {
 
 // ---------- 待决策（可能不是当前行动的玩家来做） ----------
 
+/**
+ * 几份"顺序自己定、但不能混着做"的奖励里的一份（宫殿板块 15）。
+ * set 是这几份奖励共同的编号，part 是其中哪一份。
+ * started：这一份已经开始做了（比如建了或放弃了第 1 座桥）。做完或放弃之前，别的决策（同一个 set 里别的份也一样）都不能动
+ */
+export interface DecisionPack {
+    set: string;
+    part: RewardPackage;
+    started?: boolean;
+}
+
 interface DecisionBase {
     id: string;
     seat: Seat;
+    pack?: DecisionPack;
+    /**
+     * 同一批的几个决策（编号只差最后的序号：几次"学科前进 1 级"、宫殿板块 15 的 2 座桥）里已经做了（或放弃了）一个，
+     * 剩下的标上 begun：这一批做完之前，别的决策都不能动（decisionGroup）
+     */
+    begun?: true;
 }
 
 export type Decision =
@@ -587,8 +604,18 @@ export type Decision =
  *      * tunneled：已经挖过一次隧道了（鼹鼠），剩下的铲子不能再挖；
      * freeWorkshop：建工坊不花钱，已经是家园地形的格子也能直接建（蜥蜴组成城市以后的那一次改造并建造）
      */
-    // built：这次免费铲子已经在前面一格建过工坊了（剩下的铲子不能再建，但还能付工具改到家园地形）
-    | (DecisionBase & { kind: "spades"; spades: number; canBuild: boolean; flown?: boolean; tunneled?: boolean; freeWorkshop?: boolean; built?: boolean })
+    /**
+     * 免费铲子的顺序（不管铲子从哪来）：
+     *  - 先用在一格上，朝家园地形改。行动阶段的铲子（canBuild）缺的可以付工具买，也可以不买，停在中间的地形；
+     *    开局、轮末奖励的铲子不能买
+     *  - 这一格改成家园地形以后还有多的铲子，才能用到下一格：下一格只能改造，不能买铲子；也改成家园地形了还有多的，再下一格。
+     *    一格没改到家园地形，没用的铲子作废
+     *  - 行动阶段的铲子：多的都用完（或放弃）以后，才决定要不要在第一格建工坊。没有多的铲子时，建不建在第一格那一步就选了
+     * canBuild：行动阶段的铲子，能建工坊、能买缺的铲子；开局、轮末奖励的铲子是 false。
+     * firstHex：第一格（改成家园地形以后还有多的铲子才记）。带 firstHex、spades 大于 0：多的铲子用在别的格子；
+     * 带 firstHex、spades 为 0：只剩"要不要在 firstHex 建工坊"，回应 { hex: firstHex, build: true } 或者 skip
+     */
+    | (DecisionBase & { kind: "spades"; spades: number; canBuild: boolean; firstHex?: HexId; flown?: boolean; tunneled?: boolean; freeWorkshop?: boolean })
     | (DecisionBase & { kind: "bridge"; neutral?: true })   // 建桥；neutral：建的是白桥（创新板块"老桥"），不占名额
     | (DecisionBase & { kind: "scienceLevels"; levels: number })    // 选科学轨前进
     | (DecisionBase & { kind: "competency"; options: CompetencyId[] })  // 选能力板块
@@ -603,7 +630,6 @@ export type Decision =
      * 宫殿板块 16 的行会；开局时奥马尔的塔（neutral：中立建筑，不从规划板上拿）、僧侣的大学。开局放的不能放弃
      */
     | (DecisionBase & { kind: "placeBuilding"; structure: StructureType; neutral?: boolean })
-    | (DecisionBase & { kind: "rewardOrder"; rewards: RewardPackage[] }) // 几份奖励按什么顺序拿（宫殿板块 15）
     /** 未来人开局：3 块收入板块分给第 2、4、6 轮，两块利润板块各选一面 */
     | (DecisionBase & { kind: "futuristSetup" })
     /** 蜻蜓人拿了普通能力板块：选一块专属能力板块；同时在 discipline（那块普通能力板块所在的学科）前进 1 级、拿 1 本这种颜色的书 */
@@ -637,7 +663,6 @@ export type DecisionChoice =
     | { kind: "neutralBuilding"; skip: true } // 不放（之后也不能再放）
     | { kind: "placeBuilding"; hex: HexId }
     | { kind: "placeBuilding"; skip: true }
-    | { kind: "rewardOrder"; next: RewardPackage } // 下一份拿哪个
     | { kind: "swapTower"; tower: HexId; guild: HexId } // tower 上的塔和 guild 上的行会对调
     | { kind: "swapTower"; skip: true }
     /** income：依次是放在第 2、4、6 轮旁边的收入板块（3 种各一块） */

@@ -1,6 +1,6 @@
 import "./aoi.css";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { getLegalMoves, validateMove, type GameState, type HexId, type Move, type Seat } from "@aoi/engine/aoi";
+import { decisionRun, getLegalMoves, validateMove, type GameState, type HexId, type Move, type Seat } from "@aoi/engine/aoi";
 import { HEX_KINDS, NO_MENU, innovationTiles, menuTargets, type MenuState } from "./actionMenu.ts";
 import { ActionPanel, StatusLine } from "./ActionPanel.tsx";
 import { ActionRow } from "./ActionRow.tsx";
@@ -14,6 +14,7 @@ import { InnovationBoard } from "./InnovationBoard.tsx";
 import { MapBoard } from "./MapBoard.tsx";
 import { NeutralPanel, NeutralSlot } from "./NeutralPanel.tsx";
 import { boardLabels, mapGeometry, reachableEmpty } from "./mapView.ts";
+import { decisionKey, focusedState, type DecisionFocus } from "./decisions.ts";
 import { decisionTargets, passChoices, powerPlans } from "./options.ts";
 import { PlayerBoard } from "./PlayerBoard.tsx";
 import { PlayContext, type BookMove, type PlayCtx } from "./specials.tsx";
@@ -71,7 +72,18 @@ interface Props {
  *   游戏结束时：终局计分表盖在最上面
  * 预览页、本地试玩、联机共用这一个组件：预览页没有 send；本地试玩的 send 交给浏览器里的引擎；联机的 send 发给服务器
  */
-export function Table({ state, name, me, actAs, send, sendSeq, log, notice, onCloseNotice, tools, more, meLabel, offline, lobbyLink = true }: Props) {
+export function Table({ state: real, name, me, actAs, send, sendSeq, log, notice, onCloseNotice, tools, more, meLabel, offline, lobbyLink = true }: Props) {
+    // 同一个人的几个待决定并列，可以挑先做哪个：记住操作的人点了哪个（focus）。
+    // 把它挪到队列最前面以后的局面叫 state，下面各块（地图高亮、学科板、板块区、行动面板）都照它画；
+    // 发出去的回应带着决定的编号，引擎认并列里的任意一个，所以不用另外告诉引擎
+    const [focus, setFocus] = useState<DecisionFocus | null>(null);
+    const state = useMemo(() => focusedState(real, focus), [real, focus]);
+    const queue = useMemo(() => decisionRun(real), [real]);
+    const choosing = queue.length > 1;
+    useEffect(() => {
+        if (!choosing) setFocus(null);   // 没得挑了：下次再有并列的决定，从第一个开始
+    }, [choosing]);
+
     const geo = mapGeometry(state.options.mapId);
     const labels = useMemo(() => boardLabels(geo), [geo]);
     const namer: Namer = { name, hex: (id) => labels[id] ?? id, diy: state.options.diyBalance === true };
@@ -220,6 +232,8 @@ export function Table({ state, name, me, actAs, send, sendSeq, log, notice, onCl
             legal={legal} menu={menu} onMenu={setMenu} sendSeq={seq}
             passing={passing && canAct} onPassing={(on) => { setPassing(on); setMenu(NO_MENU); }}
             onShowFinal={ended ? () => setShowFinal(true) : undefined}
+            onFocus={(d) => { setFocus({ id: d.id, key: decisionKey(d) }); setSelected(null); }}
+            queue={queue}
         />
     );
 

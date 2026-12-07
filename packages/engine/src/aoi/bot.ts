@@ -107,13 +107,12 @@ function pickWithSwitches(state: GameState, seat: Seat, moves: Move[], random: (
     };
 
     if (state.pending.length > 0) {
-        const d = state.pending[0];
-        // 无视资源：要扣分的吸能不吸
-        if (d.kind === "leech" && free.resources === true && d.vpCost > 0) {
-            const decline = moves.find((m) => m.t === "decide" && m.choice.kind === "leech" && !m.choice.accept);
-            if (decline !== undefined) return decline;
-        }
-        const useful = moves.filter((m) => !isDecline(m));
+        // 无视资源：要扣分的吸能不吸（对这些吸能来说"不要"才是该选的）。
+        // 同一个人的几个决定是并列的，moves 里可能有好几个决定的选项，所以按决定的编号认，不能只看队列第一个
+        const paidLeech = new Set(free.resources === true
+            ? state.pending.filter((d) => d.seat === seat && d.kind === "leech" && d.vpCost > 0).map((d) => d.id)
+            : []);
+        const useful = moves.filter((m) => (m.t === "decide" && m.choice.kind === "leech" && paidLeech.has(m.id) ? !m.choice.accept : !isDecline(m)));
         const pool = useful.length > 0 ? useful : moves;
         const withBuild = pool.filter((m) => m.t === "decide" && m.choice.kind === "spades" && "build" in m.choice && m.choice.build);
         return any(preferNearOthers(withBuild.length > 0 ? withBuild : pool));

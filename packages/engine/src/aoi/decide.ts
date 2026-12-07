@@ -13,7 +13,7 @@ import { applyLeech, validateLeech } from "./leech.js";
 import { payFlight, validateFlight } from "./flight.js";
 import { payTunnel, tunnelTools, validateTunnel } from "./tunnel.js";
 import { applyNeutralBuilding, validateNeutralBuilding } from "./neutral.js";
-import { applyPlaceBuilding, applyRewardOrder, validatePlaceBuilding, validateRewardOrder } from "./palace.js";
+import { applyPlaceBuilding, validatePlaceBuilding } from "./palace.js";
 import { isInReach } from "./reach.js";
 import { addBundles, negateBundle, payResources } from "./resources.js";
 import { applyScienceLevels, validateScienceLevels } from "./science.js";
@@ -28,11 +28,98 @@ import type {
     Decision, DecisionChoice, Discipline, GameEvent, GameState, HexId, PlayerState, ResourceBundle, RuleError, Seat, Structure,
 } from "./types.js";
 
-/** 回应决策之前的通用检查：游戏没结束、id 对得上（防止回应一个已经过去的决策）、种类对得上 */
-export function validateDecide(state: GameState, seat: Seat, id: string, choice: DecisionChoice): RuleError | null {
-    if (state.phase === "ended") return "game-over";
+// ---------- 同一个人的几个决策并列：自己挑先做哪个 ----------
+
+/**
+ * 队列最前面、属于同一个人、连在一起的那几个决策。规则上它们没有先后，由这个人自己定先做哪个。
+ * 开局阶段（选组合、轮抽、放初始工坊……）还是按顺序一个个来，只有第一个
+ */
+export function decisionRun(state: GameState): Decision[] {
+    const first = state.pending[0];
+    if (first === undefined) return [];
+    if (state.phase === "setup") return [first];
+    const end = state.pending.findIndex((d) => d.seat !== first.seat);
+    return end === -1 ? state.pending : state.pending.slice(0, end);
+}
+
+/**
+ * 这一次免费铲子做到一半了：第一格已经改成家园地形、还有多的铲子没用（带 firstHex），
+ * 或者铲子都用完了、只剩建不建工坊（spades 为 0：第一格建不建，蜥蜴的免费工坊）。刚拿到、还没动过的不算
+ */
+export function spadesInProgress(d: Decision): boolean {
+    return d.kind === "spades" && (d.firstHex !== undefined || d.spades === 0);
+}
+
+/**
+ * 这个决策属于一件已经开始、还没做完的事：
+ *  - 用到一半的免费铲子（spadesInProgress）
+ *  - 宫殿板块 15 已经开始的那一份里剩下的（pack.started）
+ *  - 同一批里已经做了一个，剩下的那几个（begun：几次"学科前进 1 级"做了一次……）
+ */
+export function decisionBusy(d: Decision): boolean {
+    return d.begun === true || d.pack?.started === true || spadesInProgress(d);
+}
+
+/**
+ * 现在能回应的决策。都还没开始：decisionRun 里的哪个都行，自己挑先做哪件。
+ * 有一件事开始了、还没做完（decisionBusy）：只能接着做它，做完或放弃之前别的都不能动。
+ * 宫殿板块 15 的三份奖励不能混着做，也是这一条管的
+ */
+export function decisionGroup(state: GameState): Decision[] {
+    const run = decisionRun(state);
+    const busy = run.filter(decisionBusy);
+    return busy.length > 0 ? busy : run;
+}
+
+/**
+ * 把编号是 id 的决策挪到队列最前面（别的顺序不变）。它现在不能回应（不在 decisionGroup 里）返回 null。
+ * 各种决策自己的检查、执行都只看队列第一个，所以先挪到最前面再交给它们
+ */
+export function focusDecision(state: GameState, id: string): GameState | null {
+    const d = decisionGroup(state).find((x) => x.id === id);
+    if (d === undefined) return null;
+    if (state.pending[0] === d) return state;
+    return { ...state, pending: [d, ...state.pending.filter((x) => x !== d)] };
+}
+
+/**
+ * 做完（或放弃）了一个带 pack 的决策以后：同一份奖励里还有剩下的（第 2 座桥、没用完的铲子），标成"已经开始"，
+ * 做完之前别的决策不能动
+ */
+export function startPack(state: GameState, pack: Decision["pack"]): GameState {
+    if (pack === undefined) return state;
+    const same = (d: Decision) => d.pack !== undefined && d.pack.set === pack.set && d.pack.part === pack.part && d.pack.started !== true;
+    if (!state.pending.some(same)) return state;
+    return { ...state, pending: state.pending.map((d) => (same(d) ? { ...d, pack: { ...d.pack!, started: true } } : d)) };
+}
+
+/** 同一批的决策：同一个人、同一种、编号只差最后的序号（…-level-0 和 …-level-1，…-bridges-1 和 …-bridges-2） */
+function sameBatch(a: Decision, b: Decision): boolean {
+    const batch = (id: string) => /^(.*)-\d+$/.exec(id)?.[1];
+    const key = batch(a.id);
+    return key !== undefined && a.id !== b.id && a.seat === b.seat && a.kind === b.kind && batch(b.id) === key;
+}
+
+/**
+ * 做完（或放弃）了一个决策以后：和它同一批的还有剩下的（几次学科前进里的下一次），标成"已经开始"（begun），
+ * 这一批做完之前别的决策不能动。开局阶段本来就是一个个来，不标
+ */
+export function startBatch(state: GameState, done: Decision | undefined): GameState {
+    if (done === undefined || state.phase === "setup") return state;
+    const rest = (d: Decision) => d.begun !== true && sameBatch(done, d);
+    if (!state.pending.some(rest)) return state;
+    return { ...state, pending: state.pending.map((d) => (rest(d) ? { ...d, begun: true as const } : d)) };
+}
+
+/**
+ * 回应决策之前的通用检查：游戏没结束、id 对得上（是现在能回应的决策里的一个，防止回应一个已经过去的决策）、种类对得上。
+ * 回应的不是队列第一个时，先把它挪到最前面再检查
+ */
+export function validateDecide(original: GameState, seat: Seat, id: string, choice: DecisionChoice): RuleError | null {
+    if (original.phase === "ended") return "game-over";
+    const state = focusDecision(original, id);
+    if (state === null) return "invalid-choice";
     const d = state.pending[0];
-    if (d === undefined || d.id !== id) return "invalid-choice";
     if (d.kind !== choice.kind) return "bad-move";
     switch (choice.kind) {
         case "pickSet": return validatePickSet(state, seat, choice.set);
@@ -61,7 +148,6 @@ export function validateDecide(state: GameState, seat: Seat, id: string, choice:
                 return d.seat === seat ? null : "not-your-decision";
             }
             return validatePlaceBuilding(state, seat, choice.hex);
-        case "rewardOrder": return validateRewardOrder(state, seat, choice.next);
         case "swapTower":
             if ("skip" in choice) return d.seat === seat ? null : "not-your-decision";
             return validateSwapTower(state, seat, choice.tower, choice.guild);
@@ -78,7 +164,7 @@ export function validateDecide(state: GameState, seat: Seat, id: string, choice:
     }
 }
 
-/** 执行决策。调用前先用 validateDecide 检查 */
+/** 执行决策：回应的是队列第一个（applyMove 会先用 focusDecision 把选中的挪到最前面）。调用前先用 validateDecide 检查 */
 export function applyDecide(state: GameState, seat: Seat, choice: DecisionChoice): Applied {
     switch (choice.kind) {
         case "pickSet": return { state: applyPickSet(state, seat, choice.set), events: [] };
@@ -107,7 +193,6 @@ export function applyDecide(state: GameState, seat: Seat, choice: DecisionChoice
             if (state.phase === "setup") return { ...placed, state: continueSetup(placed.state) };
             return placed;
         }
-        case "rewardOrder": return applyRewardOrder(state, seat, choice.next);
         case "swapTower": return "skip" in choice ? applySkip(state) : applySwapTower(state, seat, choice.tower, choice.guild);
         case "chrono": return applyChrono(state, seat, "skip" in choice ? null : choice.hex);
         case "upgradeWorkshop": return "skip" in choice ? applySkip(state) : applyUpgradeWorkshop(state, seat, choice.hex);
@@ -185,7 +270,12 @@ function spadesSteps(free: number, distance: number, build: boolean, how: Spades
  *  - 只改造：use 把（不填就是能用的都用上），朝家园地形改几步，不付工具
  *  - toHome：不建工坊，缺的铲子付工具，直接改成家园地形（只有行动阶段的免费铲子能这样）
  *  - build：改成家园地形后顺带建一个工坊，缺的铲子付工具
- * 一格用不完的免费铲子留给下一格；一次免费铲子只能建一座工坊。
+ * 顺序（不管铲子从哪来）：
+ *  - 第一格：朝家园地形改。行动阶段的铲子（canBuild）缺的可以买（toHome、build），开局、轮末奖励的不能买。
+ *    没有多的铲子时，建不建就在这一步选；改成家园地形还有多的铲子时，这一步不能建（build），要等多的铲子用完
+ *  - 多的铲子（决策带 firstHex）：用在别的格子，只能改造，不能买铲子、不能建；那一格也改成家园地形了还有多的，再下一格
+ *  - 行动阶段的铲子都用完或放弃了（带 firstHex、spades 为 0）：只能回应"在 firstHex 建工坊"，或者 skip 不建
+ * 一格没改到家园地形（只用了几把，或者铲子不够）时，没用的铲子作废；一次免费铲子只能建一座工坊。
  * flight 为真时飞过去（宫殿板块 9），这次改造并建造已经飞过的不能再飞；
  * tunnel 为真时挖隧道过去（鼹鼠），只有行动阶段拿到的铲子能挖，一次改造并建造只能挖一次
  */
@@ -202,11 +292,20 @@ export function validateSpades(
     const occupied = occupiedError(state, seat, hex); // 有建筑，或者有别人的时间旅行板块
     if (occupied !== null) return occupied;
     const distance = terrainDistance(h.terrain, p.homeTerrain);
+    // 多的铲子都用完了：只剩在第一格建工坊（那一格当初怎么够着的不再查）
+    const lastBuild = d.firstHex !== undefined && d.spades === 0;
+    if (lastBuild && (!build || hex !== d.firstHex || flight || tunnel)) return "invalid-choice";
     // 已经是家园地形，铲子没地方用。蜥蜴的免费工坊要等铲子用掉或者放弃了（spades 为 0）才能直接建在家园地形上
-    if (distance === 0 && !(build && d.freeWorkshop === true && d.spades === 0)) return "invalid-choice";
+    if (distance === 0 && !lastBuild && !(build && d.freeWorkshop === true && d.spades === 0)) return "invalid-choice";
     // 蜥蜴的铲子已经用在别的格子上了，剩下的免费工坊只能建在家园地形上
     if (d.spades === 0 && distance > 0) return "invalid-choice";
     if (flight && tunnel) return "bad-move";
+    if (!lastBuild) {
+        // 第一格改成家园地形还有多的铲子：先把多的用完（或放弃），再决定建不建
+        if (d.firstHex === undefined && build && distance < d.spades) return "invalid-choice";
+        // 多的铲子用在别的格子：只能改造，不能建，不能另外买铲子
+        if (d.firstHex !== undefined && (build || how.toHome === true)) return "invalid-choice";
+    }
     if (how.use !== undefined) {
         if (build || how.toHome === true) return "bad-move";
         if (!Number.isInteger(how.use) || how.use < 1 || how.use > Math.min(d.spades, distance)) return "invalid-choice";
@@ -214,7 +313,7 @@ export function validateSpades(
     if (how.toHome === true) {
         if (build) return "bad-move";
         // 开局、轮末学科奖励的铲子不能另外买铲子
-        if (!d.canBuild && d.built !== true) return "invalid-choice";
+        if (!d.canBuild) return "invalid-choice";
     }
     if (tunnel) {
         if (state.phase !== "actions") return "invalid-choice"; // 开局、科学奖励的铲子不能挖隧道
@@ -225,7 +324,7 @@ export function validateSpades(
         if (d.flown === true) return "invalid-choice";
         const flightError = validateFlight(state, seat, hex);
         if (flightError !== null) return flightError;
-    } else if (!isInReach(state, seat, hex)) {
+    } else if (!lastBuild && !isInReach(state, seat, hex)) {
         return "not-in-reach";
     }
     const tools = tunnel ? { tools: tunnelTools(state, seat) } : {};
@@ -242,7 +341,9 @@ export function validateSpades(
 
 /**
   * 在 hex 用免费铲子，build 为真时顺带建工坊，flight 为真时飞过去，tunnel 为真时挖隧道过去。
- * 一格用不完的铲子排成新的决策，留给下一格；下一格只能改造，不能再建工坊（飞过了不能再飞，挖过了不能再挖）。
+ * 这一格改成家园地形了，多的铲子才排成新的决策留给下一格（不然作废）；下一格只能改造（飞过了不能再飞，挖过了不能再挖）。
+ * 行动阶段的铲子：多的都用完以后，第一格还能建工坊的话，排一个"要不要在第一格建工坊"的决策（spadesBuildQuestion）。
+ * 第一格没有多的铲子时不排：建不建在第一格那一步就选了。
  */
 export function applySpades(
     state: GameState, seat: Seat, hex: HexId, build: boolean, flight = false, tunnel = false, how: SpadesHow = {},
@@ -286,19 +387,26 @@ export function applySpades(
         rest = [...dug.decisions, ...rest];
     }
 
-    // 一格用不完的铲子留给下一格：这一格没建工坊的话下一格还能建，建过了就不能再建。
+    // 这一格改成家园地形了，多的铲子才能用到下一格；没改到家园地形，没用的作废
+    const left = steps < distance ? 0 : d.spades - used;
+    // 第一格：改成家园地形以后还有多的铲子才记。多的铲子都用完以后，问要不要在这一格建工坊。
+    // （没有多的铲子时，建不建在这一步就选了：build 是建，只改造、toHome 是不建，不用再问）
+    const firstHex = d.firstHex ?? (left > 0 ? hex : undefined);
     // 蜥蜴的那一次：先用铲子（或者放弃铲子），再放免费工坊。用铲子的这一格可以顺带建；
     // 没建的话免费工坊留着（spades 为 0），可以建在可达范围内任意一格家园地形上
-    const left = d.spades - used;
     const keepWorkshop = d.freeWorkshop === true && !build;
     const { freeWorkshop: _free, ...base } = d;
-    const pending: Decision[] = left > 0 || keepWorkshop
-        ? [{
-            ...base, id: `${d.id}-rest`, spades: left, canBuild: d.canBuild && !build,
-            ...(keepWorkshop ? { freeWorkshop: true } : {}),
-            ...(build ? { built: true } : {}), ...(flight ? { flown: true } : {}), ...(tunnel ? { tunneled: true } : {}),
-        }, ...rest]
-        : rest;
+    const marks = {
+        ...(firstHex !== undefined ? { firstHex } : {}), ...(flight ? { flown: true } : {}), ...(tunnel ? { tunneled: true } : {}),
+    };
+    let next: Decision | null = null;
+    if (left > 0 || keepWorkshop) {
+        next = { ...base, id: `${d.id}-rest`, spades: left, ...(keepWorkshop ? { freeWorkshop: true } : {}), ...marks };
+    } else if (!build && firstHex !== undefined) {
+        const empty = firstHex === hex || state.hexes[firstHex].structure === null;
+        next = spadesBuildQuestion({ ...base, ...marks }, empty, player);
+    }
+    const pending: Decision[] = next === null ? rest : [next, ...rest];
     return {
         state: {
             ...state,
@@ -312,11 +420,26 @@ export function applySpades(
 }
 
 /**
+ * 多的铲子都用完（或放弃）以后：要不要在第一格建工坊。只有行动阶段的铲子（canBuild）才问。
+ * 第一格（d.firstHex：改成家园地形以后还有多的铲子才记）还空着、规划板上还有工坊时才问；都不满足返回 null。
+ * 付不付得起留到回应时再查（按钮上会写原因）
+ */
+function spadesBuildQuestion(d: Extract<Decision, { kind: "spades" }>, empty: boolean, p: PlayerState): Decision | null {
+    if (d.firstHex === undefined || !d.canBuild || !empty || p.buildingsLeft.workshop === 0) return null;
+    return { ...d, id: `${d.id}-build`, spades: 0 };
+}
+
+/**
  * 放弃免费铲子。蜥蜴那一次还没用铲子时，放弃的只是铲子：免费工坊留着，接着在家园地形上放（spades 为 0 的决策）；
+ * 放弃的是多的那几把（第一格已经改成家园地形了）：行动阶段的铲子接着问要不要在第一格建工坊；
  * 别的情况和 applySkip 一样，整个决策移出队列
  */
 export function applySkipSpades(state: GameState): Applied {
     const d = state.pending[0];
+    if (d.kind === "spades" && d.firstHex !== undefined && d.spades > 0) {
+        const question = spadesBuildQuestion(d, state.hexes[d.firstHex].structure === null, state.players[d.seat]);
+        if (question !== null) return { state: { ...state, pending: [question, ...state.pending.slice(1)] }, events: [] };
+    }
     if (d.kind === "spades" && d.freeWorkshop === true && d.spades > 0 && d.canBuild) {
         return { state: { ...state, pending: [{ ...d, id: `${d.id}-rest`, spades: 0 }, ...state.pending.slice(1)] }, events: [] };
     }

@@ -9,7 +9,7 @@ import {
 } from "@aoi/engine/aoi";
 import {
     BONUS_TILE_LABEL, BOOK_ACTION_LABEL, BOOK_NAME, CITY_TILE_LABEL, COMPETENCY_LABEL, CONVERSION_LABEL, DISCIPLINE_NAME,
-    DRAFT_CATEGORY_NAME, FUTURIST_INCOME_LABEL, FUTURIST_PROFIT_LABEL, INNOVATION_LABEL, LIBELLAS_TILE_LABEL, PALACE_TILE_EFFECT, PHASE_NAME, POWER_ACTION_LABEL, REWARD_PACKAGE_LABEL,
+    DRAFT_CATEGORY_NAME, FUTURIST_INCOME_LABEL, FUTURIST_PROFIT_LABEL, INNOVATION_LABEL, LIBELLAS_TILE_LABEL, PALACE_TILE_EFFECT, PHASE_NAME, POWER_ACTION_LABEL,
     STRUCTURE_NAME, TERRAIN_NAME, factionName, innovationLabel,
 } from "./labels.ts";
 
@@ -71,6 +71,7 @@ const REASON: Record<string, string> = {
     flight: "飞行",
     specialAction: "特殊行动",
     income: "收入",
+    scienceIncome: "学科 9 级收入",
     bookColor: "选书",
     powerAction: "能量行动",
     bookAction: "书本行动",
@@ -165,6 +166,11 @@ export function describeDecision(d: Decision, name: (seat: Seat) => string): str
         case "leech":
             return `${name(d.from)}在旁边建造：可以获得 ${d.power} 点能量，扣 ${d.vpCost} 分`;
         case "spades":
+            // 第一格已经改成家园地形了：多的铲子用在别的格子；行动阶段的铲子都用完了再问建不建
+            if (d.firstHex !== undefined) {
+                if (d.spades === 0) return "铲子都用完了：决定要不要在第一格建工坊";
+                return `还多 ${d.spades} 把免费铲子，可以用在别的格子（只能改造）${d.canBuild ? "；用完再决定要不要在第一格建工坊" : ""}`;
+            }
             if (d.spades === 0) return "免费建一座工坊（建在可达范围内的家园地形上，不花钱）";
             return `使用 ${d.spades} 把免费铲子${d.canBuild ? (d.freeWorkshop === true ? "，可以顺带建工坊（工坊不花钱）" : "，可以顺带建工坊") : ""}`;
         case "bridge": return d.id.startsWith("setup-bridge-") ? "河流守卫开局：免费建一座桥（用自己的桥），选择位置"
@@ -185,7 +191,6 @@ export function describeDecision(d: Decision, name: (seat: Seat) => string): str
         case "futuristSetup": return "未来人开局：3 块收入板块分给第 2、4、6 轮，两块利润板块各选一面朝上";
         case "libellasTile": return `蜻蜓人：选一块专属能力板块；同时${DISCIPLINE_NAME[d.discipline]}前进 1 级、拿 1 本${BOOK_NAME[d.discipline]}书`;
         case "chrono": return "放一个时间旅行板块：从供应区拿 1 个学者放上去，放在可达范围内一个空格子上";
-        case "rewardOrder": return `建宫殿的奖励：选下一份拿哪个（还剩：${d.rewards.map((r) => REWARD_PACKAGE_LABEL[r]).join("、")}）`;
         default: {
             // 穷尽检查：接口里新增了一种决策而这里没处理时，这一行会报类型错误
             const unhandled: never = d;
@@ -233,7 +238,10 @@ export function describeMove(m: Move, n: Namer, noPay = false): string {
                 case "draftPick": return `轮抽拿了${DRAFT_CATEGORY_NAME[c.item.category]}：${draftItemName(c.item)}`;
                 case "initialWorkshop": return c.tower === true ? `在 ${n.hex(c.hex)} 放中立塔` : `在 ${n.hex(c.hex)} 放初始工坊`;
                 case "leech": return c.accept ? "接受吸能" : "不要这次吸能";
-                case "spades": return "skip" in c ? "不用免费铲子" : `${c.flight ? "飞过去，" : c.tunnel ? "挖隧道过去，" : ""}用免费铲子改造 ${n.hex(c.hex)}${c.build ? "并建工坊" : c.toHome ? "（付工具改成家园地形）" : c.use !== undefined ? `（用 ${c.use} 把）` : ""}`;
+                case "spades":
+                    // 多的铲子都用完以后的那一步（决策编号以 -build 结尾）：在第一格建工坊，或者不建
+                    if (m.id.endsWith("-build")) return "skip" in c ? "不建工坊" : `在 ${n.hex(c.hex)} 建工坊`;
+                    return "skip" in c ? "不用免费铲子" : `${c.flight ? "飞过去，" : c.tunnel ? "挖隧道过去，" : ""}用免费铲子改造 ${n.hex(c.hex)}${c.build ? "并建工坊" : c.toHome ? "（付工具改成家园地形）" : c.use !== undefined ? `（用 ${c.use} 把）` : ""}`;
                 case "bridge": return "skip" in c ? "放弃建桥" : `在 ${n.hex(c.a)} 和 ${n.hex(c.b)} 之间建桥`;
                 case "scienceLevels": return "skip" in c ? "放弃学科前进" : `选学科：${DISCIPLINE_NAME[c.discipline]}`;
                 case "bookColor": return `选书：${describeBundle({ books: c.books })}`;
@@ -242,7 +250,6 @@ export function describeMove(m: Move, n: Namer, noPay = false): string {
                 case "cityTile": return `拿城市板块「${CITY_TILE_LABEL[c.tile] ?? c.tile}」`;
                 case "neutralBuilding": return "skip" in c ? "不放中立建筑" : `在 ${n.hex(c.hex)} 放中立建筑`;
                 case "placeBuilding": return "skip" in c ? "不放建筑" : `在 ${n.hex(c.hex)} 放下建筑`;
-                case "rewardOrder": return `先拿：${REWARD_PACKAGE_LABEL[c.next]}`;
                 case "swapTower": return "skip" in c ? "不对调" : `把 ${n.hex(c.tower)} 的塔和 ${n.hex(c.guild)} 的行会对调`;
                 case "futuristSetup": return `摆板块：${futuristSetupText(c.income, c.profit30, c.profit40)}`;
                 case "libellasTile": return `拿专属能力板块「${LIBELLAS_TILE_LABEL[c.tile].short}」`;

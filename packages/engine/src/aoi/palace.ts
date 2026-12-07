@@ -1,7 +1,7 @@
 // 宫殿板块的效果（M3-2）。数据在 content/palaceTiles.ts。
 //  - 宫殿建好以后才生效：activePalace
 //  - 建宫殿时的奖励：palaceBonus。固定组合开局是"升级宫殿 → 选宫殿板块"时给，轮抽开局是升级宫殿时给
-//  - 两种新决策：placeBuilding（宫殿板块 16 放行会）、rewardOrder（宫殿板块 15 三份奖励的顺序）
+//  - 决策 placeBuilding（宫殿板块 16 放行会）；宫殿板块 15 的三份奖励直接排成决策，带 pack（不能混着做）
 // 特殊行动在 specialActions.ts，pass 在 pass.ts，行动得分在 roundScore.ts，组城条件在 city.ts。
 import { occupiedError } from "./chrono.js";
 import { ALL_CITY_TILE_IDS } from "./content/cityTiles.js";
@@ -49,7 +49,16 @@ export function palaceBonus(state: GameState, seat: Seat): Applied {
     // 宫殿板块 20（过去与未来扩展）：任选学科一共前进几级，一次 1 级分开选
     for (let i = 0; i < (def.bonusLevels ?? 0); i++) next.push({ id: `${id}-level-${i}`, seat, kind: "scienceLevels", levels: 1 });
     if (def.bonusExtra === "guildAnywhere") next.push({ id, seat, kind: "placeBuilding", structure: "guild" });
-    if (def.bonusExtra === "spadesBridgesBooks") next.push({ id, seat, kind: "rewardOrder", rewards: ["spades", "bridges", "books"] });
+    if (def.bonusExtra === "spadesBridgesBooks") {
+        // 宫殿板块 15：三份奖励直接排上，先做哪一份由玩家自己挑（同一个人的决策并列）；
+        // pack 管着"不能混着做"：开始了一份，做完或放弃之前别的两份不能动（decide.ts 的 decisionGroup）
+        for (const part of REWARD_PACKAGES) {
+            const reward = rewardPackage(player, seat, `${id}-${part}`, part);
+            player = reward.player;
+            events.push(...reward.events);
+            next.push(...reward.decisions.map((d) => ({ ...d, pack: { set: id, part } })));
+        }
+    }
     let after: GameState = {
         ...state, players: state.players.map((q) => (q.seat === seat ? player : q)), pending: [...next, ...state.pending],
     };
@@ -109,9 +118,12 @@ export function applyPlaceBuilding(state: GameState, seat: Seat, hex: HexId): Ap
     };
 }
 
-// ---------- 决策：几份奖励按什么顺序拿 ----------
+// ---------- 宫殿板块 15 的三份奖励 ----------
 
-/** 一份奖励：要排的决策；书直接拿，颜色另外选 */
+/** 三份奖励，按排进队列的顺序 */
+const REWARD_PACKAGES: readonly RewardPackage[] = ["spades", "bridges", "books"];
+
+/** 一份奖励：要排的决策；书直接拿，颜色另外选（2 本任选，可以同一学科） */
 function rewardPackage(player: PlayerState, seat: Seat, id: string, reward: RewardPackage) {
     if (reward === "spades") {
         return { player, decisions: [{ id, seat, kind: "spades", spades: 2, canBuild: true }] as Decision[], events: [] as GameEvent[] };
@@ -124,44 +136,6 @@ function rewardPackage(player: PlayerState, seat: Seat, id: string, reward: Rewa
         player: gainResources(player, books).player,
         decisions: [{ id, seat, kind: "bookColor", count: 2 }] as Decision[],
         events: [{ type: "resources", seat, delta: books, reason: "palaceBonus" }] as GameEvent[],
-    };
-}
-
-export function validateRewardOrder(state: GameState, seat: Seat, next: RewardPackage): RuleError | null {
-    const d = state.pending[0];
-    if (d === undefined || d.kind !== "rewardOrder") return "wrong-phase";
-    if (d.seat !== seat) return "not-your-decision";
-    if (!d.rewards.includes(next)) return "invalid-choice";
-    return null;
-}
-
-/**
- * 选下一份奖励：这一份的决策排在最前面，做完以后再选下一份（规则：一份做完才能开始下一份）。
- * 只剩一份时不用再选，直接排上。调用前先用 validateRewardOrder 检查
- */
-export function applyRewardOrder(state: GameState, seat: Seat, next: RewardPackage): Applied {
-    const d = state.pending[0];
-    if (d.kind !== "rewardOrder") throw new Error("队列第一个不是选奖励顺序");
-    const rest = d.rewards.filter((r) => r !== next);
-    const first = rewardPackage(state.players[seat], seat, `${d.id}-${next}`, next);
-    let { player } = first;
-    const decisions = [...first.decisions];
-    const events = [...first.events];
-    if (rest.length === 1) {
-        const last = rewardPackage(player, seat, `${d.id}-${rest[0]}`, rest[0]);
-        player = last.player;
-        decisions.push(...last.decisions);
-        events.push(...last.events);
-    } else if (rest.length > 1) {
-        decisions.push({ id: `${d.id}-rest`, seat, kind: "rewardOrder", rewards: rest });
-    }
-    return {
-        state: {
-            ...state,
-            players: state.players.map((q) => (q.seat === seat ? player : q)),
-            pending: [...decisions, ...state.pending.slice(1)],
-        },
-        events,
     };
 }
 

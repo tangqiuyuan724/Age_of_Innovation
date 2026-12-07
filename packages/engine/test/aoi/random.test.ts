@@ -49,6 +49,9 @@ function tokens(p: PlayerState, diy: boolean): number {
 
 /** 每一步之后都要成立的事。出错时抛出的信息里写着是哪一条 */
 function checkInvariants(state: GameState, label: string) {
+    // 回应决策是按编号找的（同一个人的几个决策并列，可以挑着做），队列里不能有两个编号一样的
+    const pendingIds = state.pending.map((d) => d.id);
+    expect(new Set(pendingIds).size, `${label}：队列里有编号一样的决策：${pendingIds.join("、")}`).toBe(pendingIds.length);
     for (const p of state.players) {
         const who = `${label} 座位 ${p.seat}`;
         for (const [name, n] of Object.entries({ coins: p.coins, tools: p.tools, scholars: p.scholars, keys: p.keys, vp: p.vp })) {

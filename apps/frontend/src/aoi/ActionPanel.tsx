@@ -1,15 +1,16 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
-    DISCIPLINES, FUTURIST_INCOME_IDS, FUTURIST_INCOME_ROUNDS, FUTURIST_PROFIT30, FUTURIST_PROFIT40, bridgeOptions, canPlaceSetupTower, chronoLeft, chronoOptions, canPlaceSetupWorkshop, swapTowerOptions, upgradeWorkshopOptions, validateMove,
+    DISCIPLINES, FUTURIST_INCOME_IDS, FUTURIST_INCOME_ROUNDS, FUTURIST_PROFIT30, FUTURIST_PROFIT40, bridgeOptions, canPlaceSetupTower, chronoLeft, chronoOptions, canPlaceSetupWorkshop, decisionGroup, decisionRun, swapTowerOptions, upgradeWorkshopOptions, validateMove,
     type Decision, type DecisionChoice, type Discipline, type FuturistIncomeId, type FuturistProfit30, type FuturistProfit40,
     type GameState, type HexId, type Move, type Seat,
 } from "@aoi/engine/aoi";
 import { MyTurn } from "./ActionMenu.tsx";
 import { BookStepper } from "./ActionRow.tsx";
 import type { MenuState } from "./actionMenu.ts";
+import { decisionTabs } from "./decisions.ts";
 import { describeDecision } from "./describe.ts";
 import { winnerText } from "./FinalScoreSheet.tsx";
-import { FUTURIST_INCOME_LABEL, FUTURIST_PROFIT_LABEL, LIBELLAS_TILE_LABEL, REWARD_PACKAGE_LABEL, reasonText } from "./labels.ts";
+import { FUTURIST_INCOME_LABEL, FUTURIST_PROFIT_LABEL, LIBELLAS_TILE_LABEL, reasonText } from "./labels.ts";
 import { Art } from "./pieces.tsx";
 
 interface Props {
@@ -31,6 +32,10 @@ interface Props {
     onPassing: (on: boolean) => void;
     /** 游戏结束后重新打开终局计分表 */
     onShowFinal?: () => void;
+    /** 同一个人的几个待决定并列：操作的人点了其中一个，要先做它（Table 记着，再把它挪到队列最前面） */
+    onFocus?: (d: Decision) => void;
+    /** 并列的那几个决定原来的排队顺序（state 里选中的那个已经挪到最前面了；按钮要照原来的顺序摆，点了不乱跳） */
+    queue?: Decision[];
 }
 
 /** 现在要等 actor 做事吗（轮到 TA 行动，或者第一个决定是 TA 的） */
@@ -81,7 +86,7 @@ export function StatusLine({ state, actor, name, send, last }: {
  * 轮到自己时是行动列表（ActionMenu.tsx），有人在等决定时是这个决定的说明和选项，轮到别人时写在等谁。
  * 地图格子、行动格、学者格、板块也可以直接在桌面上点
  */
-export function ActionPanel({ state, actor, name, hexName, send, legal, sendSeq, menu, onMenu, passing, onPassing, onShowFinal }: Props) {
+export function ActionPanel({ state, actor, name, hexName, send, legal, sendSeq, menu, onMenu, passing, onPassing, onShowFinal, onFocus, queue }: Props) {
     const d = state.pending[0];
     const turn = state.turn;
     const mine = isMine(state, actor, send);
@@ -96,13 +101,17 @@ export function ActionPanel({ state, actor, name, hexName, send, legal, sendSeq,
             </>
         );
     } else if (d !== undefined) {
-        const waiting = state.pending.length - 1;
+        // 同一个人连在一起的几个决定并列（开局阶段只有第一个）；排在它们后面的是别人的
+        const run = queue !== undefined && queue.length > 0 ? queue : decisionRun(state);
+        const others = state.pending.length - run.length;
         body = (
             <>
+                {mine && run.length > 1 && <DecisionTabs run={run} open={decisionGroup(state)} current={d} onFocus={onFocus} />}
                 <p className="prompt-text">
                     <strong>{name(d.seat)}</strong>
                     {mine ? "：" : " 正在决定："}{describeDecision(d, name)}
-                    {waiting > 0 && <span className="prompt-queue">后面还有 {waiting} 个决定</span>}
+                    {!mine && run.length > 1 && <span className="prompt-queue">TA 一共有 {run.length} 个决定要做</span>}
+                    {others > 0 && <span className="prompt-queue">后面还有别人的 {others} 个决定</span>}
                 </p>
                 {mine && <DecisionControls state={state} d={d} hexName={hexName} send={send!} />}
             </>
@@ -161,7 +170,34 @@ function DecisionControls({ state, d, hexName, send }: {
                 </span>
             );
         case "spades":
-            return <span className="prompt-buttons">{hint(d.spades === 0 ? "在地图上点一个亮框的家园地形格子，免费建工坊" : `在地图上点一个亮框格子${d.canBuild ? (d.freeWorkshop === true ? "，可以顺带建工坊（工坊不花钱）；只改造不建，或者放弃铲子，接着还能把免费工坊建在家园地形上" : "，可以顺带建工坊") : ""}${d.spades > 1 ? "；每格可以只用几把，剩下的留给下一格" : ""}`)}{option("skip", { kind: "spades", skip: true }, d.freeWorkshop === true ? (d.spades > 0 ? "放弃铲子" : "不建工坊") : "放弃")}</span>;
+            if (d.firstHex !== undefined) {
+                // 第一格已经改成家园地形了：多的铲子用在别的格子；行动阶段的铲子都用完了，就问要不要在第一格建工坊
+                if (d.spades === 0) {
+                    return (
+                        <span className="prompt-buttons">
+                            {hint(`铲子都用完了：要不要在 ${hexName(d.firstHex)} 建工坊？`)}
+                            {option("build", { kind: "spades", hex: d.firstHex, build: true }, "建工坊", true)}
+                            {option("skip", { kind: "spades", skip: true }, "不建")}
+                        </span>
+                    );
+                }
+                return (
+                    <span className="prompt-buttons">
+                        {hint(`还多 ${d.spades} 把铲子：在地图上点另一个亮框格子（只能改造，不能另外买铲子）${d.canBuild ? `。用完或者放弃以后，再决定要不要在 ${hexName(d.firstHex)} 建工坊` : ""}`)}
+                        {option("skip", { kind: "spades", skip: true }, "放弃多的铲子")}
+                    </span>
+                );
+            }
+            if (d.spades === 0) {
+                // 蜥蜴组成城市以后的免费工坊：铲子用掉或者放弃了
+                return <span className="prompt-buttons">{hint("在地图上点一个亮框的家园地形格子，免费建工坊")}{option("skip", { kind: "spades", skip: true }, "不建工坊")}</span>;
+            }
+            return (
+                <span className="prompt-buttons">
+                    {hint(`在地图上点一个亮框格子${!d.canBuild ? "" : d.freeWorkshop === true ? "，可以顺带建工坊（工坊不花钱）；只改造不建，或者放弃铲子，接着还能把免费工坊建在家园地形上" : "，可以顺带建工坊"}${d.spades > 1 ? `；先把一格改成家园地形，多的铲子才能用到下一格${d.canBuild ? "，全部用完再决定要不要在第一格建工坊" : ""}` : ""}`)}
+                    {option("skip", { kind: "spades", skip: true }, d.freeWorkshop === true ? "放弃铲子" : "放弃")}
+                </span>
+            );
         case "bridge": {
             // 能架的桥一般没几座，直接列成按钮；也可以在地图上点桥的一头
             const options = bridgeOptions(state, d.seat);
@@ -226,8 +262,6 @@ function DecisionControls({ state, d, hexName, send }: {
                 </span>
             );
         }
-        case "rewardOrder":
-            return <span className="prompt-buttons">{d.rewards.map((r) => option(r, { kind: "rewardOrder", next: r }, REWARD_PACKAGE_LABEL[r]))}</span>;
         case "pickSet":
         case "draftPick":
             return <span className="prompt-buttons">{hint("在左边选")}</span>;
@@ -281,6 +315,29 @@ function FuturistSetupPicker({ onDone }: {
                 <span className="fsetup-text">{FUTURIST_PROFIT_LABEL[profit40].short}</span>
             </div>
             <button type="button" className="btn btn-primary" onClick={() => onDone({ income, profit30, profit40 })}>确定</button>
+        </div>
+    );
+}
+
+/**
+ * 并列的待决定：一排按钮，点哪个先做哪个。来源相同、内容一样的合成一个。
+ * 有一件事做到一半（用到一半的铲子、宫殿板块 15 开始了的那一份、做了一次的几次学科前进）时，别的按钮都是灰的
+ */
+function DecisionTabs({ run, open, current, onFocus }: { run: Decision[]; open: Decision[]; current: Decision; onFocus?: (d: Decision) => void }) {
+    const tabs = decisionTabs(run, open, current);
+    return (
+        <div className="decision-tabs" role="tablist" aria-label="待决定，点一个先做">
+            <span className="decision-tabs-title">
+                {tabs.some((t) => t.locked) ? "这一件开始了，要做完（或者放弃）才能做灰的那几件：" : "这几件事先做哪件都行，点一个："}
+            </span>
+            {tabs.map((t) => (
+                <button
+                    key={t.key} type="button" role="tab" aria-selected={t.active} className={t.active ? "decision-tab on" : "decision-tab"}
+                    disabled={t.locked} title={t.lockedHint} onClick={() => onFocus?.(t.first)}
+                >
+                    {t.label}
+                </button>
+            ))}
         </div>
     );
 }
