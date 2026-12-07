@@ -1,14 +1,19 @@
 // 吸能：有人新建或升级了建筑，相邻的其他玩家可以获得能量，拿 N 点付 N-1 分。
+// 能拿几点看的是邻居自己挨着的建筑（能量值加起来），和新建、升级的那座是什么建筑没有关系。
+// 规则书：每次建造、每次升级各算一次。同一回合在同一格先建后升是两次，邻居可以吸两次（点数一样），
+// 第二次按第一次拿完以后的能量碗和分数算。
+// 谁和这一格相邻，按建造、升级那一刻的桥算：同一回合后来才建的桥不算（endturn.ts 把当时的桥传进来）。
 import { structurePower } from "./city.js";
 import { gainPower, leechOffer } from "./power.js";
 import { isAdjacent } from "./map.js";
 import { geometryOf } from "./reach.js";
 import type { Applied } from "./turn.js";
-import type { Decision, GameEvent, GameState, HexId, RuleError, Seat } from "./types.js";
+import type { Bridge, Decision, GameEvent, GameState, HexId, RuleError, Seat } from "./types.js";
 
 /**
  * builder 在 hex 建了东西：其他每位玩家和 hex 相邻的建筑，能量值加起来是多少。
  * 新建筑自己的能量值不算。没有相邻建筑的玩家不出现在结果里。
+ * 相邻按 state.bridges 算：要按"建造那一刻的桥"算时，传一份 bridges 换成当时那些桥的局面（leechDecisions 就是这样做的）。
  */
 export function leechAmounts(state: GameState, builder: Seat, hex: HexId): { seat: Seat; power: number }[] {
     const geo = geometryOf(state);
@@ -32,25 +37,81 @@ export function leechAmounts(state: GameState, builder: Seat, hex: HexId): { sea
 }
 
 /**
+ * seat 拿了一次能量以后，重新算他还没回应的吸能：后一次要按前一次拿完以后的能量碗和分数算。
+ *  - 一点都拿不到了：去掉，不再问
+ *  - 只能拿 1 点了（不用付分）：直接给，不再问
+ *  - 别的：能拿几点、付几分改成现在的
+ * 碗的余量和分数只会越拿越少，所以拿决策里现在的点数接着往下算就行
+ */
+function settleLeeches(state: GameState, seat: Seat): Applied {
+    const events: GameEvent[] = [];
+    let player = state.players[seat];
+    let pending = state.pending;
+    for (let again = true; again;) {
+        again = false;
+        const kept: Decision[] = [];
+        for (const d of pending) {
+            if (d.kind !== "leech" || d.seat !== seat) { kept.push(d); continue; }
+            const offer = leechOffer(d.power, player.power, player.vp);
+            if (offer === null) continue;
+            if (offer.vpCost === 0) {
+                player = { ...player, power: gainPower(player.power, offer.power).bowls };
+                events.push({ type: "leech", seat, from: d.from, power: offer.power, vpCost: 0, accepted: true });
+                again = true; // 碗又变了：前面算过的再算一遍
+                continue;
+            }
+            kept.push(offer.power === d.power && offer.vpCost === d.vpCost ? d : { ...d, ...offer });
+        }
+        pending = kept;
+    }
+    if (pending.length === state.pending.length && pending.every((d, i) => d === state.pending[i])) return { state, events };
+    return { state: { ...state, players: state.players.map((q) => (q.seat === seat ? player : q)), pending }, events };
+}
+
+/**
  * 从 hex 向邻居发起吸能。
  * 一点能量都拿不到的不发起；不用付分的（只拿 1 点）直接自动接受；其余排进待决策队列。
+ * nth：这一回合里这一格是第几次建造 / 升级（从 0 数）。同一格先建后升是两次，各发起一次：
+ * 第 1 次的决策编号和以前一样，第 2 次起后面加 -2、-3……，编号不重复。
+ * bridges：建造、升级那一刻版图上的桥（不传就是现在所有的桥），相邻按它算
  */
-export function leechDecisions(state: GameState, builder: Seat, hex: HexId): Applied {
+export function leechDecisions(
+    state: GameState, builder: Seat, hex: HexId, nth = 0, bridges: Bridge[] = state.bridges,
+): Applied {
     const events: GameEvent[] = [];
-    const pending: Decision[] = [...state.pending];
-    let players = state.players;
-    for (const { seat, power: offered } of leechAmounts(state, builder, hex)) {
-        const p = players[seat];
+    let next = state;
+    // 谁相邻按 bridges 算；能量碗、分数还是现在的
+    for (const { seat, power: offered } of leechAmounts({ ...state, bridges }, builder, hex)) {
+        const p = next.players[seat];
         const offer = leechOffer(offered, p.power, p.vp);
         if (offer === null) continue;
         if (offer.vpCost === 0) {
-            players = players.map((q) => (q.seat === seat ? { ...q, power: gainPower(q.power, offer.power).bowls } : q));
+            const gained = { ...p, power: gainPower(p.power, offer.power).bowls };
+            next = { ...next, players: next.players.map((q) => (q.seat === seat ? gained : q)) };
             events.push({ type: "leech", seat, from: builder, power: offer.power, vpCost: 0, accepted: true });
+            // 这一回合别的格子已经问过他、他还没回应的：碗变了，重新算
+            const settled = settleLeeches(next, seat);
+            next = settled.state;
+            events.push(...settled.events);
         } else {
-            pending.push({ id: `leech-${state.version}-${hex}-${seat}`, seat, kind: "leech", from: builder, ...offer });
+            const id = `leech-${state.version}-${hex}-${seat}${nth === 0 ? "" : `-${nth + 1}`}`;
+            next = { ...next, pending: [...next.pending, { id, seat, kind: "leech", from: builder, ...offer }] };
         }
     }
-    return { state: { ...state, players, pending }, events };
+    return { state: next, events };
+}
+
+/**
+ * 这一步里建造 / 升级了的格子（turn.builtHexes 新多出来的那几项）：记下这时版图上有几座桥（turn.builtBridges）。
+ * 回合结束发起吸能时，谁和这一格相邻按这时的桥算；同一回合后来才建的桥不算（endturn.ts）。applyMove 每一步最后调用
+ */
+export function recordBuilds(state: GameState): GameState {
+    const turn = state.turn;
+    if (turn === null) return state;
+    const known = turn.builtBridges ?? [];
+    if (known.length === turn.builtHexes.length) return state;
+    const builtBridges = turn.builtHexes.map((_, i) => known[i] ?? state.bridges.length);
+    return { ...state, turn: { ...turn, builtBridges } };
 }
 
 export function validateLeech(state: GameState, seat: Seat): RuleError | null {
@@ -60,15 +121,27 @@ export function validateLeech(state: GameState, seat: Seat): RuleError | null {
     return null;
 }
 
-/** 回应吸能：接受就拿能量、付分；不接受什么都不变。调用前先用 validateLeech 检查 */
+/**
+ * 回应吸能：接受就拿能量、付分；不接受什么都不变。调用前先用 validateLeech 检查。
+ * 接受以后，这个人还没回应的别的吸能按拿完以后的碗和分数重新算（settleLeeches）
+ */
 export function applyLeech(state: GameState, seat: Seat, accept: boolean): Applied {
     const d = state.pending[0];
     if (d.kind !== "leech") throw new Error("队列第一个不是吸能");
-    const players = accept
-        ? state.players.map((p) => (p.seat === seat ? { ...p, power: gainPower(p.power, d.power).bowls, vp: p.vp - d.vpCost } : p))
-        : state.players;
+    const rest = state.pending.slice(1);
+    if (!accept) {
+        return {
+            state: { ...state, pending: rest },
+            events: [{ type: "leech", seat, from: d.from, power: d.power, vpCost: d.vpCost, accepted: false }],
+        };
+    }
+    const p = state.players[seat];
+    // 照现在的碗和分数再算一遍（正常情况下和决策里写的一样）
+    const offer = leechOffer(d.power, p.power, p.vp) ?? { power: 0, vpCost: 0 };
+    const taken = { ...p, power: gainPower(p.power, offer.power).bowls, vp: p.vp - offer.vpCost };
+    const settled = settleLeeches({ ...state, players: state.players.map((q) => (q.seat === seat ? taken : q)), pending: rest }, seat);
     return {
-        state: { ...state, players, pending: state.pending.slice(1) },
-        events: [{ type: "leech", seat, from: d.from, power: d.power, vpCost: d.vpCost, accepted: accept }],
+        state: settled.state,
+        events: [{ type: "leech", seat, from: d.from, power: offer.power, vpCost: offer.vpCost, accepted: true }, ...settled.events],
     };
 }
