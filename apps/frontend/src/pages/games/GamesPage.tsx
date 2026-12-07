@@ -1,5 +1,5 @@
 import "./games.css";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { create } from "zustand";
 import { Shell } from "../../app/Shell.tsx";
 import { href, navigate } from "../../app/router.ts";
@@ -9,7 +9,8 @@ import { AdminKey } from "./AdminKey.tsx";
 
 // #/games：历史对局列表（要管理密钥才能看，见 api.ts）。
 // 上面一排筛选，下面一局一行，点一行进回放（#/games/房间码）。
-// 列表和筛选条件记在这个文件的 store 里：看完回放点"返回列表"，还是原来的筛选和位置。
+// 列表、筛选条件和翻到第几页记在这个文件的 store 里：看完回放点"返回列表"，还是原来的筛选和那一页。
+// 一页几局记在浏览器里（localStorage）。改了筛选、排序就回到第 1 页。
 
 type Status = "all" | "ended" | "playing" | "broken";
 type Sort = "created" | "lastMove" | "steps";
@@ -35,9 +36,34 @@ interface GamesStore {
     list: Fetched<AdminGameList> | null;
     loading: boolean;
     filters: Filters;
+    /** 第几页，从 1 数 */
+    page: number;
+    pageSize: number;
 }
 
-const useGames = create<GamesStore>(() => ({ list: null, loading: false, filters: NO_FILTERS }));
+const PAGE_SIZES = [20, 50, 100];
+const PAGE_SIZE_KEY = "aoi-games-page-size";
+
+function savedPageSize(): number {
+    try {
+        const n = Number(localStorage.getItem(PAGE_SIZE_KEY));
+        return PAGE_SIZES.includes(n) ? n : 50;
+    } catch {
+        return 50;
+    }
+}
+
+const useGames = create<GamesStore>(() => ({ list: null, loading: false, filters: NO_FILTERS, page: 1, pageSize: savedPageSize() }));
+
+function setPageSize(pageSize: number) {
+    // 换了一页几局：尽量还停在刚才看的那几局（第一局还在新的那一页上）
+    useGames.setState((s) => ({ pageSize, page: Math.floor(((s.page - 1) * s.pageSize) / pageSize) + 1 }));
+    try {
+        localStorage.setItem(PAGE_SIZE_KEY, String(pageSize));
+    } catch {
+        // 存不了就算了
+    }
+}
 
 async function load() {
     if (useGames.getState().loading) return;
@@ -47,7 +73,7 @@ async function load() {
 }
 
 function setFilters(patch: Partial<Filters>) {
-    useGames.setState((s) => ({ filters: { ...s.filters, ...patch } }));
+    useGames.setState((s) => ({ filters: { ...s.filters, ...patch }, page: 1 }));
 }
 
 // ---------- 时间 ----------
@@ -109,6 +135,9 @@ export function GamesPage() {
     const list = useGames((s) => s.list);
     const loading = useGames((s) => s.loading);
     const filters = useGames((s) => s.filters);
+    const pageSize = useGames((s) => s.pageSize);
+    const wantedPage = useGames((s) => s.page);
+    const panel = useRef<HTMLElement>(null);
 
     // 每次进这一页都重新拉一次（看看有没有新的对局）；之前拉到的先照样显示
     useEffect(() => { void load(); }, []);
@@ -122,6 +151,17 @@ export function GamesPage() {
         });
         return out;
     }, [games, filters]);
+
+    // 这一页的几局。刷新以后局数变少了、页码超出去了，就停在最后一页
+    const pages = Math.max(1, Math.ceil(shown.length / pageSize));
+    const page = Math.min(wantedPage, pages);
+    const pageGames = shown.slice((page - 1) * pageSize, page * pageSize);
+    const goPage = (n: number) => {
+        useGames.setState({ page: Math.max(1, Math.min(pages, n)) });
+        // 表格顶上已经滚出屏幕了（在下面的翻页按钮上点的）：滚回表格开头
+        const top = panel.current?.getBoundingClientRect().top ?? 0;
+        if (top < 0) window.scrollBy({ top: top - 70 });
+    };
 
     if (list && !list.ok && list.needKey) return <Shell><AdminKey onSaved={() => void load()} /></Shell>;
 
@@ -157,9 +197,26 @@ export function GamesPage() {
 
             <FilterBar filters={filters} />
 
-            <section className="ui-panel games-panel">
-                <div className="games-count muted">
-                    {list === null ? "正在读存档…（服务器重启以后第一次打开要把每一局重放一遍，可能要几秒）" : `筛出 ${shown.length} 局`}
+            <section className="ui-panel games-panel" ref={panel}>
+                <div className="games-count">
+                    <span className="muted">
+                        {list === null
+                            ? "正在读存档…（服务器重启以后第一次打开要把每一局重放一遍，可能要几秒）"
+                            : shown.length === 0
+                                ? "筛出 0 局"
+                                : `筛出 ${shown.length} 局，这是第 ${(page - 1) * pageSize + 1}–${(page - 1) * pageSize + pageGames.length} 局`}
+                    </span>
+                    {shown.length > 0 && (
+                        <span className="games-pager-wrap">
+                            <Pager page={page} pages={pages} onPage={goPage} />
+                            <label className="games-page-size muted">
+                                每页
+                                <select className="field-input" value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))}>
+                                    {PAGE_SIZES.map((n) => <option key={n} value={n}>{n} 局</option>)}
+                                </select>
+                            </label>
+                        </span>
+                    )}
                 </div>
                 {shown.length > 0 && (
                     <table className="games-table">
@@ -175,9 +232,14 @@ export function GamesPage() {
                             </tr>
                         </thead>
                         <tbody>
-                            {shown.map((g) => <GameRow key={g.code} game={g} />)}
+                            {pageGames.map((g) => <GameRow key={g.code} game={g} />)}
                         </tbody>
                     </table>
+                )}
+                {pages > 1 && (
+                    <div className="games-count games-count-bottom">
+                        <Pager page={page} pages={pages} onPage={goPage} />
+                    </div>
                 )}
             </section>
         </Shell>
@@ -215,10 +277,38 @@ function FilterBar({ filters: f }: { filters: Filters }) {
             </label>
             <Seg label="排序" value={f.sort} onChange={(sort) => setFilters({ sort })}
                 options={[["created", "开局最新"], ["lastMove", "最近有人走"], ["steps", "步数最多"]]} />
-            <button type="button" className="ui-btn ui-btn-quiet games-reset" disabled={!changed} onClick={() => useGames.setState({ filters: NO_FILTERS })}>
+            <button type="button" className="ui-btn ui-btn-quiet games-reset" disabled={!changed} onClick={() => useGames.setState({ filters: NO_FILTERS, page: 1 })}>
                 清空筛选
             </button>
         </section>
+    );
+}
+
+/**
+ * 翻页：‹ 1 … 4 5 6 … 11 ›。第一页、最后一页、当前页前后各一页一直露着，中间省略的地方写 …
+ */
+function Pager({ page, pages, onPage }: { page: number; pages: number; onPage: (n: number) => void }) {
+    const shown = new Set([1, pages, page - 1, page, page + 1].filter((n) => n >= 1 && n <= pages));
+    // 只隔一页的省略号不如直接把那一页露出来
+    if (shown.has(3) && !shown.has(2)) shown.add(2);
+    if (shown.has(pages - 2) && !shown.has(pages - 1)) shown.add(pages - 1);
+    const nums = [...shown].sort((a, b) => a - b);
+    return (
+        <nav className="games-pager" aria-label="翻页">
+            <button type="button" className="ui-btn ui-btn-sm ui-btn-quiet" disabled={page <= 1} onClick={() => onPage(page - 1)} aria-label="上一页">‹ 上一页</button>
+            {nums.map((n, i) => (
+                <span key={n} className="games-pager-item">
+                    {i > 0 && n - nums[i - 1] > 1 && <span className="games-pager-gap" aria-hidden>…</span>}
+                    <button
+                        type="button" className={n === page ? "ui-btn ui-btn-sm games-pager-on" : "ui-btn ui-btn-sm ui-btn-quiet"}
+                        aria-current={n === page ? "page" : undefined} onClick={() => onPage(n)}
+                    >
+                        {n}
+                    </button>
+                </span>
+            ))}
+            <button type="button" className="ui-btn ui-btn-sm ui-btn-quiet" disabled={page >= pages} onClick={() => onPage(page + 1)} aria-label="下一页">下一页 ›</button>
+        </nav>
     );
 }
 

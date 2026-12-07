@@ -15,7 +15,21 @@
 
 /* clip 而不是 hidden：hidden 会让表头的 sticky 只在面板里头吸住，滚动整页时表头就不跟着了 */
 .games-panel { overflow: clip; }
-.games-count { padding: 12px 16px; font-size: 12px; border-bottom: 1px solid var(--line); }
+.games-count {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px;
+    padding: 10px 16px; font-size: 12px; border-bottom: 1px solid var(--line);
+}
+.games-count-bottom { justify-content: center; border-bottom: 0; }
+
+/* 翻页 */
+.games-pager-wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.games-pager { display: flex; align-items: center; gap: 2px; }
+.games-pager-item { display: inline-flex; align-items: center; gap: 2px; }
+.games-pager .ui-btn-sm { min-width: 30px; font-variant-numeric: tabular-nums; }
+.games-pager-on { color: #0B1018 !important; background: var(--accent) !important; border-color: var(--accent) !important; cursor: default; }
+.games-pager-gap { padding: 0 4px; color: var(--text-3); }
+.games-page-size { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.games-page-size .field-input { width: auto; height: 28px; padding: 0 6px; font-size: 12px; }
 
 .games-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .games-table th {
