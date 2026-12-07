@@ -2,14 +2,14 @@
 // labels.ts 放"一个 id 对应一个名字"的表，这里放"拼句子"的函数。
 import {
     DISCIPLINES, FUTURIST_INCOME_ROUNDS, INNOVATION_COINS_WITHOUT_PALACE,
-    PALACE_TILE_INCOME, factionDef,
+    factionDef, palaceTileIncome,
     type ActionSpace, type FactionId, type FuturistIncomeId, type FuturistProfit30, type FuturistProfit40, type LibellasTileId, type SetupOptions,
     type BonusTileId, type BookColor, type CompetencyId, type Decision, type DraftItem, type GameEvent, type HexId,
     type InnovationId, type Move, type PalaceTileId, type ResourceBundle, type Seat,
 } from "@aoi/engine/aoi";
 import {
-    BONUS_TILE_LABEL, BOOK_ACTION_LABEL, BOOK_NAME, CITY_TILE_LABEL, COMPETENCY_LABEL, CONVERSION_LABEL, DISCIPLINE_NAME,
-    DRAFT_CATEGORY_NAME, FUTURIST_INCOME_LABEL, FUTURIST_PROFIT_LABEL, INNOVATION_LABEL, LIBELLAS_TILE_LABEL, PALACE_TILE_EFFECT, PHASE_NAME, POWER_ACTION_LABEL,
+    BONUS_TILE_LABEL, BOOK_NAME, bonusTileLabel, bookActionLabel, palaceEffect, CITY_TILE_LABEL, COMPETENCY_LABEL, CONVERSION_LABEL, DISCIPLINE_NAME,
+    DRAFT_CATEGORY_NAME, FUTURIST_INCOME_LABEL, FUTURIST_PROFIT_LABEL, INNOVATION_LABEL, LIBELLAS_TILE_LABEL, PHASE_NAME, POWER_ACTION_LABEL,
     STRUCTURE_NAME, TERRAIN_NAME, factionName, innovationLabel,
 } from "./labels.ts";
 
@@ -19,6 +19,8 @@ export interface Namer {
     hex: (id: HexId) => string;
     /** 这局开没开"DIY 平衡"（创新板块的名字跟着变） */
     diy?: boolean;
+    /** 这局开没开"DIY 平衡"的板块部分（options.diyTiles：书本行动、回合奖励板块的说明跟着变） */
+    tiles?: boolean;
 }
 
 const BOOK_ORDER: BookColor[] = [...DISCIPLINES, "gray"];
@@ -99,18 +101,18 @@ const REASON: Record<string, string> = {
 };
 
 /** 解锁拿掉叉的那一格写成人看的名字 */
-export function actionSpaceName(space: ActionSpace, diy: boolean): string {
+export function actionSpaceName(space: ActionSpace, diy: boolean, tiles = false): string {
     switch (space.kind) {
         case "power": return `能量行动「${POWER_ACTION_LABEL[space.id]}」`;
-        case "book": return `书本行动「${BOOK_ACTION_LABEL[space.id]}」`;
-        case "special": return `特殊行动：${specialSourceName(space.source, diy)}`;
+        case "book": return `书本行动「${bookActionLabel(space.id, { diyTiles: tiles })}」`;
+        case "special": return `特殊行动：${specialSourceName(space.source, diy, tiles)}`;
     }
 }
 
 /** 特殊行动的来源 "bonus:板块编号"、"competency:板块编号" 写成人看的名字；以后别的来源在这里加 */
-function specialSourceName(source: string, diy: boolean): string {
+function specialSourceName(source: string, diy: boolean, tiles = false): string {
     const [kind, id] = source.split(":");
-    if (kind === "bonus" && id in BONUS_TILE_LABEL) return `回合奖励板块「${BONUS_TILE_LABEL[id as BonusTileId].short}」`;
+    if (kind === "bonus" && id in BONUS_TILE_LABEL) return `回合奖励板块「${bonusTileLabel(id as BonusTileId, { diyTiles: tiles }).short}」`;
     if (kind === "competency" && id in COMPETENCY_LABEL) return `能力板块「${COMPETENCY_LABEL[id as CompetencyId].short}」`;
     if (kind === "palace") return `宫殿板块 #${id}`;
     if (kind === "innovation" && id in INNOVATION_LABEL) return `创新板块「${innovationLabel(id as InnovationId, { diyBalance: diy }).name}」`;
@@ -144,9 +146,9 @@ export function innovationTitle(id: InnovationId, options: Pick<SetupOptions, "d
 }
 
 /** 宫殿板块的说明：效果和收入，鼠标悬停时显示 */
-export function palaceTitle(id: PalaceTileId): string {
-    const income = describeBundle(PALACE_TILE_INCOME[id]);
-    return `宫殿板块 #${id}：${PALACE_TILE_EFFECT[id]}；收入 ${income === "" ? "无" : income}（宫殿建好以后才生效）`;
+export function palaceTitle(id: PalaceTileId, options: Pick<SetupOptions, "diyTiles"> = {}): string {
+    const income = describeBundle(palaceTileIncome(id, options));
+    return `宫殿板块 #${id}：${palaceEffect(id, options)}；收入 ${income === "" ? "无" : income}（宫殿建好以后才生效）`;
 }
 
 function draftItemName(item: DraftItem): string {
@@ -206,7 +208,7 @@ export function describeMove(m: Move, n: Namer): string {
             return `转换 ${CONVERSION_LABEL[m.conversion]}${m.times > 1 ? ` ×${m.times}` : ""}${m.color ? `（${BOOK_NAME[m.color]}）` : ""}`;
         case "sacrificePower": return `牺牲能量 ×${m.times}`;
         case "riverCity": return `隔着 ${n.hex(m.river)}组成城市`;
-        case "unlock": return `用解锁拿掉${actionSpaceName(m.space, n.diy === true)}的叉`;
+        case "unlock": return `用解锁拿掉${actionSpaceName(m.space, n.diy === true, n.tiles === true)}的叉`;
         case "terraformAndBuild": {
             const fly = m.flight ? "飞过去，" : m.tunnel ? "挖隧道过去，" : "";
             if (m.spades === 0) return `${fly}在 ${n.hex(m.hex)} 建工坊`;
@@ -223,9 +225,9 @@ export function describeMove(m: Move, n: Namer): string {
         case "toolBridge": return `付 1 工具，在 ${n.hex(m.a)} 和 ${n.hex(m.b)} 之间建桥`;
         case "bookAction": {
             const guild = m.id !== "freeGuild" ? "" : m.hex ? `（${n.hex(m.hex)}）` : "（放弃升级）";
-            return `书本行动：${BOOK_ACTION_LABEL[m.id]}${guild}，付 ${describeBundle({ books: m.books })}`;
+            return `书本行动：${bookActionLabel(m.id, { diyTiles: n.tiles })}${guild}，付 ${describeBundle({ books: m.books })}`;
         }
-        case "specialAction": return `特殊行动：${specialSourceName(m.source, n.diy === true)}${m.hex === undefined ? "" : `（${n.hex(m.hex)}）`}`;
+        case "specialAction": return `特殊行动：${specialSourceName(m.source, n.diy === true, n.tiles === true)}${m.hex === undefined ? "" : `（${n.hex(m.hex)}）`}`;
         case "placeAnnex": return `在 ${n.hex(m.hex)} 放附楼`;
         case "pass": return m.bonusTile ? `pass，拿回合奖励板块「${BONUS_TILE_LABEL[m.bonusTile].short}」` : "pass（最后一轮，碗 II 的能量自动牺牲）";
         case "endTurn": return "结束回合";
@@ -274,7 +276,7 @@ export function describeEvent(e: GameEvent, n: Namer): string {
     switch (e.type) {
         case "phase": return `第 ${e.round} 轮：${PHASE_NAME[e.phase]}`;
         case "areaTileRevealed": return `翻开区域计分板块：中立派系的最大区域算 ${e.area} 座`;
-        case "unlockUsed": return `${n.name(e.seat)}用解锁拿掉了${actionSpaceName(e.space, n.diy === true)}的叉`;
+        case "unlockUsed": return `${n.name(e.seat)}用解锁拿掉了${actionSpaceName(e.space, n.diy === true, n.tiles === true)}的叉`;
         case "futuristSetup": return `${n.name(e.seat)}摆好了未来人的板块：${futuristSetupText(e.income, e.profit30, e.profit40)}`;
         case "futuristProfit": return `${n.name(e.seat)}到了 ${e.vp} 分，拿利润板块：${FUTURIST_PROFIT_LABEL[e.side].short}`;
         case "chronoPlaced": return `${n.name(e.seat)}在 ${n.hex(e.hex)} 放了时间旅行板块（供应区的 1 个学者放在上面）`;

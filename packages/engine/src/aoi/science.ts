@@ -5,7 +5,7 @@
 //  - 9 级及以上每轮收入阶段有额外收入（income.ts）；收入阶段里才前进到 9 级的，当场补上这一笔
 // 超过上限的等级作废。
 import { DISCIPLINES, SCIENCE_INCOME, SCIENCE_INCOME_LEVEL, SCIENCE_KEY_THRESHOLD, SCIENCE_MAX, SCIENCE_POWER } from "./constants.js";
-import { PALACE_TILES } from "./content/palaceTiles.js";
+import { palaceTileDef } from "./content/palaceTiles.js";
 import { gainPower } from "./power.js";
 import { gainResources } from "./resources.js";
 import type { Applied } from "./turn.js";
@@ -39,7 +39,7 @@ export function advanceScience(state: GameState, seat: Seat, discipline: Discipl
     let gained = 0; // 经过的能量格加起来
     for (let level = from + 1; level <= to; level++) gained += SCIENCE_POWER[level] ?? 0;
     // 宫殿板块 18（过去与未来扩展）：宫殿建好以后，每前进 1 级得分
-    const palace = p.palaceTile !== null && p.buildingsLeft.palace === 0 ? PALACE_TILES[p.palaceTile] : undefined;
+    const palace = p.palaceTile !== null && p.buildingsLeft.palace === 0 ? palaceTileDef(p.palaceTile, state.options) : undefined;
     const vp = (palace?.levelVp ?? 0) * (to - from);
     let player: PlayerState = {
         ...p,

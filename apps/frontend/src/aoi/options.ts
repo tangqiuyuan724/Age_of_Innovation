@@ -2,16 +2,16 @@
 // 前端自己不写任何规则：费用用引擎的函数算，能不能做由 validateMove 说了算。
 // 引擎还没实现的指令，validateMove 会返回 "bad-move"，界面上就显示"引擎还没实现"。
 import {
-    BONUS_TILES, BOOK_ACTION_COST, BUILD_WORKSHOP_COST, COMPETENCIES, DISCIPLINES, LAST_ROUND, PALACE_TILES,
+    BOOK_ACTION_COST, BUILD_WORKSHOP_COST, COMPETENCIES, DISCIPLINES, LAST_ROUND,
     SCHOLAR_SPACE_LEVELS, UPGRADE_FROM,
-    activePalace, addBundles, applyMove, competencyHasSpecial, innovationDef, bridgeOptions, canPlaceSetupTower, canPlaceSetupWorkshop, factionOf, flightVp, neutralBuildingCost, powerActionCost, spadeCost, spadesBuildCost,
+    activePalace, addBundles, bonusTileDef, palaceTileDef, applyMove, competencyHasSpecial, innovationDef, bridgeOptions, canPlaceSetupTower, canPlaceSetupWorkshop, factionOf, flightVp, neutralBuildingCost, powerActionCost, spadeCost, spadesBuildCost,
     terrainDistance, terraformToward, tunnelTools, upgradeCost, validateFlight, validateMove, validateTunnel,
     type BookActionId, type BookPayment, type Decision, type Discipline, type GameState, type HexId, type MapGeometry,
     type Move, type PlayerState, type PowerActionId, type ResourceBundle, type RuleError, type Seat, type Terrain,
 } from "@aoi/engine/aoi";
 import {
-    BONUS_TILE_LABEL, BOOK_ACTION_LABEL, COMPETENCY_LABEL, PALACE_TILE_EFFECT, POWER_ACTION_LABEL,
-    SPECIAL_ACTION_LABEL, STRUCTURE_NAME, TERRAIN_NAME, innovationLabel,
+    COMPETENCY_LABEL, POWER_ACTION_LABEL,
+    SPECIAL_ACTION_LABEL, STRUCTURE_NAME, TERRAIN_NAME, bonusTileLabel, bookActionLabel, innovationLabel, palaceEffect,
 } from "./labels.ts";
 import { describeBundle } from "./describe.ts";
 
@@ -119,10 +119,10 @@ export function hexChoices(state: GameState, seat: Seat, hex: HexId, hexName: (i
     }
     // 宫殿板块 3、4 的特殊行动对一座建筑做：只在对得上的建筑上给按钮
     const palace = activePalace(p);
-    const building = palace === null ? undefined : PALACE_TILES[palace].special?.building;
+    const building = palace === null ? undefined : palaceTileDef(palace, state.options).special?.building;
     const target = building === "downgradeSchool" ? "school" : building === "upgradeWorkshop" ? "workshop" : null;
     if (target !== null && h.structure.type === target && !h.structure.neutral) {
-        result.push(choice(state, seat, `宫殿特殊行动：${PALACE_TILE_EFFECT[palace!].replace(/^特殊行动：/, "")}`,
+        result.push(choice(state, seat, `宫殿特殊行动：${palaceEffect(palace!, state.options).replace(/^特殊行动：/, "")}`,
             { t: "specialAction", source: `palace:${palace}`, hex }));
     }
     return [...result, ...toolBridgeChoices(state, seat, hex, hexName)];
@@ -326,7 +326,7 @@ export function bookActionChoices(state: GameState, seat: Seat): Choice[] {
     return state.board.bookActions.map((id: BookActionId) => {
         const cost = BOOK_ACTION_COST[id];
         const books = autoBooks(p, cost) ?? { banking: cost };
-        return choice(state, seat, BOOK_ACTION_LABEL[id], { t: "bookAction", id, books }, { books: { gray: cost } });
+        return choice(state, seat, bookActionLabel(id, state.options), { t: "bookAction", id, books }, { books: { gray: cost } });
     });
 }
 
@@ -340,7 +340,7 @@ export function specialActionChoices(state: GameState, seat: Seat): Choice[] {
         const free = faction.freeAction === true ? "，不算主行动" : "";
         result.push(choice(state, seat, `派系板：获得 ${describeBundle(faction.gain)}${free}`, { t: "specialAction", source: "faction" }));
     }
-    const special = p.bonusTile === null ? undefined : BONUS_TILES[p.bonusTile].special;
+    const special = p.bonusTile === null ? undefined : bonusTileDef(p.bonusTile, state.options).special;
     if (p.bonusTile !== null && special !== undefined) {
         result.push(choice(state, seat, SPECIAL_ACTION_LABEL[special], { t: "specialAction", source: `bonus:${p.bonusTile}` }));
     }
@@ -351,9 +351,9 @@ export function specialActionChoices(state: GameState, seat: Seat): Choice[] {
     }
     // 宫殿板块的特殊行动。3、4 要选一座建筑，在地图上点那座建筑做（hexChoices），这里不列
     const palace = activePalace(p);
-    const palaceSpecial = palace === null ? undefined : PALACE_TILES[palace].special;
+    const palaceSpecial = palace === null ? undefined : palaceTileDef(palace, state.options).special;
     if (palaceSpecial !== undefined && palaceSpecial.building === undefined) {
-        const text = PALACE_TILE_EFFECT[palace!].replace(/^特殊行动：/, "").replace(/；.*$/, "");
+        const text = palaceEffect(palace!, state.options).replace(/^特殊行动：/, "").replace(/；.*$/, "");
         result.push(choice(state, seat, `宫殿板块 #${palace}：${text}`, { t: "specialAction", source: `palace:${palace}` }));
     }
     for (const i of p.innovations) {
@@ -369,7 +369,7 @@ export function specialActionChoices(state: GameState, seat: Seat): Choice[] {
 export function passChoices(state: GameState, seat: Seat): Choice[] {
     if (state.round === LAST_ROUND) return [choice(state, seat, "结束本轮（最后一轮，不拿板块）", { t: "pass", bonusTile: null })];
     return state.board.bonusTiles.map((t) => choice(state, seat,
-        `「${BONUS_TILE_LABEL[t.id].short}」${t.coins > 0 ? ` +${t.coins} 金币` : ""}`,
+        `「${bonusTileLabel(t.id, state.options).short}」${t.coins > 0 ? ` +${t.coins} 金币` : ""}`,
         { t: "pass", bonusTile: t.id }));
 }
 

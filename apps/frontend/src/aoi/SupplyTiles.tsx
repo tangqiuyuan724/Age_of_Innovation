@@ -2,10 +2,11 @@ import {
     ALL_BONUS_TILE_IDS,
     type BonusTileId, type CityTileId, type GameState, type Move, type PalaceTileId, type Seat,
 } from "@aoi/engine/aoi";
+import { bonusArt, palaceArt } from "./assets.ts";
 import { TERRAIN_COLOR } from "./colors.ts";
 import { palaceTitle } from "./describe.ts";
 import { CoinIcon } from "./icons.tsx";
-import { BONUS_TILE_LABEL, CITY_TILE_LABEL, CITY_TILES_IN_ORDER, reasonText } from "./labels.ts";
+import { CITY_TILE_LABEL, CITY_TILES_IN_ORDER, bonusTileLabel, reasonText } from "./labels.ts";
 import type { Choice } from "./options.ts";
 import { Art, CubeIcon } from "./pieces.tsx";
 import { SpecialHot, UsedX, specialUsed } from "./specials.tsx";
@@ -36,7 +37,8 @@ export function BonusTiles({ state, name, passing, send }: BonusProps) {
             <h3 className="supply-title">回合奖励板块{passing && <span className="supply-hint">点一块没人拿的，带着它 pass</span>}</h3>
             <ul className="bonus-row">
                 {inPlay.map((id) => {
-                    const label = BONUS_TILE_LABEL[id];
+                    const label = bonusTileLabel(id, state.options);
+                    const art = bonusArt(state.options, id);
                     const owner = holder(id);
                     if (owner !== undefined) {
                         const color = TERRAIN_COLOR[owner.homeTerrain];
@@ -48,9 +50,9 @@ export function BonusTiles({ state, name, passing, send }: BonusProps) {
                             <li key={id} className="bonus bonus-taken" title={`${who}。${label.text}`}>
                                 {/* 板块上的特殊行动这一轮用过了：八边形上盖一个叉 */}
                                 <span className="special-host">
-                                    <Art kind="bonus" id={id} alt={`${who}：${label.text}`} />
-                                    {specialUsed(owner, "bonus", id) && <UsedX kind="bonus" id={id} />}
-                                    <SpecialHot p={owner} kind="bonus" id={id} />
+                                    <Art kind={art} id={id} alt={`${who}：${label.text}`} />
+                                    {specialUsed(owner, art, id) && <UsedX kind={art} id={id} />}
+                                    <SpecialHot p={owner} kind={art} id={id} />
                                 </span>
                                 <span className="bonus-cube"><CubeIcon color={color} size={22} /></span>
                                 {next >= 0 && <span className="bonus-next num">{next + 1}</span>}
@@ -62,7 +64,7 @@ export function BonusTiles({ state, name, passing, send }: BonusProps) {
                     const c = passing?.[index];
                     const inner = (
                         <>
-                            <Art kind="bonus" id={id} alt={label.text} />
+                            <Art kind={art} id={id} alt={label.text} />
                             {coins > 0 && (
                                 <span className="bonus-coins" title={`上面有 ${coins} 金币`}>
                                     {Array.from({ length: coins }, (_, k) => <CoinIcon key={k} size={20} />)}
@@ -129,14 +131,14 @@ export function CityAndPalaceTiles({ state, choosingCity, choosingPalace, send }
                     <ul className="palace-row">
                         {palaces.map((id) => {
                             const can = choosingPalace !== null && send !== undefined && choosingPalace.options.includes(id);
-                            const text = palaceTitle(id);
+                            const text = palaceTitle(id, state.options);
                             return (
                                 <li key={id} className={can ? "palace palace-can" : "palace"}>
                                     {can ? (
                                         <button type="button" title={`拿这块：${text}`} onClick={() => send!({ t: "decide", id: choosingPalace!.id, choice: { kind: "palaceTile", tile: id } })}>
-                                            <Art kind="palace" id={id} alt={text} />
+                                            <Art kind={palaceArt(state.options, id)} id={id} alt={text} />
                                         </button>
-                                    ) : <Art kind="palace" id={id} alt={text} />}
+                                    ) : <Art kind={palaceArt(state.options, id)} id={id} alt={text} />}
                                 </li>
                             );
                         })}

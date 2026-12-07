@@ -5,7 +5,7 @@
 //  3. 旧的板块放回场上，正面朝上，上面没有金币
 //  4. 下一轮的行动顺序按 pass 的先后排
 import { DISCIPLINES, LAST_ROUND } from "./constants.js";
-import { BONUS_TILES } from "./content/bonusTiles.js";
+import { bonusTileDef } from "./content/bonusTiles.js";
 import { COMPETENCIES } from "./content/competencies.js";
 import { innovationPassVp } from "./innovation.js";
 import { palacePassVp } from "./palace.js";
@@ -51,7 +51,7 @@ export function applyPass(state: GameState, seat: Seat, bonusTile: BonusTileId |
     let player = p;
 
     // 1. pass 奖励
-    const bonus = p.bonusTile === null ? undefined : BONUS_TILES[p.bonusTile].pass;
+    const bonus = p.bonusTile === null ? undefined : bonusTileDef(p.bonusTile, state.options).pass;
     if (bonus !== undefined) {
         const count = countBuildings(state, seat, bonus.buildings);
         if (bonus.vp > 0 && count > 0) {
@@ -63,7 +63,7 @@ export function applyPass(state: GameState, seat: Seat, bonusTile: BonusTileId |
         }
     }
     // 回合奖励板块"桥"（过去与未来扩展）：自己每座桥几分
-    const bridgeVp = p.bonusTile === null ? 0 : BONUS_TILES[p.bonusTile].passBridgeVp ?? 0;
+    const bridgeVp = p.bonusTile === null ? 0 : bonusTileDef(p.bonusTile, state.options).passBridgeVp ?? 0;
     const bridges = state.bridges.filter((b) => b.owner === seat).length;
     if (bridgeVp > 0 && bridges > 0) {
         player = { ...player, vp: player.vp + bridgeVp * bridges };

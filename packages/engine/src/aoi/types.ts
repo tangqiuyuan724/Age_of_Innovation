@@ -5,7 +5,7 @@
 // 所有类型都必须能直接 JSON 序列化：不用 class、Map、Set、Date。
 // ============================================================
 
-export const CONTRACT_VERSION = 33; // 27、28 在分支 feat/bot-handicap 上（电脑的开关和强度）
+export const CONTRACT_VERSION = 34; // 27、28 在分支 feat/bot-handicap 上（电脑的开关和强度）
 
 // ---------- 基础 ----------
 
@@ -513,6 +513,12 @@ export interface SetupOptions {
     enhanced?: boolean;
     /** 派系用"DIY 平衡"版（开局工具里的派系板）；不写或 false 不用 */
     diyBalance?: boolean;
+    /**
+     * "DIY 平衡"的第二批：能力板块、回合奖励板块、宫殿板块、书本行动也用开局工具里改过的数值；不写或 false 不用。
+     * 和 diyBalance 分开记是为了老存档：以前开了"DIY 平衡"的局没有这一项，重放时这些还是官方的数值。
+     * 界面上还是一个"DIY 平衡"开关，新开的局两项一起开
+     */
+    diyTiles?: boolean;
     /** 过去与未来扩展（Future & Past）；不写或 false 不用 */
     expansion?: boolean;
 }

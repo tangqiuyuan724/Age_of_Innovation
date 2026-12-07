@@ -1,9 +1,9 @@
 // 行动得分：本轮回合计分板块的左半边，加上手上回合奖励板块、能力板块的行动分。
 // 不在每个行动里各写一遍，而是看这一步发生了哪些事件：建了工坊、升了行会、学科前进了几级……
 // 每种事件算成"做了几次哪种行动"，再按板块加分。
-import { BONUS_TILES } from "./content/bonusTiles.js";
+import { bonusTileDef } from "./content/bonusTiles.js";
 import { COMPETENCIES } from "./content/competencies.js";
-import { PALACE_TILES } from "./content/palaceTiles.js";
+import { palaceTileDef } from "./content/palaceTiles.js";
 import { activePalace } from "./palace.js";
 import { FINAL_ROUND_SCORES, ROUND_SCORE_TILES, type ScoreAction } from "./content/roundScores.js";
 import { LAST_ROUND } from "./constants.js";
@@ -92,14 +92,14 @@ export function actionPoints(state: GameState, events: GameEvent[]): Applied {
             scored.push({ type: "resources", seat: e.seat, delta: { vp: fromFinal }, reason: "finalRoundScore" });
         }
         const bonusTile = players[e.seat].bonusTile;
-        const bonus = bonusTile === null ? undefined : BONUS_TILES[bonusTile].action;
+        const bonus = bonusTile === null ? undefined : bonusTileDef(bonusTile, state.options).action;
         const fromBonus = bonus === undefined ? 0 : (done[bonus.action] ?? 0) * bonus.vp;
         if (fromBonus > 0) {
             players = addVp(players, e.seat, fromBonus);
             scored.push({ type: "resources", seat: e.seat, delta: { vp: fromBonus }, reason: "bonusTileAction" });
         }
         const palace = activePalace(players[e.seat]);
-        const palaceAction = palace === null ? undefined : PALACE_TILES[palace].action;
+        const palaceAction = palace === null ? undefined : palaceTileDef(palace, state.options).action;
         const fromPalace = palaceAction === undefined ? 0 : (done[palaceAction.action] ?? 0) * palaceAction.vp;
         if (fromPalace > 0) {
             players = addVp(players, e.seat, fromPalace);

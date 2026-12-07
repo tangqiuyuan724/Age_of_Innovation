@@ -24,6 +24,10 @@ const ASPECT: Partial<Record<AssetKind, number>> = {
     innovationDiy: 286 / 172,
     faction: 520 / 352,
     factionDiy: 750 / 508,
+    // "DIY 平衡"的板块图生成时统一成了基础板块的尺寸（make_game_assets.py 的 to_base_size）
+    palaceDiy: 400 / 195,
+    competencyDiy: 260 / 251,
+    bonusDiy: 239 / 640,
 };
 
 const BONUS: Spot = { x: 0.52, y: 0.24, d: 0.66 };
@@ -51,6 +55,16 @@ const SPOTS: Partial<Record<AssetKind, Record<string, Spot>>> = {
         6: { x: 0.735, y: 0.5, d: 0.36 },
         13: { x: 0.205, y: 0.49, d: 0.33 },
     },
+    // "DIY 平衡"版的宫殿板块（开局工具里的图）：八边形挪到了右边（4、12 号在左边），比官方的大一点。
+    // 2、4、6、12 号引擎还没做 DIY 版，到时候才会用到这几格
+    palaceDiy: {
+        1: { x: 0.751, y: 0.48, d: 0.365 },
+        2: { x: 0.746, y: 0.48, d: 0.365 },
+        3: { x: 0.751, y: 0.48, d: 0.365 },
+        4: { x: 0.226, y: 0.487, d: 0.365 },
+        6: { x: 0.746, y: 0.482, d: 0.365 },
+        12: { x: 0.222, y: 0.487, d: 0.36 },
+    },
     innovation: { deusExMachina: { x: 0.27, y: 0.45, d: 0.43 }, professors: { x: 0.51, y: 0.45, d: 0.42 } },
     innovationDiy: { deusExMachina: { x: 0.26, y: 0.41, d: 0.44 }, professors: { x: 0.5, y: 0.41, d: 0.42 } },
     faction: FACTION_SPOT,
@@ -60,6 +74,7 @@ const SPOTS: Partial<Record<AssetKind, Record<string, Spot>>> = {
 /** 引擎里的来源名（specialsUsed 里记的） */
 const SOURCE_PREFIX: Partial<Record<AssetKind, string>> = {
     bonus: "bonus", competency: "competency", palace: "palace", innovation: "innovation", innovationDiy: "innovation",
+    bonusDiy: "bonus", competencyDiy: "competency", palaceDiy: "palace",
 };
 
 /** 引擎里这个特殊行动的来源（specialAction 指令的 source） */
@@ -142,7 +157,7 @@ function useSpecialAction(p: PlayerState | undefined, kind: AssetKind, id: strin
 
 /** 这张图上的特殊行动要不要选一座建筑（宫殿板块 3：学校变回行会；4：工坊升行会） */
 function needsBuilding(kind: AssetKind, id: string | number): boolean {
-    if (kind !== "palace") return false;
+    if (kind !== "palace" && kind !== "palaceDiy") return false;
     return PALACE_TILES[Number(id) as PalaceTileId]?.special?.building !== undefined;
 }
 

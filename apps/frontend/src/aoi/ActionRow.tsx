@@ -3,7 +3,8 @@ import {
     BOOK_ACTION_COST, DISCIPLINES, POWER_ACTION_COST, powerActionCost, validateMove,
     type ActionSpace, type BookActionId, type Discipline, type GameState, type HexId, type Move, type PowerActionId, type Seat,
 } from "@aoi/engine/aoi";
-import { BOOK_ACTION_LABEL, BOOK_NAME, POWER_ACTION_LABEL, reasonText } from "./labels.ts";
+import { bookActionArt } from "./assets.ts";
+import { BOOK_NAME, POWER_ACTION_LABEL, bookActionLabel, reasonText } from "./labels.ts";
 import { POWER_ACTIONS, autoBooks, bookActionChoices, powerActionChoices, withSacrifice, type Choice } from "./options.ts";
 import { BOARD_PX, boardBox } from "./mapView.ts";
 import { Art } from "./pieces.tsx";
@@ -63,11 +64,11 @@ export function ActionRow({ state, actor, hexName, send, sendSeq }: Props) {
                     <Slot
                         key={id}
                         box={boardBox(BOOK_SLOT_X[i], SLOT_Y, SLOT_W, SLOT_H)}
-                        art={<Art kind="bookAction" id={id} alt={`${BOOK_ACTION_COST[id]} 本书：${BOOK_ACTION_LABEL[id]}`} />}
+                        art={<Art kind={bookActionArt(state.options, id)} id={id} alt={`${BOOK_ACTION_COST[id]} 本书：${bookActionLabel(id, state.options)}`} />}
                         used={board.bookActionsUsed.includes(id)}
                         choice={bookChoices[i]}
                         picked={paying === id}
-                        hint={`付 ${BOOK_ACTION_COST[id]} 本书：${BOOK_ACTION_LABEL[id]}（点了以后选付哪几本）`}
+                        hint={`付 ${BOOK_ACTION_COST[id]} 本书：${bookActionLabel(id, state.options)}（点了以后选付哪几本）`}
                         onClick={() => setPaying(paying === id ? null : id)}
                         unlock={unlockOf({ kind: "book", id })}
                     />
@@ -170,6 +171,7 @@ interface BookActionFormProps {
 export function BookActionForm({ state, seat, id, send, onCancel }: BookActionFormProps) {
     const p = state.players[seat];
     const cost = BOOK_ACTION_COST[id];
+    const label = bookActionLabel(id, state.options);
     const start = autoBooks(p, cost) ?? {};
     const [books, setBooks] = useState<Record<Discipline, number>>(
         Object.fromEntries(DISCIPLINES.map((x) => [x, start[x] ?? 0])) as Record<Discipline, number>);
@@ -192,7 +194,7 @@ export function BookActionForm({ state, seat, id, send, onCancel }: BookActionFo
     if (picking) {
         return (
             // 只占一行，尽量少挡地图
-            <div className="popover bookform bookform-pick" role="dialog" aria-label={`${BOOK_ACTION_LABEL[id]}：选升级哪个工坊`}>
+            <div className="popover bookform bookform-pick" role="dialog" aria-label={`${label}：选升级哪个工坊`}>
                 <span className="bookform-pick-text">在地图上点一个亮框的工坊，升级为行会</span>
                 <button type="button" className="btn btn-small" onClick={() => send(bookPick)}>不升级</button>
                 <button type="button" className="btn btn-small" onClick={() => setBookPick(null)}>重选书</button>
@@ -202,8 +204,8 @@ export function BookActionForm({ state, seat, id, send, onCancel }: BookActionFo
     }
 
     return (
-        <div className="popover bookform" role="dialog" aria-label={`${BOOK_ACTION_LABEL[id]}：付哪几本书`}>
-            <p className="popover-title">{BOOK_ACTION_LABEL[id]}：付 {cost} 本书，颜色随意</p>
+        <div className="popover bookform" role="dialog" aria-label={`${label}：付哪几本书`}>
+            <p className="popover-title">{label}：付 {cost} 本书，颜色随意</p>
             <BookStepper books={books} max={(x) => Math.min(p.books[x], books[x] + cost - total)} onChange={change} />
             <p className="bookform-row">
                 {canUpgrade

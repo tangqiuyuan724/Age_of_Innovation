@@ -7,7 +7,7 @@ export type CodexEdition = "base" | "enhanced" | "diy" | "expansion";
 export const EDITIONS: { id: CodexEdition; label: string; note: string }[] = [
     { id: "base", label: "官方基础", note: "基础游戏，官方规则" },
     { id: "enhanced", label: "强化包", note: "派系用派系强化包的数值，其余同官方基础" },
-    { id: "diy", label: "DIY 平衡", note: "派系、创新板块用 DIY 平衡版，其余同官方基础" },
+    { id: "diy", label: "DIY 平衡", note: "派系、创新板块，和改过的宫殿板块、回合奖励板块、书本行动用 DIY 平衡版，其余同官方基础" },
     { id: "expansion", label: "官方扩展", note: "官方基础 + 过去与未来扩展的新组件" },
 ];
 

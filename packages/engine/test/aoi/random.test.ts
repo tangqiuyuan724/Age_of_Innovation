@@ -95,9 +95,12 @@ function checkInvariants(state: GameState, label: string) {
 /** 打一整局，返回最后的状态和走了几步 */
 function playOut(
     playerCount: number, setupMode: SetupMode, seed: number, diyBalance = false, mapId = "aoi-base", expansion = false,
+    diyTiles = false,
 ): { state: GameState; steps: number } {
-    // 没开扩展时不写 expansion：和以前开出来的局一样
-    let state = createGame({ playerCount, mapId, setupMode, diyBalance, ...(expansion ? { expansion } : {}) }, `random-${seed}`);
+    // 没开扩展、没开 DIY 的板块时不写这两项：和以前开出来的局一样
+    let state = createGame({
+        playerCount, mapId, setupMode, diyBalance, ...(expansion ? { expansion } : {}), ...(diyTiles ? { diyTiles } : {}),
+    }, `random-${seed}`);
     const random = randomFrom(seed);
     let steps = 0;
     while (state.phase !== "ended") {
@@ -166,6 +169,15 @@ describe("随机对局", () => {
             expect(state.round).toBe(6);
             expect(state.finalScores).toHaveLength(playerCount);
             expect(state.finalScores![0].breakdown.chrono).toBeLessThanOrEqual(0);
+        });
+    });
+    // 开了 DIY 平衡的板块部分（宫殿板块、回合奖励板块、书本行动用 DIY 版）：全摆轮抽，改过的宫殿板块都摆出来，更容易被拿到
+    ([[2, 701, false], [3, 702, false], [4, 703, true], [5, 704, true]] as const).forEach(([playerCount, seed, expansion]) => {
+        it(`${playerCount} 人、DIY 平衡（含板块）、全摆轮抽${expansion ? "、过去与未来扩展" : ""}、种子 ${seed}：打到第 6 轮结束`, () => {
+            const { state } = playOut(playerCount, { kind: "draft", order: "snake", all: true }, seed, true, "aoi-base", expansion, true);
+            expect(state.round).toBe(6);
+            expect(state.finalScores).toHaveLength(playerCount);
+            for (const s of state.finalScores!) expect(state.players[s.seat].vp).toBe(s.total);
         });
     });
     // 开了 DIY 平衡（创新板块用 DIY 版）也各打几局

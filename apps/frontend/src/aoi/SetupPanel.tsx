@@ -6,8 +6,8 @@ import {
 } from "@aoi/engine/aoi";
 import { TERRAIN_COLOR } from "./colors.ts";
 import { factionRulesText, factionTitle, palaceTitle } from "./describe.ts";
-import { BONUS_TILE_LABEL, DRAFT_CATEGORY_NAME, TERRAIN_NAME } from "./labels.ts";
-import { factionArt } from "./assets.ts";
+import { DRAFT_CATEGORY_NAME, TERRAIN_NAME, bonusTileLabel } from "./labels.ts";
+import { bonusArt, factionArt, palaceArt } from "./assets.ts";
 import { Art } from "./pieces.tsx";
 
 interface Props {
@@ -63,7 +63,7 @@ function SetupChoices({ state, actor, name, send }: Props) {
                                 >
                                     <PlanningCard terrain={set.planning} />
                                     <FactionCard id={set.faction} options={state.options} />
-                                    <BonusChip id={set.bonusTile} />
+                                    <BonusChip id={set.bonusTile} options={state.options} />
                                     {set.takenBy !== null && <span className="setup-stamp">{name(set.takenBy)}选了</span>}
                                 </button>
                             </li>
@@ -97,12 +97,12 @@ function SetupChoices({ state, actor, name, send }: Props) {
                 </DraftColumn>
                 <DraftColumn category="bonusTile">
                     {pool.bonusTile.map((id) => (
-                        <ItemButton key={id} item={{ category: "bonusTile", id }} can={can} pick={pick}><BonusChip id={id} bare /></ItemButton>
+                        <ItemButton key={id} item={{ category: "bonusTile", id }} can={can} pick={pick}><BonusChip id={id} options={state.options} bare /></ItemButton>
                     ))}
                 </DraftColumn>
                 <DraftColumn category="palaceTile">
                     {pool.palaceTile.map((id) => (
-                        <ItemButton key={id} item={{ category: "palaceTile", id }} can={can} pick={pick}><PalaceChip id={id} /></ItemButton>
+                        <ItemButton key={id} item={{ category: "palaceTile", id }} can={can} pick={pick}><PalaceChip id={id} options={state.options} /></ItemButton>
                     ))}
                 </DraftColumn>
             </div>
@@ -119,8 +119,8 @@ function SetupChoices({ state, actor, name, send }: Props) {
                                 <th scope="row">{name(seat)}</th>
                                 <td>{p.planning ? <PlanningCard terrain={p.planning} /> : "—"}</td>
                                 <td>{p.faction ? <FactionCard id={p.faction} options={state.options} /> : "—"}</td>
-                                <td>{p.bonusTile ? <BonusChip id={p.bonusTile} /> : "—"}</td>
-                                <td>{p.palaceTile ? <PalaceChip id={p.palaceTile} /> : "—"}</td>
+                                <td>{p.bonusTile ? <BonusChip id={p.bonusTile} options={state.options} /> : "—"}</td>
+                                <td>{p.palaceTile ? <PalaceChip id={p.palaceTile} options={state.options} /> : "—"}</td>
                             </tr>
                         );
                     })}
@@ -171,10 +171,10 @@ export function PlanningChip({ terrain }: { terrain: Terrain }) {
 }
 
 /** bare：放在"回合奖励板块"那一栏里时，鼠标悬停不用再写"回合奖励："几个字 */
-export function BonusChip({ id, bare = false }: { id: BonusTileId; bare?: boolean }) {
-    return <Art kind="bonus" id={id} alt={`${bare ? "" : "回合奖励："}${BONUS_TILE_LABEL[id].text}`} className="setup-bonus" />;
+export function BonusChip({ id, options, bare = false }: { id: BonusTileId; options: SetupOptions; bare?: boolean }) {
+    return <Art kind={bonusArt(options, id)} id={id} alt={`${bare ? "" : "回合奖励："}${bonusTileLabel(id, options).text}`} className="setup-bonus" />;
 }
 
-export function PalaceChip({ id }: { id: PalaceTileId }) {
-    return <Art kind="palace" id={id} alt={palaceTitle(id)} className="setup-palace" />;
+export function PalaceChip({ id, options }: { id: PalaceTileId; options: SetupOptions }) {
+    return <Art kind={palaceArt(options, id)} id={id} alt={palaceTitle(id, options)} className="setup-palace" />;
 }

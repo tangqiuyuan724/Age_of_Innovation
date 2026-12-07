@@ -11,7 +11,7 @@ import {
 } from "./actionMenu.ts";
 import { actionSpaceName, describeBundle, innovationBooksText, innovationCostText, innovationTitle } from "./describe.ts";
 import {
-    BOOK_ACTION_LABEL, DISCIPLINE_NAME, POWER_ACTION_LABEL, STRUCTURE_NAME, TERRAIN_NAME, innovationLabel,
+    DISCIPLINE_NAME, POWER_ACTION_LABEL, STRUCTURE_NAME, TERRAIN_NAME, bookActionLabel, innovationLabel,
     reasonText,
 } from "./labels.ts";
 import { hexChoices, passChoices, powerPlans, sacrificeText, specialActionChoices, type Choice } from "./options.ts";
@@ -60,7 +60,7 @@ export function MyTurn({ state, me, name, hexName, send, sendSeq, legal, menu, o
     if (menu.kind === "book" && menu.book !== null) {
         return (
             <>
-                <p className="prompt-text">{who}：书本行动 · {BOOK_ACTION_LABEL[menu.book]}</p>
+                <p className="prompt-text">{who}：书本行动 · {bookActionLabel(menu.book, state.options)}</p>
                 <span className="prompt-buttons">
                     {back({ ...NO_MENU, kind: "book" })}
                     <span className="menu-pop">
@@ -305,7 +305,7 @@ function KindOptions({ state, me, hexName, send, sendSeq, legal, kind, onMenu }:
                 <>
                     {ids.map((id) => (
                         <button key={id} type="button" className="btn btn-small" onClick={() => onMenu({ ...NO_MENU, kind, book: id })}>
-                            {BOOK_ACTION_LABEL[id]}<small>付 {BOOK_ACTION_COST[id]} 本书</small>
+                            {bookActionLabel(id, state.options)}<small>付 {BOOK_ACTION_COST[id]} 本书</small>
                         </button>
                     ))}
                 </>
@@ -337,7 +337,7 @@ function KindOptions({ state, me, hexName, send, sendSeq, legal, kind, onMenu }:
                 <>
                     {movesOf(legal, kind).map((m) => m.t === "unlock" && (
                         <button key={JSON.stringify(m.space)} type="button" className="btn btn-small" onClick={() => send(m)}>
-                            {actionSpaceName(m.space, state.options.diyBalance === true)}
+                            {actionSpaceName(m.space, state.options.diyBalance === true, state.options.diyTiles === true)}
                         </button>
                     ))}
                 </>

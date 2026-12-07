@@ -53,6 +53,20 @@ export const BOOK_ACTION_LABEL: Record<BookActionId, string> = {
     freeWorkshop: "免费建一座工坊（任意一个空的家园地形格，不用在范围内）",
 };
 
+/**
+ * 书本行动开了"DIY 平衡"（diyTiles）以后不一样的（照开局工具）。
+ * 只写引擎里已经按 DIY 版算的（引擎的 DIY_BOOK_ACTIONS），说明和引擎一致
+ */
+export const BOOK_ACTION_LABEL_DIY: Partial<Record<BookActionId, string>> = {
+    coins6: "获得 7 金币",
+    guildVp: "得 1 分，每个行会再得 2 分",
+};
+
+/** 书本行动的说明：开了"DIY 平衡"用 DIY 版，没开用官方的 */
+export function bookActionLabel(id: BookActionId, options: Pick<SetupOptions, "diyTiles"> = {}): string {
+    return (options.diyTiles === true ? BOOK_ACTION_LABEL_DIY[id] : undefined) ?? BOOK_ACTION_LABEL[id];
+}
+
 export const PHASE_NAME: Record<Phase, string> = {
     setup: "开局设置", income: "收入阶段", actions: "行动阶段",
     scienceBonus: "科学奖励", ended: "游戏结束",
@@ -179,6 +193,22 @@ export const PALACE_TILE_EFFECT: Record<PalaceTileId, string> = {
 };
 
 /**
+ * 宫殿板块开了"DIY 平衡"（diyTiles）以后效果不一样的（收入另外从引擎的 palaceTileIncome 算）。
+ * 只写引擎里已经按 DIY 版算的（引擎的 DIY_PALACE_TILES），说明和引擎一致；1 号只改了收入，效果不变
+ */
+export const PALACE_TILE_EFFECT_DIY: Partial<Record<PalaceTileId, string>> = {
+    3: "特殊行动：把一座学校变回行会（算建了一座行会）",
+    7: "pass 时：每座学校 2 分",
+    8: "组成城市只要 3 座建筑、6 能量值",
+    15: "建宫殿时：一次带 3 把免费铲子的改造并建造、免费建 2 座桥、2 本不同学科的书；顺序自己定，一份做完才能开始下一份",
+};
+
+/** 宫殿板块的效果：开了"DIY 平衡"用 DIY 版，没开用官方的 */
+export function palaceEffect(id: PalaceTileId, options: Pick<SetupOptions, "diyTiles"> = {}): string {
+    return (options.diyTiles === true ? PALACE_TILE_EFFECT_DIY[id] : undefined) ?? PALACE_TILE_EFFECT[id];
+}
+
+/**
  * 18 种创新板块（DIY 版，开了"DIY 平衡"时用）：name 照 DIY 版板块的中文名，text 是效果。
  * 基础版和它不一样的写在 INNOVATION_LABEL_BASE 里；要按开关取用 innovationLabel
  */
@@ -251,6 +281,16 @@ export const BONUS_TILE_LABEL: Record<BonusTileId, { short: string; text: string
     bridgePass: { short: "桥", text: "pass 时每座桥 3 分；收入 3 金币" },
     workshopPass: { short: "工坊", text: "pass 时每座工坊 1 分；收入任选学科前进 1 级" },
 };
+
+/** 回合奖励板块开了"DIY 平衡"（diyTiles）以后不一样的（引擎的 DIY_BONUS_TILES） */
+export const BONUS_TILE_LABEL_DIY: Partial<Record<BonusTileId, { short: string; text: string }>> = {
+    power4coins2: { short: "能量和金币", text: "收入 4 能量、3 金币" },
+};
+
+/** 回合奖励板块的名字和说明：开了"DIY 平衡"用 DIY 版，没开用官方的 */
+export function bonusTileLabel(id: BonusTileId, options: Pick<SetupOptions, "diyTiles"> = {}): { short: string; text: string } {
+    return (options.diyTiles === true ? BONUS_TILE_LABEL_DIY[id] : undefined) ?? BONUS_TILE_LABEL[id];
+}
 
 /** 回合奖励板块上的特殊行动（橙色八边形）做什么 */
 export const SPECIAL_ACTION_LABEL: Record<"spade" | "bridge" | "level" | "chrono", string> = {

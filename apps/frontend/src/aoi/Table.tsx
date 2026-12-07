@@ -86,7 +86,7 @@ export function Table({ state: real, name, me, actAs, send, sendSeq, log, notice
 
     const geo = mapGeometry(state.options.mapId);
     const labels = useMemo(() => boardLabels(geo), [geo]);
-    const namer: Namer = { name, hex: (id) => labels[id] ?? id, diy: state.options.diyBalance === true };
+    const namer: Namer = { name, hex: (id) => labels[id] ?? id, diy: state.options.diyBalance === true, tiles: state.options.diyTiles === true };
     const missing = useMissingAssets((s) => s.urls);
 
     // 正在查看谁的玩家板。默认看操作的人；点右边的玩家卡片切换

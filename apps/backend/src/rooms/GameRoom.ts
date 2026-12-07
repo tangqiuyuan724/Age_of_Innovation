@@ -164,7 +164,12 @@ export class GameRoom extends Room<{ state: RoomMeta }> {
 
             const base = SETUP_MODES[msg.setupMode];
             const setupMode: SetupMode = base.kind === "draft" && msg.reverse === true ? { ...base, order: "reverseSnake" } : base;
-            const options = { playerCount: this.state.players.size, mapId: msg.mapId ?? MAP_ID, setupMode, enhanced: msg.enhanced === true, diyBalance: msg.diyBalance === true, expansion: msg.expansion === true };
+            // 界面上"DIY 平衡"只有一个开关：开了就是派系、创新板块（diyBalance）和别的板块（diyTiles）都用 DIY 版
+            const diy = msg.diyBalance === true;
+            const options = {
+                playerCount: this.state.players.size, mapId: msg.mapId ?? MAP_ID, setupMode,
+                enhanced: msg.enhanced === true, diyBalance: diy, diyTiles: diy, expansion: msg.expansion === true,
+            };
             const seed = randomUUID();   // 种子随机生成，存进存档，重放时用同一个
             const game = createGame(options, seed);
             // 先存档，存成功了才算开局

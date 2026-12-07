@@ -1,9 +1,9 @@
 import { BUILDINGS_TOTAL, DISCIPLINES, SCIENCE_INCOME, SCIENCE_INCOME_LEVEL } from "./constants.js";
-import { BONUS_TILES } from "./content/bonusTiles.js";
+import { bonusTileDef } from "./content/bonusTiles.js";
 import { COMPETENCIES } from "./content/competencies.js";
 import { FACTIONS } from "./content/factions.js";
 import { innovationDef } from "./content/innovations.js";
-import { PALACE_TILE_INCOME } from "./content/palaceTiles.js";
+import { palaceTileIncome } from "./content/palaceTiles.js";
 import { PLANNING_DISPLAYS } from "./content/planning.js";
 import { discardFuturistIncome, futuristIncome } from "./futurist.js";
 import { addBundles, gainResources, scaleBundle } from "./resources.js";
@@ -22,9 +22,10 @@ const BUILDING_TYPES: readonly BuildingType[] = ["workshop", "guild", "school", 
  *  7. 创新板块
  *  8. 派系（奥马尔 2 能量 2 金币；河流守卫每座桥 1 工具，要传 bridges；强化包、DIY 版都没改，所以直接用 FACTIONS）
  * 创新板块的收入基础版和 DIY 版不一样（宫殿 4 / 6 能量等），按 options.diyBalance 用 innovationDef 挑。
+ * 宫殿板块、回合奖励板块的收入 DIY 版也有不一样的，按 options.diyTiles 用 palaceTileIncome、bonusTileDef 挑。
  * 能力板块"任选学科前进 1 级"不是资源，不算在这里，见 collectIncome。
  */
-export function incomeOf(p: PlayerState, options: Pick<SetupOptions, "diyBalance"> = {}, bridges: readonly Bridge[] = []): ResourceBundle {
+export function incomeOf(p: PlayerState, options: Pick<SetupOptions, "diyBalance" | "diyTiles"> = {}, bridges: readonly Bridge[] = []): ResourceBundle {
     const display = PLANNING_DISPLAYS[p.planning];
     let total = display.baseIncome;
     for (const type of BUILDING_TYPES) {
@@ -33,9 +34,9 @@ export function incomeOf(p: PlayerState, options: Pick<SetupOptions, "diyBalance
     }
     // 轮抽开局时宫殿板块一开始就在手上，但宫殿建好了才有收入
     if (p.palaceTile !== null && p.buildingsLeft.palace === 0) {
-        total = addBundles(total, PALACE_TILE_INCOME[p.palaceTile]);
+        total = addBundles(total, palaceTileIncome(p.palaceTile, options));
     }
-    if (p.bonusTile !== null) total = addBundles(total, BONUS_TILES[p.bonusTile].income);
+    if (p.bonusTile !== null) total = addBundles(total, bonusTileDef(p.bonusTile, options).income);
     for (const d of DISCIPLINES) {
         if (p.science[d] >= SCIENCE_INCOME_LEVEL) total = addBundles(total, SCIENCE_INCOME[d]);
     }
@@ -67,7 +68,7 @@ export function collectIncome(state: GameState): GameState {
             }
         }
         // 回合奖励板块"工坊"（过去与未来扩展）：收入任选学科前进 1 级
-        const bonusLevels = p.bonusTile === null ? 0 : BONUS_TILES[p.bonusTile].incomeLevels ?? 0;
+        const bonusLevels = p.bonusTile === null ? 0 : bonusTileDef(p.bonusTile, state.options).incomeLevels ?? 0;
         for (let i = 0; i < bonusLevels; i++) {
             pending.push({ id: `income-${state.round}-${p.seat}-bonus-${i}`, seat: p.seat, kind: "scienceLevels", levels: 1 });
         }
