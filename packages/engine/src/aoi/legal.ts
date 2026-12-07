@@ -138,7 +138,7 @@ function decisionMoves(state: GameState, d: Decision): Move[] {
             return futuristSetups().map((s) => decide({ kind: "futuristSetup", ...s }));
         case "upgradeWorkshop":
             return [
-                ...upgradeWorkshopOptions(state, d.seat).map((hex) => decide({ kind: "upgradeWorkshop", hex })),
+                ...upgradeWorkshopOptions(state, d.seat, d.schoolVp !== undefined).map((hex) => decide({ kind: "upgradeWorkshop", hex })),
                 decide({ kind: "upgradeWorkshop", skip: true }),
             ];
         case "chrono":
@@ -188,14 +188,16 @@ function turnMoves(state: GameState, seat: Seat): Move[] {
     }
     for (const id of POWER_ACTION_IDS) {
         moves.push({ t: "powerAction", id });
-        moves.push({ t: "powerAction", id, occupied: true }); // 魔术师（DIY）的特殊行动
+        moves.push({ t: "powerAction", id, occupied: true }); // 魔术师、机械人（DIY）的特殊行动
     }
     // 书本行动：每一种付法；"免费升行会"再配上每个工坊，或者不升
     const workshops = landHexes(state).filter((hex) => state.hexes[hex].structure?.owner === seat && state.hexes[hex].structure?.type === "workshop");
+    // 这轮已经有人做过的：机械人（DIY）的派系特殊行动照样能做（occupied）
     for (const id of state.board.bookActions) {
+        const occupied = state.board.bookActionsUsed.includes(id) ? { occupied: true } : {};
         for (const books of bookSplits(BOOK_ACTION_COST[id], p.books)) {
-            moves.push({ t: "bookAction", id, books });
-            if (id === "freeGuild") for (const hex of workshops) moves.push({ t: "bookAction", id, books, hex });
+            moves.push({ t: "bookAction", id, books, ...occupied });
+            if (id === "freeGuild") for (const hex of workshops) moves.push({ t: "bookAction", id, books, hex, ...occupied });
         }
     }
     // 研发创新：展示区上每一块，每一种付法

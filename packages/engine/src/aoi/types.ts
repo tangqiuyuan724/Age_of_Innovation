@@ -5,7 +5,7 @@
 // 所有类型都必须能直接 JSON 序列化：不用 class、Map、Set、Date。
 // ============================================================
 
-export const CONTRACT_VERSION = 36; // 27、28 在分支 feat/bot-handicap 上（电脑的开关和强度）
+export const CONTRACT_VERSION = 37; // 27、28 在分支 feat/bot-handicap 上（电脑的开关和强度）
 
 // ---------- 基础 ----------
 
@@ -619,7 +619,9 @@ export type Decision =
     | (DecisionBase & { kind: "futuristSetup" })
     /** 蜻蜓人拿了普通能力板块：选一块专属能力板块；同时在 discipline（那块普通能力板块所在的学科）前进 1 级、拿 1 本这种颜色的书 */
     | (DecisionBase & { kind: "libellasTile"; options: LibellasTileId[]; discipline: Discipline })
-    | (DecisionBase & { kind: "upgradeWorkshop" }) // 免费把自己的一座工坊升成行会，可以不升（城市规划师组成城市时）
+    // 免费把自己的一座工坊升成行会，可以不升（城市规划师组成城市时）。
+    // schoolVp：DIY 版也可以改成把自己的一座学校降成行会，得这么多分（回应还是 hex，填学校的格子）
+    | (DecisionBase & { kind: "upgradeWorkshop"; schoolVp?: number })
     | (DecisionBase & { kind: "chrono" }) // 放一个时间旅行板块（过去与未来扩展）：没有能放的格子时可以跳过
     | (DecisionBase & { kind: "swapTower" }) // 奥马尔（DIY）建大学时：要不要把自己的一座塔和一座行会对调位置
 
@@ -695,10 +697,11 @@ export type Move =
     | { t: "sendScholar"; discipline: Discipline; space: number | "return" }    // 学者爬轨
     /** 研发创新：tile 是展示区上的哪一块；books 写清楚每种颜色付几本（规划板那一格要加的书也算在里面） */
     | { t: "developInnovation"; tile: InnovationId; books: BookPayment }
-    /** 能量行动。occupied：魔术师（DIY）的特殊行动，做一个这轮已经有人做过的能量行动；平常不写 */
+    /** 能量行动。occupied：魔术师、机械人（DIY）的派系特殊行动，做一个这轮已经有人做过的能量行动；平常不写 */
     | { t: "powerAction"; id: PowerActionId; occupied?: boolean }
     /** freeGuild（免费把工坊升成行会）要用 hex 说明升哪一个；别的书本行动不填 hex */
-    | { t: "bookAction"; id: BookActionId; books: BookPayment; hex?: HexId }
+    /** 书本行动。occupied：机械人（DIY）的派系特殊行动，做一个这轮已经有人做过的书本行动；平常不写 */
+    | { t: "bookAction"; id: BookActionId; books: BookPayment; hex?: HexId; occupied?: boolean }
     /** source：特殊行动从哪来。回合奖励板块上的写成 "bonus:板块编号"（比如 "bonus:spadeAction"），能力板块上的写成 "competency:板块编号"，宫殿板块上的写成 "palace:板块编号"，创新板块上的写成 "innovation:板块编号"，派系板上的写成 "faction" */
     /** 宫殿板块 3、4 的特殊行动要用 hex 说明对哪座建筑做；别的特殊行动不填 hex */
     /** pick：特殊行动是二选一的（宫殿板块 2 的 DIY 版：2 把免费铲子或者航行轨前进 1 格）时选哪个；别的特殊行动不填 */

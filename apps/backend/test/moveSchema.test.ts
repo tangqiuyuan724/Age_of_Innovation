@@ -192,6 +192,10 @@ describe("MoveSchema：指令的格式检查", () => {
         expect(MoveSchema.safeParse({ t: "specialAction", source: "palace:3", hex: "河" }).success).toBe(false);
     });
 
+    it("书本行动可以带 occupied（机械人 DIY 的派系特殊行动）", () => {
+        expect(MoveSchema.safeParse({ t: "bookAction", id: "coins6", books: { banking: 2 }, occupied: true }).success).toBe(true);
+        expect(MoveSchema.safeParse({ t: "bookAction", id: "coins6", books: { banking: 2 }, occupied: "yes" }).success).toBe(false);
+    });
     it("二选一的宫殿特殊行动（宫殿板块 2 的 DIY 版）带 pick", () => {
         const good: Move[] = [
             { t: "specialAction", source: "palace:2", pick: "spades" },

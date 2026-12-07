@@ -466,7 +466,7 @@ def make_skins(save: Callable[[str, str, Image.Image], None], missing: list[str]
 TOOL_HTML = "大创造时代开局工具*.html"
 # 工具里 <script type="application/json" id="faction-art-sources"> 存着派系板的图（data: 网址）
 TOOL_ART_ID = "faction-art-sources"
-# sheet-one（3000 × 2121）上 9 个基础派系的派系板：(左, 上, 宽, 高)，照工具里的 factionCardFrames
+# sheet-one（3000 × 2121）上 9 个基础派系、2 个扩展派系的派系板：(左, 上, 宽, 高)，照工具里的 factionCardFrames
 DIY_FACTION_FRAMES = {
     "illusionists": (750, 0, 750, 424),
     "omar": (1500, 0, 750, 424),
@@ -477,6 +477,9 @@ DIY_FACTION_FRAMES = {
     "navigators": (0, 1272, 750, 425),
     "moles": (750, 1272, 750, 425),
     "lizards": (0, 1697, 750, 424),
+    # 过去与未来扩展里 DIY 改过的 2 个（"DIY 平衡"补全第 3 步；另外 4 个扩展派系没改，用官方图）
+    "mechas": (0, 0, 750, 424),
+    "urbaneers": (750, 1697, 750, 424),
 }
 # 这 3 个派系板各是一整张图
 DIY_FACTION_WHOLE = ["inventors", "philosophers", "psychics"]

@@ -4,7 +4,7 @@
 import {
     BOOK_ACTION_COST, BUILD_WORKSHOP_COST, COMPETENCIES, DISCIPLINES, LAST_ROUND,
     SCHOLAR_SPACE_LEVELS, UPGRADE_FROM,
-    activePalace, addBundles, bonusTileDef, palaceTileDef, applyMove, competencyHasSpecial, innovationDef, bridgeOptions, canPlaceSetupTower, canPlaceSetupWorkshop, factionOf, flightReward, neutralBuildingCost, powerActionCost, spadeCost, spadesBuildCost,
+    activePalace, addBundles, bonusTileDef, palaceTileDef, applyMove, competencyHasSpecial, innovationDef, bridgeOptions, canPlaceSetupTower, canPlaceSetupWorkshop, factionOf, flightReward, hasOccupiedSpecial, neutralBuildingCost, powerActionCost, spadeCost, spadesBuildCost,
     terrainDistance, terraformToward, tunnelTools, upgradeCost, validateFlight, validateMove, validateTunnel,
     type BookActionId, type BookPayment, type Decision, type Discipline, type GameState, type HexId, type MapGeometry,
     type Move, type PlayerState, type PowerActionId, type ResourceBundle, type RuleError, type Seat, type Terrain,
@@ -69,9 +69,12 @@ export function hexChoices(state: GameState, seat: Seat, hex: HexId, hexName: (i
                 h.structure === null ? neutralBuildingCost(state, seat, hex) : {})];
         }
         if (d.kind === "upgradeWorkshop") {
-            // 城市规划师组成城市：免费把一座工坊升成行会。只在自己的工坊上给按钮
-            if (h.structure?.owner !== seat || h.structure.type !== "workshop") return [];
-            return [choice(state, seat, "免费升级成行会", { t: "decide", id: d.id, choice: { kind: "upgradeWorkshop", hex } })];
+            // 城市规划师组成城市：免费把一座工坊升成行会。只在自己的工坊上给按钮；DIY 版自己的学校也给（降成行会并得分）
+            const move: Move = { t: "decide", id: d.id, choice: { kind: "upgradeWorkshop", hex } };
+            if (h.structure?.owner !== seat) return [];
+            if (h.structure.type === "school" && d.schoolVp !== undefined) return [choice(state, seat, `学校降成行会（+${d.schoolVp} 分）`, move)];
+            if (h.structure.type !== "workshop") return [];
+            return [choice(state, seat, "免费升级成行会", move)];
         }
         if (d.kind === "chrono") {
             return [choice(state, seat, "在这里放时间旅行板块（供应区的 1 个学者放上去）", { t: "decide", id: d.id, choice: { kind: "chrono", hex } })];
@@ -248,14 +251,14 @@ export const POWER_ACTIONS: PowerActionId[] = ["bridge", "scholar", "tools2", "c
 
 /**
  * 能量行动：每个一个选项，花多少能量（魔术师少花 1 个）。
- * 魔术师（DIY）这一格这轮已经有人做过的话，再加一个"派系特殊行动：照样做"的选项
+ * 魔术师、机械人（DIY）这一格这轮已经有人做过的话，再加一个"派系特殊行动：照样做"的选项
  */
 export function powerActionChoices(state: GameState, seat: Seat): Choice[] {
     const result: Choice[] = [];
     for (const id of POWER_ACTIONS) {
         const cost = { power: powerActionCost(state, seat, id).power };
         result.push(choice(state, seat, POWER_ACTION_LABEL[id], { t: "powerAction", id }, cost));
-        if (factionOf(state, seat).powerAction?.anyOccupied === true && state.board.powerActionsUsed.includes(id)) {
+        if (hasOccupiedSpecial(state, seat, "power") && state.board.powerActionsUsed.includes(id)) {
             result.push(choice(state, seat, `${POWER_ACTION_LABEL[id]}（派系特殊行动：已经有人做过也能做）`, { t: "powerAction", id, occupied: true }, cost));
         }
     }
@@ -321,14 +324,24 @@ export function autoBooks(p: PlayerState, n: number): BookPayment | null {
     return Object.fromEntries(DISCIPLINES.filter((x) => pay[x] > 0).map((x) => [x, pay[x]]));
 }
 
-/** 书本行动：本局翻开的每一个一个选项，用默认付法问引擎。书不够时问引擎用"全付银行书"，拿到不够的原因 */
+/**
+ * 书本行动：本局翻开的每一个一个选项，用默认付法问引擎。书不够时问引擎用"全付银行书"，拿到不够的原因。
+ * 这轮已经有人做过的：机械人（DIY）用派系特殊行动照样能做（occupied）
+ */
 export function bookActionChoices(state: GameState, seat: Seat): Choice[] {
     const p = state.players[seat];
     return state.board.bookActions.map((id: BookActionId) => {
         const cost = BOOK_ACTION_COST[id];
         const books = autoBooks(p, cost) ?? { banking: cost };
-        return choice(state, seat, bookActionLabel(id, state.options), { t: "bookAction", id, books }, { books: { gray: cost } });
+        const occupied = bookOccupied(state, seat, id);
+        const label = `${bookActionLabel(id, state.options)}${occupied ? "（派系特殊行动：已经有人做过也能做）" : ""}`;
+        return choice(state, seat, label, { t: "bookAction", id, books, ...(occupied ? { occupied } : {}) }, { books: { gray: cost } });
     });
+}
+
+/** 这个书本行动这轮已经有人做过，seat 有机械人（DIY）"做有人做过的行动"的派系特殊行动：做它要写 occupied */
+export function bookOccupied(state: GameState, seat: Seat, id: BookActionId): boolean {
+    return state.board.bookActionsUsed.includes(id) && hasOccupiedSpecial(state, seat, "book");
 }
 
 /** 特殊行动：派系板、回合奖励板块、能力板块、宫殿板块、创新板块上的 */

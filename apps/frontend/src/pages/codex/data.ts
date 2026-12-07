@@ -3,7 +3,7 @@
 // 加一类：在 CATEGORIES 里加一项（图要先由 tools/assets/make_game_assets.py 生成到 game-assets/ 下）
 // 上面那排"官方基础 / 强化包 / DIY 平衡 / 官方扩展"（edition.ts）决定：每个组件显示哪个版本、扩展的组件出不出来
 import {
-    BOOK_ACTION_COST, BOOK_ACTION_IDS, BONUS_TILE_IDS, COMPETENCY_IDS, FACTION_IDS, FINAL_ROUND_SCORE_IDS, INNOVATION_IDS,
+    BOOK_ACTION_COST, BOOK_ACTION_IDS, BONUS_TILE_IDS, COMPETENCY_IDS, DIY_EXPANSION_FACTIONS, FACTION_IDS, FINAL_ROUND_SCORE_IDS, INNOVATION_IDS,
     PALACE_TILE_IDS, PLANNING_DISPLAYS, PLANNING_IDS, POWER_ACTION_COST, ROUND_SCORE_IDS, palaceTileIncome,
     type BookActionId, type FactionId, type PalaceTileId, type PlanningId, type PowerActionId,
 } from "@aoi/engine/aoi";
@@ -104,6 +104,17 @@ const factions: CodexItem[] = FACTION_IDS.map((id) => {
         },
     };
 });
+
+/**
+ * 过去与未来扩展的派系。DIY 平衡改过的（机械人、城市规划师）带上 DIY 版的图和能力；
+ * 扩展的组件平常只在"官方扩展"里出现，这两个另在"DIY 平衡"里放一组（同一个条目，点开看的是 DIY 版）
+ */
+const expansionFactions: CodexItem[] = EXPANSION_FACTIONS.map((item) => {
+    if (DIY_EXPANSION_FACTIONS[item.id as FactionId] === undefined) return item;
+    const lines = factionAbilityLines(item.id as FactionId, { playerCount: 4, diyBalance: true, diyTiles: true });
+    return { ...item, versions: { diy: { img: assetUrl("factionDiy", item.id), lines } } };
+});
+const diyExpansionFactions = expansionFactions.filter((item) => item.versions?.diy !== undefined);
 
 // ---------- 规划板 ----------
 
@@ -224,7 +235,10 @@ const bookActions: CodexItem[] = BOOK_ACTION_IDS.map((id) => ({
 export const CATEGORIES: CodexCategory[] = [
     {
         id: "faction", name: "派系", note: "点开看完整的派系板", cols: 6, shape: { kind: "portrait" },
-        groups: withExpansion("基础派系", factions, EXPANSION_FACTIONS),
+        groups: [
+            ...withExpansion("基础派系", factions, expansionFactions),
+            { title: "过去与未来（DIY 平衡改过的 2 个）", items: diyExpansionFactions, editions: ["diy"] },
+        ],
     },
     { id: "planning", name: "规划板", note: "规划板决定家园地形", cols: 3, shape: { kind: "contain", ratio: 1400 / 734 }, groups: one(planning) },
     {

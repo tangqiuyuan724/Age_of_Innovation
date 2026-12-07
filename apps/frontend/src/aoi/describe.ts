@@ -190,7 +190,9 @@ export function describeDecision(d: Decision, name: (seat: Seat) => string): str
             return `把一座${what}放到任意一个空的家园地形格上（不用在范围内）`;
         }
         case "swapTower": return "刚建了大学：可以把自己的一座塔和一座行会对调位置";
-        case "upgradeWorkshop": return "组成了城市：可以免费把自己的一座工坊升成行会";
+        case "upgradeWorkshop": return d.schoolVp === undefined
+            ? "组成了城市：可以免费把自己的一座工坊升成行会"
+            : `组成了城市：可以免费把自己的一座工坊升成行会，或者把一座学校降成行会并得 ${d.schoolVp} 分`;
         case "futuristSetup": return "未来人开局：3 块收入板块分给第 2、4、6 轮，两块利润板块各选一面朝上";
         case "libellasTile": return `蜻蜓人：选一块专属能力板块；同时${DISCIPLINE_NAME[d.discipline]}前进 1 级、拿 1 本${BOOK_NAME[d.discipline]}书`;
         case "chrono": return "放一个时间旅行板块：从供应区拿 1 个学者放上去，放在可达范围内一个空格子上";
@@ -226,7 +228,8 @@ export function describeMove(m: Move, n: Namer): string {
         case "toolBridge": return `付 1 工具，在 ${n.hex(m.a)} 和 ${n.hex(m.b)} 之间建桥`;
         case "bookAction": {
             const guild = m.id !== "freeGuild" ? "" : m.hex ? `（${n.hex(m.hex)}）` : "（放弃升级）";
-            return `书本行动：${bookActionLabel(m.id, { diyTiles: n.tiles })}${guild}，付 ${describeBundle({ books: m.books })}`;
+            const occupied = m.occupied === true ? "（派系特殊行动：这一格已经有人做过）" : "";
+            return `书本行动：${bookActionLabel(m.id, { diyTiles: n.tiles })}${guild}${occupied}，付 ${describeBundle({ books: m.books })}`;
         }
         case "specialAction": return `特殊行动：${specialSourceName(m.source, n.diy === true, n.tiles === true)}${m.hex === undefined ? "" : `（${n.hex(m.hex)}）`}`;
         case "placeAnnex": return `在 ${n.hex(m.hex)} 放附楼`;
@@ -254,7 +257,8 @@ export function describeMove(m: Move, n: Namer): string {
                 case "swapTower": return "skip" in c ? "不对调" : `把 ${n.hex(c.tower)} 的塔和 ${n.hex(c.guild)} 的行会对调`;
                 case "futuristSetup": return `摆板块：${futuristSetupText(c.income, c.profit30, c.profit40)}`;
                 case "libellasTile": return `拿专属能力板块「${LIBELLAS_TILE_LABEL[c.tile].short}」`;
-                case "upgradeWorkshop": return "skip" in c ? "不升行会" : `把 ${n.hex(c.hex)} 的工坊免费升成行会`;
+                // DIY 版的城市规划师也可以选学校（日志里下一行的事件会写"学校变回行会"）
+                case "upgradeWorkshop": return "skip" in c ? "不升行会" : n.tiles === true ? `把 ${n.hex(c.hex)} 的建筑变成行会` : `把 ${n.hex(c.hex)} 的工坊免费升成行会`;
                 case "chrono": return "skip" in c ? "没有能放的格子，不放时间旅行板块" : `在 ${n.hex(c.hex)} 放时间旅行板块`;
             }
         }
@@ -341,7 +345,7 @@ function scienceText(levels: Partial<Record<(typeof DISCIPLINES)[number], number
  * 派系能力写成几行字（鼠标悬停在派系板上时显示）。照这局开的规则（派系强化包、DIY 平衡）和人数算，
  * 数据全从引擎的 factionDef 来，界面不另记一份
  */
-export function factionAbilityLines(id: FactionId, options: Pick<SetupOptions, "playerCount" | "enhanced" | "diyBalance">): string[] {
+export function factionAbilityLines(id: FactionId, options: Pick<SetupOptions, "playerCount" | "enhanced" | "diyBalance" | "diyTiles">): string[] {
     const f = factionDef(id, options);
     const n = options.playerCount;
     const lines: string[] = [];
@@ -368,7 +372,11 @@ export function factionAbilityLines(id: FactionId, options: Pick<SetupOptions, "
         if (f.city.levels !== undefined) city.push(`任选学科前进 ${f.city.levels} 次（每次 1 级）`);
         if (f.city.books !== undefined) city.push(`${f.city.books} 本任选颜色的书`);
         if (f.city.spadeAndWorkshop === true) city.push("再来一次改造并建造：1 把免费铲子（不够再用工具买），建工坊不花钱");
-        if (f.city.freeGuild === true) city.push("可以免费把自己的一座工坊升成行会");
+        if (f.city.freeGuild === true) {
+            city.push(f.city.schoolGuildVp === undefined
+                ? "可以免费把自己的一座工坊升成行会"
+                : `二选一（可以都不做）：免费把自己的一座工坊升成行会，或者把自己的一座学校降成行会并得 ${f.city.schoolGuildVp} 分（都算建了一座行会）`);
+        }
         lines.push(`组成城市时：${city.join("；")}`);
     }
     if (f.competencyBook === true) lines.push("拿能力板块时，另外拿 1 本这块板块所在学科的书");
@@ -386,7 +394,14 @@ export function factionAbilityLines(id: FactionId, options: Pick<SetupOptions, "
     if (f.bigBuilding !== undefined) {
         lines.push(`每建成一座宫殿或大学（中立的也算）：${describeBundle(f.bigBuilding.gain)}，再来一次改造并建造，带 ${f.bigBuilding.spades[n] ?? 0} 把免费铲子（${n} 人局）`);
     }
-    if (f.bookAction !== undefined) lines.push(`每做一次书本行动：${f.bookAction.vp} 分，任选学科前进 ${f.bookAction.levels} 级`);
+    if (f.bookAction !== undefined) {
+        lines.push(f.bookAction.perBook === true
+            ? `每做一次书本行动，付了 X 本书：${f.bookAction.vp === 1 ? "X" : `${f.bookAction.vp}X`} 分，选一门学科前进 ${f.bookAction.levels === 1 ? "X" : `${f.bookAction.levels}X`} 级`
+            : `每做一次书本行动：${f.bookAction.vp} 分，任选学科前进 ${f.bookAction.levels} 级`);
+    }
+    if (f.occupiedActions === true) {
+        lines.push("特殊行动（每轮一次）：做一个这轮已经有人做过的书本行动或能量行动（书、能量照付，书本行动照样拿上面的分和学科）");
+    }
     if (f.libellas === true) {
         lines.push("开局：4 块专属能力板块放在身边（1 工具 + 1 解锁 / 1 工具 + 3 金币 / 1 学者 / 4 能量 + 免费建一座桥）");
         lines.push("前 4 次拿普通能力板块时：再选一块专属能力板块，并在那块普通能力板块所在的学科前进 1 级、拿 1 本同色的书");

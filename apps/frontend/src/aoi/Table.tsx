@@ -1,6 +1,6 @@
 import "./aoi.css";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { decisionRun, getLegalMoves, validateMove, type GameState, type HexId, type Move, type Seat } from "@aoi/engine/aoi";
+import { decisionRun, getLegalMoves, validateMove, type BookActionId, type GameState, type HexId, type Move, type Seat } from "@aoi/engine/aoi";
 import { HEX_KINDS, NO_MENU, innovationTiles, menuTargets, type MenuState } from "./actionMenu.ts";
 import { ActionPanel, StatusLine } from "./ActionPanel.tsx";
 import { ActionRow } from "./ActionRow.tsx";
@@ -220,6 +220,9 @@ export function Table({ state: real, name, me, actAs, send, sendSeq, log, notice
         pickSpecialHex: () => { setMenu({ ...NO_MENU, kind: "special" }); setSelected(null); },
         pickPowerAction: () => { setMenu({ ...NO_MENU, kind: "power" }); setSelected(null); },
         occupiedPower: myTurn && !passing && actor !== null ? powerPlans(state, actor).filter((p) => p.move.occupied === true) : [],
+        // 机械人（DIY）：有人做过、现在付得起的书本行动（legal 里写了 occupied 的）
+        occupiedBooks: myTurn && !passing ? [...new Set(legal.flatMap((m) => (m.t === "bookAction" && m.occupied === true ? [m.id] : [])))] : [],
+        pickBookAction: (book?: BookActionId) => { setMenu({ ...NO_MENU, kind: "book", book: book ?? null }); setSelected(null); },
         sendSeq: seq,
         bookPick, setBookPick,
         check: myTurn && !passing && actor !== null ? (move: Move) => validateMove(state, actor, move) : undefined,

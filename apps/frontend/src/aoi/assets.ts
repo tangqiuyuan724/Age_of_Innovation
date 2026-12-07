@@ -2,8 +2,8 @@
 // 这些图只在你自己电脑上有（不提交、不发布）。整个桌面都靠它们画，
 // 某张图加载失败时，Table 顶上会出现"缺少素材"的提示，告诉你运行哪个脚本。
 import {
-    DIY_BONUS_TILES, DIY_BOOK_ACTIONS, DIY_COMPETENCIES, DIY_PALACE_TILES, DIY_PALACE_TILE_INCOME,
-    type BonusTileId, type BookActionId, type CompetencyId, type PalaceTileId, type SetupOptions,
+    DIY_BONUS_TILES, DIY_BOOK_ACTIONS, DIY_COMPETENCIES, DIY_EXPANSION_FACTIONS, DIY_PALACE_TILES, DIY_PALACE_TILE_INCOME,
+    type BonusTileId, type BookActionId, type CompetencyId, type FactionId, type PalaceTileId, type SetupOptions,
 } from "@aoi/engine/aoi";
 import { create } from "zustand";
 
@@ -36,9 +36,11 @@ const ENHANCED_ART: readonly string[] = ["moles", "navigators", "illusionists"];
  * 派系板的图：开了"DIY 平衡"用 DIY 版（factionDiy）；只开"派系强化包"时，改过的 3 个派系用种族修正版（factionEnhanced）；
  * 别的用官方的（faction）
  */
-export function factionArt(options: { enhanced?: boolean; diyBalance?: boolean }, faction: string): "faction" | "factionDiy" | "factionEnhanced" {
-    // 过去与未来扩展的派系只有官方版一张图，开了 DIY 平衡、强化包也用它
-    if (EXPANSION_FACTION_ART.includes(faction)) return "faction";
+export function factionArt(options: { enhanced?: boolean; diyBalance?: boolean; diyTiles?: boolean }, faction: string): "faction" | "factionDiy" | "factionEnhanced" {
+    // 过去与未来扩展的派系：DIY 平衡只改了机械人、城市规划师（看 diyTiles，老的 DIY 局还是官方图），别的只有官方版一张图
+    if (EXPANSION_FACTION_ART.includes(faction)) {
+        return options.diyTiles === true && DIY_EXPANSION_FACTIONS[faction as FactionId] !== undefined ? "factionDiy" : "faction";
+    }
     if (options.diyBalance === true) return "factionDiy";
     if (options.enhanced === true && ENHANCED_ART.includes(faction)) return "factionEnhanced";
     return "faction";

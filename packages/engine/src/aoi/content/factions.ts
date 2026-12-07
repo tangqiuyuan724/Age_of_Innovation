@@ -1,7 +1,8 @@
 // 12 个派系（过去与未来扩展再加几个）：开局资源、开局学科等级、派系能力。
 // FACTIONS 是官方规则书的版本。开局有两个开关（都默认关）：
 //  - "派系强化包"（SetupOptions.enhanced）：ENHANCED_FACTIONS 里写了的项盖掉 FACTIONS 里的（魔术师、航海家、鼹鼠）；
-//  - "DIY 平衡"（SetupOptions.diyBalance）：DIY_FACTIONS 里写了的项再盖一层（照开局工具里的派系板）。
+//  - "DIY 平衡"（SetupOptions.diyBalance）：DIY_FACTIONS 里写了的项再盖一层（照开局工具里的派系板）；
+//    过去与未来扩展的机械人、城市规划师另看 SetupOptions.diyTiles（DIY_EXPANSION_FACTIONS，"DIY 平衡"补全第 3 步）。
 // 引擎里用 factionOf（faction.ts）拿到这局实际用的那一份。
 import type {
     Discipline, FactionId, FuturistIncomeId, FuturistProfit30, FuturistProfit40, LibellasTileId, ResourceBundle, SetupOptions,
@@ -40,9 +41,10 @@ export interface FactionDef {
     /**
      * 组成城市时：任选学科前进 levels 次（每次 1 级）、books 本任选颜色的书（猫人族）；
      * 获得 power 能量，再来一次带 1 把免费铲子的改造和一座免费工坊（蜥蜴）；
-     * freeGuild：可以免费把自己的一座工坊升成行会（城市规划师，过去与未来扩展）
+     * freeGuild：可以免费把自己的一座工坊升成行会（城市规划师，过去与未来扩展）；
+     * schoolGuildVp：也可以改成把自己的一座学校降成行会，得这么多分（城市规划师，DIY）
      */
-    city?: { levels?: number; books?: number; power?: number; spadeAndWorkshop?: boolean; freeGuild?: boolean };
+    city?: { levels?: number; books?: number; power?: number; spadeAndWorkshop?: boolean; freeGuild?: boolean; schoolGuildVp?: number };
     /** 拿到能力板块时，另外拿 1 本这块板块所在学科的书（哲学家） */
     competencyBook?: boolean;
     /** 派系的特殊行动（每轮一次）：得到 gain；freeAction 为真时不算主行动，做完还能做主行动（通灵者） */
@@ -58,8 +60,13 @@ export interface FactionDef {
     // ---- 过去与未来扩展 ----
     /** 每建成一座宫殿或大学（升级出来的，或者创新板块给的中立宫殿、中立大学）：得到 gain，再来一次带 spades[人数] 把免费铲子的改造并建造（贵族） */
     bigBuilding?: { gain: ResourceBundle; spades: ByPlayerCount };
-    /** 每做一次书本行动：得 vp 分，任选学科前进 levels 次（每次 1 级）（机械人） */
-    bookAction?: { vp: number; levels: number };
+    /**
+     * 每做一次书本行动：得 vp 分，任选学科前进 levels 次（每次 1 级）（机械人）。
+     * perBook 为真时（机械人，DIY）按付的书数 X 算：得 vp × X 分，选一门学科前进 levels × X 级
+     */
+    bookAction?: { vp: number; levels: number; perBook?: boolean };
+    /** 派系的特殊行动（每轮一次）：做一个这轮已经有人做过的书本行动或能量行动（机械人，DIY） */
+    occupiedActions?: boolean;
     /** 开局所有人放完工坊以后，免费建一座桥（用自己的桥，可以不建）（河流守卫） */
     setupBridge?: boolean;
     /** 收入阶段：版图上自己的每座桥（白桥也算）得到这些（河流守卫） */
@@ -123,7 +130,7 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
         startScience: { banking: 1, medicine: 1 },
         special: { gain: { power: 5 }, freeAction: true },
     }),
-    // ---- 过去与未来扩展（只有官方版，强化包、DIY 平衡都不改它们） ----
+    // ---- 过去与未来扩展（官方版；强化包不改，DIY 平衡只改机械人、城市规划师，见 DIY_EXPANSION_FACTIONS） ----
     aristocrats: faction("aristocrats", {
         start: { power: 4 },
         startScience: { law: 1, engineering: 1 },
@@ -193,14 +200,24 @@ export const DIY_FACTIONS: Partial<Record<FactionId, Partial<FactionDef>>> = {
     psychics: { special: { gain: { power: 6 }, freeAction: true } },
 };
 
-/** 开局的两个开关：派系强化包、DIY 平衡 */
-export type FactionRules = Pick<SetupOptions, "enhanced" | "diyBalance">;
+/**
+ * 过去与未来扩展里 DIY 平衡改过的 2 个派系（开局工具的派系板）。和基础派系分开，看 diyTiles：
+ * 以前开着 DIY 平衡的对局没有 diyTiles，重放时这两个还是官方的
+ */
+export const DIY_EXPANSION_FACTIONS: Partial<Record<FactionId, Partial<FactionDef>>> = {
+    mechas: { bookAction: { vp: 1, levels: 1, perBook: true }, occupiedActions: true },
+    urbaneers: { start: { books: { gray: 1 } }, city: { power: 3, freeGuild: true, schoolGuildVp: 1 } },
+};
+
+/** 开局的开关：派系强化包、DIY 平衡（diyTiles 管机械人、城市规划师） */
+export type FactionRules = Pick<SetupOptions, "enhanced" | "diyBalance" | "diyTiles">;
 
 /** 这个派系在这局实际用的那一份：官方版 → 开了强化包盖一层 → 开了 DIY 再盖一层 */
 export function factionDef(id: FactionId, rules: FactionRules = {}): FactionDef {
     let def = FACTIONS[id];
     if (rules.enhanced === true) def = { ...def, ...ENHANCED_FACTIONS[id] };
     if (rules.diyBalance === true) def = { ...def, ...DIY_FACTIONS[id] };
+    if (rules.diyTiles === true) def = { ...def, ...DIY_EXPANSION_FACTIONS[id] };
     return def;
 }
 

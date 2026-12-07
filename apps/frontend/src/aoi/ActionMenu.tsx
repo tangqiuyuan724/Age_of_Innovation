@@ -304,8 +304,9 @@ function KindOptions({ state, me, hexName, send, sendSeq, legal, kind, onMenu }:
             return (
                 <>
                     {ids.map((id) => (
-                        <button key={id} type="button" className="btn btn-small" onClick={() => onMenu({ ...NO_MENU, kind, book: id })}>
-                            {bookActionLabel(id, state.options)}<small>付 {BOOK_ACTION_COST[id]} 本书</small>
+                        <button key={id} type="button" className="btn btn-small" onClick={() => onMenu({ ...NO_MENU, kind, book: id })}
+                            title={state.board.bookActionsUsed.includes(id) ? "派系特殊行动（每轮一次）：这一格这轮已经有人做过，照样能做" : undefined}>
+                            {bookActionLabel(id, state.options)}{state.board.bookActionsUsed.includes(id) ? "（已有人做过）" : ""}<small>付 {BOOK_ACTION_COST[id]} 本书</small>
                         </button>
                     ))}
                 </>

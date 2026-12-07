@@ -3,7 +3,7 @@
 // 每轮开始清空。下面是每张图上八边形的中心和大小（占图的宽度、高度的比例），在图上量的：
 // 用过了在这里盖叉；轮到自己、现在能做时，八边形上亮一圈亮边，直接点就做（SpecialHot）。
 import { createContext, useContext } from "react";
-import { PALACE_TILES, type Move, type PalaceTileId, type PlayerState, type RuleError, type Seat } from "@aoi/engine/aoi";
+import { PALACE_TILES, type BookActionId, type Move, type PalaceTileId, type PlayerState, type RuleError, type Seat } from "@aoi/engine/aoi";
 import { assetUrl, type AssetKind } from "./assets.ts";
 import { sacrificeText, type PowerPlan } from "./options.ts";
 
@@ -32,9 +32,11 @@ const ASPECT: Partial<Record<AssetKind, number>> = {
 
 const BONUS: Spot = { x: 0.52, y: 0.24, d: 0.66 };
 const FACTION_SPOT: Record<string, Spot> = { philosophers: { x: 0.127, y: 0.8, d: 0.2 }, psychics: { x: 0.137, y: 0.56, d: 0.22 } };
-// 魔术师（DIY）：派系板左下角的八边形是"做一个这轮已经有人做过的能量行动"
+// 魔术师（DIY）：派系板左下角的八边形是"做一个这轮已经有人做过的能量行动"；
+// 机械人（DIY，"DIY 平衡"补全第 3 步）同一个位置，书本行动、能量行动都行
 const FACTION_DIY_SPOT: Record<string, Spot> = {
     philosophers: { x: 0.127, y: 0.76, d: 0.21 }, psychics: { x: 0.133, y: 0.56, d: 0.22 }, illusionists: { x: 0.127, y: 0.82, d: 0.215 },
+    mechas: { x: 0.128, y: 0.822, d: 0.215 },
 };
 
 const SPOTS: Partial<Record<AssetKind, Record<string, Spot>>> = {
@@ -95,8 +97,12 @@ export interface PlayCtx {
     pickSpecialHex: () => void;
     /** 魔术师（DIY）的派系特殊行动有好几格能量行动能选：打开行动列表的"能量行动" */
     pickPowerAction: () => void;
-    /** 魔术师（DIY）的派系特殊行动现在能做的几种做法（包括先牺牲能量才够的） */
+    /** 魔术师、机械人（DIY）的派系特殊行动现在能做的几种做法（包括先牺牲能量才够的） */
     occupiedPower: PowerPlan[];
+    /** 机械人（DIY）的派系特殊行动现在能做的书本行动（这轮已经有人做过的） */
+    occupiedBooks?: BookActionId[];
+    /** 打开行动列表的"书本行动"；给了 id 就直接到付书那一步 */
+    pickBookAction?: (id?: BookActionId) => void;
     /** 连着发几条（先牺牲能量、再做能量行动） */
     sendSeq?: (moves: Move[]) => void;
     /**
@@ -125,6 +131,15 @@ function useSpecialAction(p: PlayerState | undefined, kind: AssetKind, id: strin
         // 魔术师（DIY）的派系特殊行动在引擎里不是 specialAction，是"能量行动 + occupied"：做一格这轮已经有人做过的能量行动。
         // 碗 III 不够、但先牺牲几次能量就够的也算能做
         const power = ctx.occupiedPower;
+        // 机械人（DIY）还可以做有人做过的书本行动（"书本行动 + occupied"）：有的话先去书本行动那边选
+        const books = ctx.occupiedBooks ?? [];
+        if (books.length > 0 && ctx.pickBookAction !== undefined) {
+            const pick = ctx.pickBookAction;
+            const also = power.length > 0 ? "；有人做过的能量行动也能做，在能量行动那一排点" : "";
+            return books.length === 1 && power.length === 0
+                ? { run: () => pick(books[0]), title: "派系特殊行动：做这轮已经有人做过的那个书本行动，点一下再选付哪几本书" }
+                : { run: () => pick(), title: `派系特殊行动：点一下，再选做哪个已经有人做过的书本行动${also}` };
+        }
         if (power.length === 1) {
             const { plan, times } = power[0];
             const sendSeq = ctx.sendSeq ?? ((moves: Move[]) => moves.forEach(send));
