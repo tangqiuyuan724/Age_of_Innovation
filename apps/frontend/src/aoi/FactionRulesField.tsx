@@ -80,7 +80,7 @@ export function rulesHelp(): HelpSection[] {
     ];
 }
 
-/** 按钮开关：上面是扩展，下面是两个派系规则。点一下开、再点一下关。说明文字不写在这里，见 rulesHelp */
+/** 按钮开关：扩展、两个派系规则、民间派系并排成一行（放不下就换行），点一下开、再点一下关。说明文字不写在这里，见 rulesHelp */
 export function FactionRulesField({ value, onChange }: { value: FactionRules; onChange: (value: FactionRules) => void }) {
     const one = (s: Switch) => (
         <label key={s.key} className="switch">
@@ -98,40 +98,32 @@ export function FactionRulesField({ value, onChange }: { value: FactionRules; on
     const setOff = (off: string[]) => onChange({ ...value, communityOff: off });
     const toggle = (id: string, on: boolean) => setOff(on ? value.communityOff.filter((x) => x !== id) : [...value.communityOff, id]);
     return (
-        <>
-            <fieldset className="rules">
-                <legend>扩展</legend>
+        <fieldset className="rules">
+            <legend>扩展和派系规则</legend>
+            <div className="switch-row">
                 {one(EXPANSION)}
-            </fieldset>
-            <fieldset className="rules">
-                <legend>派系规则</legend>
                 {SWITCHES.map(one)}
-            </fieldset>
-            {community.length > 0 && (
-                <fieldset className="rules">
-                    <legend>民间派系</legend>
-                    {one(COMMUNITY)}
-                    {value.community && (
-                        <div className="community-picks">
-                            <p className="community-picks-head">
-                                <span>进随机池的派系：{picked.length} / {community.length}</span>
-                                <button type="button" className="ui-btn ui-btn-sm ui-btn-quiet" disabled={picked.length === community.length} onClick={() => setOff(value.communityOff.filter((id) => !community.includes(id as FactionId)))}>全选</button>
-                                <button type="button" className="ui-btn ui-btn-sm ui-btn-quiet" disabled={picked.length === 0} onClick={() => setOff([...new Set([...value.communityOff, ...community])])}>全不选</button>
-                            </p>
-                            <ul>
-                                {community.map((id) => (
-                                    <li key={id}>
-                                        <label className="community-pick">
-                                            <input type="checkbox" checked={!value.communityOff.includes(id)} onChange={(e) => toggle(id, e.target.checked)} />
-                                            <b>{factionModule(id)!.text.name}</b>
-                                        </label>
-                                    </li>
-                                ))}
-                            </ul>
-                        </div>
-                    )}
-                </fieldset>
+                {community.length > 0 && one(COMMUNITY)}
+            </div>
+            {community.length > 0 && value.community && (
+                <div className="community-picks">
+                    <p className="community-picks-head">
+                        <span>进随机池的派系：{picked.length} / {community.length}</span>
+                        <button type="button" className="ui-btn ui-btn-sm ui-btn-quiet" disabled={picked.length === community.length} onClick={() => setOff(value.communityOff.filter((id) => !community.includes(id as FactionId)))}>全选</button>
+                        <button type="button" className="ui-btn ui-btn-sm ui-btn-quiet" disabled={picked.length === 0} onClick={() => setOff([...new Set([...value.communityOff, ...community])])}>全不选</button>
+                    </p>
+                    <ul>
+                        {community.map((id) => (
+                            <li key={id}>
+                                <label className="community-pick">
+                                    <input type="checkbox" checked={!value.communityOff.includes(id)} onChange={(e) => toggle(id, e.target.checked)} />
+                                    <b>{factionModule(id)!.text.name}</b>
+                                </label>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
             )}
-        </>
+        </fieldset>
     );
 }

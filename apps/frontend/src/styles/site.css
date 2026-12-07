@@ -283,7 +283,7 @@ body:has(.site) { margin: 0; max-width: none; padding: 0; background: #0B1018; }
 .bot-strength { width: auto; }
 .bot-strength button { min-width: 0; height: 24px; padding: 0 10px; font-size: 12px; }
 .waitroom-left > .add-bot { justify-self: start; }
-.bot-speed { margin-top: 14px; display: grid; gap: 6px; }
+.bot-speed { margin-top: 14px; display: grid; gap: 6px; justify-items: start; }
 .waitroom-left > .ui-btn-quiet { justify-self: start; }
 .waitroom-guest { display: grid; justify-items: center; gap: 10px; padding: 60px 20px; text-align: center; }
 .start-btn { width: 100%; margin-top: 18px; }
@@ -293,14 +293,13 @@ body:has(.site) { margin: 0; max-width: none; padding: 0; background: #0B1018; }
 .setup-form .ui-kicker { margin-bottom: 8px; }
 /* 开局设置最下面：恢复默认 */
 .setup-prefs { display: flex; justify-content: flex-end; margin: 0; }
-/* 逆序选择开关：在开局方式下面 */
-.setup-form .reverse-switch { margin-top: 8px; }
+/* 一行并排的开关（逆序选择和开局方式那排按钮；扩展、派系规则、民间派系），放不下就换行 */
+.setup-form .switch-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 /* 派系规则的两个开关（aoi/FactionRulesField.tsx） */
 .setup-form fieldset.rules { margin: 0; padding: 0; border: 0; display: grid; gap: 10px; }
-.setup-form fieldset.rules + fieldset.rules { margin-top: 18px; }
 .setup-form fieldset.rules legend { margin-bottom: 8px; padding: 0; font: 700 11px/1.2 var(--sans); letter-spacing: .18em; color: var(--text-3); }
-.setup-form .switch { position: relative; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255, 255, 255, .03); cursor: pointer; }
-.setup-form .switch input { position: absolute; left: 12px; top: 8px; width: 38px; height: 22px; margin: 0; opacity: 0; cursor: pointer; }
+.setup-form .switch { position: relative; display: inline-flex; align-items: center; gap: 10px; padding: 6px 14px 6px 10px; border-radius: 10px; white-space: nowrap; border: 1px solid var(--line); background: rgba(255, 255, 255, .03); cursor: pointer; }
+.setup-form .switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .setup-form .switch-track { position: relative; width: 38px; height: 22px; border-radius: 11px; background: rgba(255, 255, 255, .12); border: 1px solid var(--line-strong); transition: background .15s; }
 .setup-form .switch-track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #E6EBF2; transition: transform .15s; }
 .setup-form .switch input:checked + .switch-track { background: rgba(92, 200, 240, .45); border-color: var(--accent); }

@@ -116,21 +116,23 @@ export function GameSetupForm({ mapId, onMap, mode, onMode, reverse, onReverse, 
             </section>
             <section>
                 <h3 className="ui-kicker">开局方式</h3>
-                <div className="ui-seg" role="radiogroup" aria-label="开局方式">
-                    {MODES.map((m) => (
-                        <button key={m.id} type="button" role="radio" aria-checked={mode === m.id} className={mode === m.id ? "on" : undefined} onClick={() => onMode(m.id)}>
-                            {m.name}
-                        </button>
-                    ))}
+                <div className="switch-row">
+                    <div className="ui-seg" role="radiogroup" aria-label="开局方式">
+                        {MODES.map((m) => (
+                            <button key={m.id} type="button" role="radio" aria-checked={mode === m.id} className={mode === m.id ? "on" : undefined} onClick={() => onMode(m.id)}>
+                                {m.name}
+                            </button>
+                        ))}
+                    </div>
+                    {/* 固定组合本来就是行动顺序倒过来（后手先选），只有轮抽要选。开关和上面那排按钮并排 */}
+                    {mode !== "sets" && (
+                        <label className="switch">
+                            <input type="checkbox" role="switch" checked={reverse} onChange={(e) => onReverse(e.target.checked)} />
+                            <span className="switch-track" aria-hidden />
+                            <strong className="switch-text">逆序选择</strong>
+                        </label>
+                    )}
                 </div>
-                {/* 固定组合本来就是行动顺序倒过来（后手先选），只有轮抽要选 */}
-                {mode !== "sets" && (
-                    <label className="switch reverse-switch">
-                        <input type="checkbox" role="switch" checked={reverse} onChange={(e) => onReverse(e.target.checked)} />
-                        <span className="switch-track" aria-hidden />
-                        <strong className="switch-text">逆序选择</strong>
-                    </label>
-                )}
             </section>
             <section>
                 <FactionRulesField value={rules} onChange={onRules} />
