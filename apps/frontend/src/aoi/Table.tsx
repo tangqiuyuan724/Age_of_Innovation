@@ -86,7 +86,7 @@ export function Table({ state: real, name, me, actAs, send, sendSeq, log, notice
 
     const geo = mapGeometry(state.options.mapId);
     const labels = useMemo(() => boardLabels(geo), [geo]);
-    const namer: Namer = { name, hex: (id) => labels[id] ?? id, diy: state.options.diyBalance === true };
+    const namer: Namer = { name, hex: (id) => labels[id] ?? id, diy: state.options.diyBalance === true, tiles: state.options.diyTiles === true };
     const missing = useMissingAssets((s) => s.urls);
 
     // 正在查看谁的玩家板。默认看操作的人；点右边的玩家卡片切换
@@ -218,8 +218,10 @@ export function Table({ state: real, name, me, actAs, send, sendSeq, log, notice
         seat: myTurn && !passing ? actor : null,
         legal, send,
         pickSpecialHex: () => { setMenu({ ...NO_MENU, kind: "special" }); setSelected(null); },
-        pickPowerAction: () => { setMenu({ ...NO_MENU, kind: "power" }); setSelected(null); },
         occupiedPower: myTurn && !passing && actor !== null ? powerPlans(state, actor).filter((p) => p.move.occupied === true) : [],
+        // 机械人（DIY）：有人做过、现在付得起的书本行动（legal 里写了 occupied 的）
+        occupiedBooks: myTurn && !passing ? [...new Set(legal.flatMap((m) => (m.t === "bookAction" && m.occupied === true ? [m.id] : [])))] : [],
+        pickOccupied: () => { setMenu({ ...NO_MENU, kind: "occupied" }); setSelected(null); },
         sendSeq: seq,
         bookPick, setBookPick,
         check: myTurn && !passing && actor !== null ? (move: Move) => validateMove(state, actor, move) : undefined,
@@ -399,7 +401,7 @@ export function Table({ state: real, name, me, actAs, send, sendSeq, log, notice
                             />
                             <DisplayBoard
                                 state={state} name={name}
-                                choosing={myDecision?.kind === "competency" ? { seat: myDecision.seat, id: myDecision.id, options: myDecision.options } : null}
+                                choosing={myDecision?.kind === "competency" ? { seat: myDecision.seat, id: myDecision.id, options: myDecision.options, extra: myDecision.extra } : null}
                                 send={send}
                             />
                         </div>

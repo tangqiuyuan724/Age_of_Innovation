@@ -3,16 +3,16 @@
 // 加一类：在 CATEGORIES 里加一项（图要先由 tools/assets/make_game_assets.py 生成到 game-assets/ 下）
 // 上面那排"官方基础 / 强化包 / DIY 平衡 / 官方扩展"（edition.ts）决定：每个组件显示哪个版本、扩展的组件出不出来
 import {
-    BOOK_ACTION_COST, BOOK_ACTION_IDS, BONUS_TILE_IDS, COMPETENCY_IDS, FACTION_IDS, FINAL_ROUND_SCORE_IDS, INNOVATION_IDS,
-    PALACE_TILE_IDS, PALACE_TILE_INCOME, PLANNING_DISPLAYS, PLANNING_IDS, POWER_ACTION_COST, ROUND_SCORE_IDS,
-    type FactionId, type PlanningId, type PowerActionId,
+    BOOK_ACTION_COST, BOOK_ACTION_IDS, BONUS_TILE_IDS, COMPETENCY_IDS, DIY_EXPANSION_FACTIONS, FACTION_IDS, FINAL_ROUND_SCORE_IDS, INNOVATION_IDS,
+    PALACE_TILE_IDS, PLANNING_DISPLAYS, PLANNING_IDS, POWER_ACTION_COST, ROUND_SCORE_IDS, palaceTileIncome,
+    type BookActionId, type FactionId, type PalaceTileId, type PlanningId, type PowerActionId,
 } from "@aoi/engine/aoi";
-import { assetUrl, factionArt } from "../../aoi/assets.ts";
+import { assetUrl, bonusArt, bookActionArt, competencyArt, factionArt, palaceArt } from "../../aoi/assets.ts";
 import { TERRAIN_COLOR } from "../../aoi/colors.ts";
 import { describeBundle, factionAbilityLines } from "../../aoi/describe.ts";
 import {
     BOOK_ACTION_LABEL, BONUS_TILE_LABEL, CITY_TILE_LABEL, CITY_TILES_IN_ORDER, COMPETENCY_LABEL, DISCIPLINE_NAME, FINAL_ROUND_LABEL,
-    PALACE_TILE_EFFECT, POWER_ACTION_LABEL, ROUND_SCORE_LABEL, TERRAIN_NAME, factionName, innovationLabel,
+    POWER_ACTION_LABEL, ROUND_SCORE_LABEL, TERRAIN_NAME, bonusTileLabel, bookActionLabel, competencyLabel, factionName, innovationLabel, palaceEffect,
 } from "../../aoi/labels.ts";
 import type { CodexEdition } from "./edition.ts";
 import {
@@ -105,6 +105,17 @@ const factions: CodexItem[] = FACTION_IDS.map((id) => {
     };
 });
 
+/**
+ * 过去与未来扩展的派系。DIY 平衡改过的（机械人、城市规划师）带上 DIY 版的图和能力；
+ * 扩展的组件平常只在"官方扩展"里出现，这两个另在"DIY 平衡"里放一组（同一个条目，点开看的是 DIY 版）
+ */
+const expansionFactions: CodexItem[] = EXPANSION_FACTIONS.map((item) => {
+    if (DIY_EXPANSION_FACTIONS[item.id as FactionId] === undefined) return item;
+    const lines = factionAbilityLines(item.id as FactionId, { playerCount: 4, diyBalance: true, diyTiles: true });
+    return { ...item, versions: { diy: { img: assetUrl("factionDiy", item.id), lines } } };
+});
+const diyExpansionFactions = expansionFactions.filter((item) => item.versions?.diy !== undefined);
+
 // ---------- 规划板 ----------
 
 const STANDARD_GUILD = describeBundle({ power: 1, coins: 2 });
@@ -142,13 +153,21 @@ const planning: CodexItem[] = PLANNING_IDS.map((id) => ({
 
 // ---------- 板块 ----------
 
+/** 宫殿板块在这一套里的说明（收入照引擎这一套的数值） */
+function palaceLines(id: PalaceTileId, diyTiles: boolean): string[] {
+    const income = describeBundle(palaceTileIncome(id, { diyTiles }));
+    return [palaceEffect(id, { diyTiles }), `收入：${income === "" ? "无" : income}`, line("宫殿建好以后才生效")];
+}
+
+/** "DIY 平衡"那一套：引擎里按 DIY 版算的板块，换成开局工具里的图和 DIY 版的说明；没改的不写，显示官方的 */
+const DIY_TILES = { diyTiles: true };
+
 const palaces: CodexItem[] = PALACE_TILE_IDS.map((id) => {
-    const income = describeBundle(PALACE_TILE_INCOME[id]);
-    const effect = PALACE_TILE_EFFECT[id];
-    return {
-        id: String(id), name: `宫殿板块 #${id}`, note: effect, img: assetUrl("palace", id),
-        lines: [effect, `收入：${income === "" ? "无" : income}`, line("宫殿建好以后才生效")],
-    };
+    const lines = palaceLines(id, false);
+    const diy = palaceArt(DIY_TILES, id) === "palaceDiy"
+        ? { diy: { img: assetUrl("palaceDiy", id), lines: palaceLines(id, true) } }
+        : undefined;
+    return { id: String(id), name: `宫殿板块 #${id}`, note: lines[0], img: assetUrl("palace", id), lines, versions: diy };
 });
 
 const innovations: CodexItem[] = INNOVATION_IDS.map((id) => {
@@ -168,10 +187,16 @@ const innovations: CodexItem[] = INNOVATION_IDS.map((id) => {
 
 const competencies: CodexItem[] = COMPETENCY_IDS.map((id) => ({
     id, name: COMPETENCY_LABEL[id].short, note: COMPETENCY_LABEL[id].text, lines: COMPETENCY_LABEL[id].text.split("；"), img: assetUrl("competency", id),
+    versions: competencyArt(DIY_TILES, id) === "competencyDiy"
+        ? { diy: { name: competencyLabel(id, DIY_TILES).short, img: assetUrl("competencyDiy", id), lines: competencyLabel(id, DIY_TILES).text.split("；") } }
+        : undefined,
 }));
 
 const bonuses: CodexItem[] = BONUS_TILE_IDS.map((id) => ({
     id, name: BONUS_TILE_LABEL[id].short, note: BONUS_TILE_LABEL[id].text, lines: BONUS_TILE_LABEL[id].text.split("；"), img: assetUrl("bonus", id),
+    versions: bonusArt(DIY_TILES, id) === "bonusDiy"
+        ? { diy: { img: assetUrl("bonusDiy", id), lines: bonusTileLabel(id, DIY_TILES).text.split("；") } }
+        : undefined,
 }));
 
 const roundScores: CodexItem[] = ROUND_SCORE_IDS.map((id) => {
@@ -194,9 +219,15 @@ const powerActions: CodexItem[] = POWER_ACTION_IDS.map((id) => ({
     lines: [`花 ${POWER_ACTION_COST[id]} 能量：${POWER_ACTION_LABEL[id]}`, "每轮每个格子只能用一次（用过盖叉）"],
 }));
 
+const bookActionLines = (id: BookActionId, diyTiles: boolean) =>
+    [`付 ${BOOK_ACTION_COST[id]} 本同色的书：${bookActionLabel(id, { diyTiles })}`, "每局摆出 3 个，每轮每个只能用一次"];
+
 const bookActions: CodexItem[] = BOOK_ACTION_IDS.map((id) => ({
     id, name: BOOK_ACTION_LABEL[id], note: `付 ${BOOK_ACTION_COST[id]} 本同色的书`, img: assetUrl("bookAction", id),
-    lines: [`付 ${BOOK_ACTION_COST[id]} 本同色的书：${BOOK_ACTION_LABEL[id]}`, "每局摆出 3 个，每轮每个只能用一次"],
+    lines: bookActionLines(id, false),
+    versions: bookActionArt(DIY_TILES, id) === "bookActionDiy"
+        ? { diy: { name: bookActionLabel(id, DIY_TILES), img: assetUrl("bookActionDiy", id), lines: bookActionLines(id, true) } }
+        : undefined,
 }));
 
 // ---------- 分类 ----------
@@ -204,7 +235,10 @@ const bookActions: CodexItem[] = BOOK_ACTION_IDS.map((id) => ({
 export const CATEGORIES: CodexCategory[] = [
     {
         id: "faction", name: "派系", note: "点开看完整的派系板", cols: 6, shape: { kind: "portrait" },
-        groups: withExpansion("基础派系", factions, EXPANSION_FACTIONS),
+        groups: [
+            ...withExpansion("基础派系", factions, expansionFactions),
+            { title: "过去与未来（DIY 平衡改过的 2 个）", items: diyExpansionFactions, editions: ["diy"] },
+        ],
     },
     { id: "planning", name: "规划板", note: "规划板决定家园地形", cols: 3, shape: { kind: "contain", ratio: 1400 / 734 }, groups: one(planning) },
     {

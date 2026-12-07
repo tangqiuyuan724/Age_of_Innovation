@@ -1,7 +1,7 @@
 import { CITY_MIN_BUILDINGS, CITY_MIN_POWER, DISCIPLINES, STRUCTURE_POWER } from "./constants.js";
 import { ALL_CITY_TILE_IDS, CITY_TILES } from "./content/cityTiles.js";
 import { innovationDef } from "./content/innovations.js";
-import { PALACE_TILES } from "./content/palaceTiles.js";
+import { palaceTileDef } from "./content/palaceTiles.js";
 import { activePalace } from "./palace.js";
 import { groupHexes, isAdjacent, neighbors } from "./map.js";
 import { geometryOf, structuresOf } from "./reach.js";
@@ -44,16 +44,19 @@ export function cityBridgePower(state: GameState, seat: Seat): number {
 
 /**
  * 这一组建筑满不满足组城条件：能量值合计 ≥ minPower，且座数 ≥ 要求：
- * 一般 4 座；组里有大学 3 座；组里有纪念碑 2 座。
+ * 一般 minBuildings 座（平常 4；宫殿板块 8 的 DIY 版 3）；组里有大学最多要 3 座；组里有纪念碑最多要 2 座。
  * bridgePower：连着这组的每座桥（至少一头在组里）另算几点能量值（老桥），桥不算座数
  */
-function isCityGroup(hexes: Record<HexId, HexState>, group: HexId[], minPower: number, bridges: Bridge[] = [], bridgePower = 0): boolean {
+function isCityGroup(
+    hexes: Record<HexId, HexState>, group: HexId[], minPower: number, bridges: Bridge[] = [], bridgePower = 0,
+    minBuildings = CITY_MIN_BUILDINGS,
+): boolean {
     const structures = group.map((id) => hexes[id].structure!);
     const power = structures.reduce((sum, s) => sum + structurePower(s), 0) + bridgePower * bridgesWithin(bridges, group).length;
     const count = structures.reduce((sum, s) => sum + structureCount(s), 0);
-    let required = CITY_MIN_BUILDINGS;
-    if (structures.some((s) => s.type === "university")) required = 3;
-    if (structures.some((s) => s.type === "monument")) required = 2;
+    let required = minBuildings;
+    if (structures.some((s) => s.type === "university")) required = Math.min(required, 3);
+    if (structures.some((s) => s.type === "monument")) required = Math.min(required, 2);
     return power >= minPower && count >= required;
 }
 
@@ -68,15 +71,22 @@ export function findCityCandidate(
     seat: Seat,
     minPower = CITY_MIN_POWER,
     bridgePower = 0,
+    minBuildings = CITY_MIN_BUILDINGS,
 ): HexId[] | null {
     const groups = groupHexes(freeStructures(hexes, seat), (a, b) => isAdjacent(geo, bridges, a, b));
-    return groups.find((group) => isCityGroup(hexes, group, minPower, bridges, bridgePower)) ?? null;
+    return groups.find((group) => isCityGroup(hexes, group, minPower, bridges, bridgePower, minBuildings)) ?? null;
 }
 
 /** 组成城市要多少能量值：平常 7，宫殿板块 8 只要 6（M3-2） */
-function cityMinPower(p: PlayerState): number {
+function cityMinPower(state: GameState, p: PlayerState): number {
     const palace = activePalace(p);
-    return (palace === null ? undefined : PALACE_TILES[palace].cityPower) ?? CITY_MIN_POWER;
+    return (palace === null ? undefined : palaceTileDef(palace, state.options).cityPower) ?? CITY_MIN_POWER;
+}
+
+/** 组成城市要多少座建筑：平常 4，宫殿板块 8 的 DIY 版只要 3 */
+function cityMinBuildings(state: GameState, p: PlayerState): number {
+    const palace = activePalace(p);
+    return (palace === null ? undefined : palaceTileDef(palace, state.options).cityBuildings) ?? CITY_MIN_BUILDINGS;
 }
 
 // ---------- 宫殿板块 14：隔一格河组成城市（M3-3） ----------
@@ -101,7 +111,7 @@ export function riverGroup(
 export function riverCityOptions(state: GameState, seat: Seat): HexId[] {
     const p = state.players[seat];
     const palace = activePalace(p);
-    if (palace === null || PALACE_TILES[palace].riverCity !== true || state.phase !== "actions") return [];
+    if (palace === null || palaceTileDef(palace, state.options).riverCity !== true || state.phase !== "actions") return [];
     const geo = geometryOf(state);
     const bridges = state.bridges.filter((b) => b.owner === seat);
     const used = state.cities.map((c) => c.river);
@@ -110,7 +120,8 @@ export function riverCityOptions(state: GameState, seat: Seat): HexId[] {
         .map((h) => h.id)
         .filter((river) => {
             const group = riverGroup(geo, state.hexes, bridges, seat, river);
-            return group !== null && isCityGroup(state.hexes, group, cityMinPower(p), bridges, cityBridgePower(state, seat));
+            return group !== null
+                && isCityGroup(state.hexes, group, cityMinPower(state, p), bridges, cityBridgePower(state, seat), cityMinBuildings(state, p));
         });
 }
 
@@ -165,7 +176,8 @@ function cityTileDecision(state: GameState, seat: Seat, cityId: number): Decisio
  */
 export function updateCities(state: GameState, seat: Seat): Applied {
     const geo = geometryOf(state);
-    const minPower = cityMinPower(state.players[seat]);
+    const minPower = cityMinPower(state, state.players[seat]);
+    const minBuildings = cityMinBuildings(state, state.players[seat]);
     const bridges = state.bridges.filter((b) => b.owner === seat);
     const linked = (a: HexId, b: HexId) => isAdjacent(geo, bridges, a, b);
     let hexes = state.hexes;
@@ -184,7 +196,7 @@ export function updateCities(state: GameState, seat: Seat): Applied {
     const events: GameEvent[] = [];
     const decisions: Decision[] = [];
     const bridgePower = cityBridgePower(state, seat);
-    let group = findCityCandidate(geo, hexes, bridges, seat, minPower, bridgePower);
+    let group = findCityCandidate(geo, hexes, bridges, seat, minPower, bridgePower, minBuildings);
     while (group !== null) {
         const id = cities.length;
         hexes = joinCity(hexes, group, id);
@@ -192,7 +204,7 @@ export function updateCities(state: GameState, seat: Seat): Applied {
         events.push({ type: "cityFounded", seat, cityId: id, hexes: group });
         const tile = cityTileDecision(state, seat, id);
         if (tile !== null) decisions.push(tile);
-        group = findCityCandidate(geo, hexes, bridges, seat, minPower, bridgePower);
+        group = findCityCandidate(geo, hexes, bridges, seat, minPower, bridgePower, minBuildings);
     }
 
     if (hexes === state.hexes) return { state, events: [] };

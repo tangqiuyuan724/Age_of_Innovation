@@ -2,16 +2,16 @@
 // 前端自己不写任何规则：费用用引擎的函数算，能不能做由 validateMove 说了算。
 // 引擎还没实现的指令，validateMove 会返回 "bad-move"，界面上就显示"引擎还没实现"。
 import {
-    BONUS_TILES, BOOK_ACTION_COST, BUILD_WORKSHOP_COST, COMPETENCIES, DISCIPLINES, LAST_ROUND, PALACE_TILES,
+    BOOK_ACTION_COST, BUILD_WORKSHOP_COST, COMPETENCIES, DISCIPLINES, LAST_ROUND,
     SCHOLAR_SPACE_LEVELS, UPGRADE_FROM,
-    activePalace, addBundles, applyMove, competencyHasSpecial, innovationDef, bridgeOptions, canPlaceSetupTower, canPlaceSetupWorkshop, factionOf, flightVp, neutralBuildingCost, powerActionCost, spadeCost, spadesBuildCost,
+    activePalace, addBundles, bonusTileDef, palaceTileDef, applyMove, competencyHasSpecial, innovationDef, bridgeOptions, canPlaceSetupTower, canPlaceSetupWorkshop, factionOf, flightReward, hasOccupiedSpecial, neutralBuildingCost, powerActionCost, spadeCost, spadesBuildCost,
     terrainDistance, terraformToward, tunnelTools, upgradeCost, validateFlight, validateMove, validateTunnel,
     type BookActionId, type BookPayment, type Decision, type Discipline, type GameState, type HexId, type MapGeometry,
     type Move, type PlayerState, type PowerActionId, type ResourceBundle, type RuleError, type Seat, type Terrain,
 } from "@aoi/engine/aoi";
 import {
-    BONUS_TILE_LABEL, BOOK_ACTION_LABEL, COMPETENCY_LABEL, PALACE_TILE_EFFECT, POWER_ACTION_LABEL,
-    SPECIAL_ACTION_LABEL, STRUCTURE_NAME, TERRAIN_NAME, innovationLabel,
+    POWER_ACTION_LABEL, competencyLabel,
+    SPECIAL_ACTION_LABEL, STRUCTURE_NAME, TERRAIN_NAME, bonusTileLabel, bookActionLabel, innovationLabel, palaceEffect,
 } from "./labels.ts";
 import { describeBundle } from "./describe.ts";
 
@@ -69,9 +69,12 @@ export function hexChoices(state: GameState, seat: Seat, hex: HexId, hexName: (i
                 h.structure === null ? neutralBuildingCost(state, seat, hex) : {})];
         }
         if (d.kind === "upgradeWorkshop") {
-            // 城市规划师组成城市：免费把一座工坊升成行会。只在自己的工坊上给按钮
-            if (h.structure?.owner !== seat || h.structure.type !== "workshop") return [];
-            return [choice(state, seat, "免费升级成行会", { t: "decide", id: d.id, choice: { kind: "upgradeWorkshop", hex } })];
+            // 城市规划师组成城市：免费把一座工坊升成行会。只在自己的工坊上给按钮；DIY 版自己的学校也给（降成行会并得分）
+            const move: Move = { t: "decide", id: d.id, choice: { kind: "upgradeWorkshop", hex } };
+            if (h.structure?.owner !== seat) return [];
+            if (h.structure.type === "school" && d.schoolVp !== undefined) return [choice(state, seat, `学校降成行会（+${d.schoolVp} 分）`, move)];
+            if (h.structure.type !== "workshop") return [];
+            return [choice(state, seat, "免费升级成行会", move)];
         }
         if (d.kind === "chrono") {
             return [choice(state, seat, "在这里放时间旅行板块（供应区的 1 个学者放上去）", { t: "decide", id: d.id, choice: { kind: "chrono", hex } })];
@@ -119,10 +122,10 @@ export function hexChoices(state: GameState, seat: Seat, hex: HexId, hexName: (i
     }
     // 宫殿板块 3、4 的特殊行动对一座建筑做：只在对得上的建筑上给按钮
     const palace = activePalace(p);
-    const building = palace === null ? undefined : PALACE_TILES[palace].special?.building;
+    const building = palace === null ? undefined : palaceTileDef(palace, state.options).special?.building;
     const target = building === "downgradeSchool" ? "school" : building === "upgradeWorkshop" ? "workshop" : null;
     if (target !== null && h.structure.type === target && !h.structure.neutral) {
-        result.push(choice(state, seat, `宫殿特殊行动：${PALACE_TILE_EFFECT[palace!].replace(/^特殊行动：/, "")}`,
+        result.push(choice(state, seat, `宫殿特殊行动：${palaceEffect(palace!, state.options).replace(/^特殊行动：/, "")}`,
             { t: "specialAction", source: `palace:${palace}`, hex }));
     }
     return [...result, ...toolBridgeChoices(state, seat, hex, hexName)];
@@ -155,19 +158,20 @@ function toolBridgeChoices(state: GameState, seat: Seat, hex: HexId, hexName: (i
 }
 
 /**
- * 宫殿板块 9：能飞到 hex 的话，每个选项再加一个"飞过去"的版本（多付 1 学者，得 5 分）。
+ * 宫殿板块 9：能飞到 hex 的话，每个选项再加一个"飞过去"的版本（多付 1 学者，得 5 分；DIY 版 3 分、学科前进 1 级）。
  * 相邻的格子不用飞、太远的飞不到，这两种不列；只是学者不够的照样列出来（按钮变灰，写着原因）
  */
 function flightChoices(state: GameState, seat: Seat, hex: HexId, base: Choice[]): Choice[] {
-    const vp = flightVp(state.players[seat]);
+    const reward = flightReward(state.players[seat], state.options);
     const error = validateFlight(state, seat, hex);
-    if (vp === null || (error !== null && error !== "insufficient-resources")) return [];
+    if (reward === null || (error !== null && error !== "insufficient-resources")) return [];
+    const gain = `得 ${reward.vp} 分${reward.levels > 0 ? `，任选一门学科前进 ${reward.levels} 级` : ""}`;
     const fly = (m: Move): Move => {
         if (m.t === "terraformAndBuild") return { ...m, flight: true };
         if (m.t === "decide" && m.choice.kind === "spades" && !("skip" in m.choice)) return { ...m, choice: { ...m.choice, flight: true } };
         return m;
     };
-    return base.map((c) => choice(state, seat, `飞过去，${c.label}（付 1 学者，得 ${vp} 分）`, fly(c.move), addBundles(c.cost, { scholars: 1 })));
+    return base.map((c) => choice(state, seat, `飞过去，${c.label}（付 1 学者，${gain}）`, fly(c.move), addBundles(c.cost, { scholars: 1 })));
 }
 
 /**
@@ -247,14 +251,14 @@ export const POWER_ACTIONS: PowerActionId[] = ["bridge", "scholar", "tools2", "c
 
 /**
  * 能量行动：每个一个选项，花多少能量（魔术师少花 1 个）。
- * 魔术师（DIY）这一格这轮已经有人做过的话，再加一个"派系特殊行动：照样做"的选项
+ * 魔术师、机械人（DIY）这一格这轮已经有人做过的话，再加一个"派系特殊行动：照样做"的选项
  */
 export function powerActionChoices(state: GameState, seat: Seat): Choice[] {
     const result: Choice[] = [];
     for (const id of POWER_ACTIONS) {
         const cost = { power: powerActionCost(state, seat, id).power };
         result.push(choice(state, seat, POWER_ACTION_LABEL[id], { t: "powerAction", id }, cost));
-        if (factionOf(state, seat).powerAction?.anyOccupied === true && state.board.powerActionsUsed.includes(id)) {
+        if (hasOccupiedSpecial(state, seat, "power") && state.board.powerActionsUsed.includes(id)) {
             result.push(choice(state, seat, `${POWER_ACTION_LABEL[id]}（派系特殊行动：已经有人做过也能做）`, { t: "powerAction", id, occupied: true }, cost));
         }
     }
@@ -320,14 +324,24 @@ export function autoBooks(p: PlayerState, n: number): BookPayment | null {
     return Object.fromEntries(DISCIPLINES.filter((x) => pay[x] > 0).map((x) => [x, pay[x]]));
 }
 
-/** 书本行动：本局翻开的每一个一个选项，用默认付法问引擎。书不够时问引擎用"全付银行书"，拿到不够的原因 */
+/**
+ * 书本行动：本局翻开的每一个一个选项，用默认付法问引擎。书不够时问引擎用"全付银行书"，拿到不够的原因。
+ * 这轮已经有人做过的：机械人（DIY）用派系特殊行动照样能做（occupied）
+ */
 export function bookActionChoices(state: GameState, seat: Seat): Choice[] {
     const p = state.players[seat];
     return state.board.bookActions.map((id: BookActionId) => {
         const cost = BOOK_ACTION_COST[id];
         const books = autoBooks(p, cost) ?? { banking: cost };
-        return choice(state, seat, BOOK_ACTION_LABEL[id], { t: "bookAction", id, books }, { books: { gray: cost } });
+        const occupied = bookOccupied(state, seat, id);
+        const label = `${bookActionLabel(id, state.options)}${occupied ? "（派系特殊行动：已经有人做过也能做）" : ""}`;
+        return choice(state, seat, label, { t: "bookAction", id, books, ...(occupied ? { occupied } : {}) }, { books: { gray: cost } });
     });
+}
+
+/** 这个书本行动这轮已经有人做过，seat 有机械人（DIY）"做有人做过的行动"的派系特殊行动：做它要写 occupied */
+export function bookOccupied(state: GameState, seat: Seat, id: BookActionId): boolean {
+    return state.board.bookActionsUsed.includes(id) && hasOccupiedSpecial(state, seat, "book");
 }
 
 /** 特殊行动：派系板、回合奖励板块、能力板块、宫殿板块、创新板块上的 */
@@ -340,20 +354,28 @@ export function specialActionChoices(state: GameState, seat: Seat): Choice[] {
         const free = faction.freeAction === true ? "，不算主行动" : "";
         result.push(choice(state, seat, `派系板：获得 ${describeBundle(faction.gain)}${free}`, { t: "specialAction", source: "faction" }));
     }
-    const special = p.bonusTile === null ? undefined : BONUS_TILES[p.bonusTile].special;
+    const special = p.bonusTile === null ? undefined : bonusTileDef(p.bonusTile, state.options).special;
     if (p.bonusTile !== null && special !== undefined) {
         result.push(choice(state, seat, SPECIAL_ACTION_LABEL[special], { t: "specialAction", source: `bonus:${p.bonusTile}` }));
     }
     for (const c of p.competencies) {
         if (!competencyHasSpecial(c)) continue;
-        result.push(choice(state, seat, `能力板块「${COMPETENCY_LABEL[c].short}」：${COMPETENCY_LABEL[c].text.replace(/^特殊行动：/, "")}`,
+        const label = competencyLabel(c, state.options);
+        result.push(choice(state, seat, `能力板块「${label.short}」：${label.text.replace(/^特殊行动：/, "")}`,
             { t: "specialAction", source: `competency:${c}` }));
     }
     // 宫殿板块的特殊行动。3、4 要选一座建筑，在地图上点那座建筑做（hexChoices），这里不列
     const palace = activePalace(p);
-    const palaceSpecial = palace === null ? undefined : PALACE_TILES[palace].special;
-    if (palaceSpecial !== undefined && palaceSpecial.building === undefined) {
-        const text = PALACE_TILE_EFFECT[palace!].replace(/^特殊行动：/, "").replace(/；.*$/, "");
+    const palaceSpecial = palace === null ? undefined : palaceTileDef(palace, state.options).special;
+    if (palaceSpecial?.orSailing !== undefined) {
+        // 二选一（宫殿板块 2 的 DIY 版）：两个按钮
+        const source = `palace:${palace}`;
+        result.push(
+            choice(state, seat, `宫殿板块 #${palace}：一次改造并建造，带 ${palaceSpecial.spades ?? 0} 把免费铲子`, { t: "specialAction", source, pick: "spades" }),
+            choice(state, seat, `宫殿板块 #${palace}：航行轨免费前进 ${palaceSpecial.orSailing} 格（照常拿奖励）`, { t: "specialAction", source, pick: "sailing" }),
+        );
+    } else if (palaceSpecial !== undefined && palaceSpecial.building === undefined) {
+        const text = palaceEffect(palace!, state.options).replace(/^特殊行动：/, "").replace(/；.*$/, "");
         result.push(choice(state, seat, `宫殿板块 #${palace}：${text}`, { t: "specialAction", source: `palace:${palace}` }));
     }
     for (const i of p.innovations) {
@@ -369,7 +391,7 @@ export function specialActionChoices(state: GameState, seat: Seat): Choice[] {
 export function passChoices(state: GameState, seat: Seat): Choice[] {
     if (state.round === LAST_ROUND) return [choice(state, seat, "结束本轮（最后一轮，不拿板块）", { t: "pass", bonusTile: null })];
     return state.board.bonusTiles.map((t) => choice(state, seat,
-        `「${BONUS_TILE_LABEL[t.id].short}」${t.coins > 0 ? ` +${t.coins} 金币` : ""}`,
+        `「${bonusTileLabel(t.id, state.options).short}」${t.coins > 0 ? ` +${t.coins} 金币` : ""}`,
         { t: "pass", bonusTile: t.id }));
 }
 

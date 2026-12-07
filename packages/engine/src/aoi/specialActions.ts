@@ -3,21 +3,23 @@
 //    （过去与未来扩展再加一个：拿 1 个时间旅行板块并放下）
 //  - "competency:板块编号"：能力板块上的："获得 4 能量"；过去与未来扩展的"每座行会 1 分、1 金币"
 //  - "palace:板块编号"：宫殿板块上的，宫殿建好以后才能用。宫殿板块 3、4 要用 hex 说明对哪座建筑做
+//    （开了"DIY 平衡"时用 DIY 版的那一份，见 content/palaceTiles.ts 的 palaceTileDef）
 //  - "innovation:板块编号"：创新板块上的，有 2 个：1 铲改造并建造、1 学者和 3 分
 //  - "faction"：派系板上的：哲学家 1 本任选颜色的书；通灵者 5 能量（DIY 6 能量），不算主行动
 //    （魔术师 DIY 的特殊行动是"做一个已经有人做过的能量行动"，写在 powerActions.ts）
 // 特殊行动随时能做（每轮一次），排出来的铲子、建桥、学科前进的决策都可以选放弃。
 import { chronoDecision } from "./chrono.js";
-import { BONUS_TILES } from "./content/bonusTiles.js";
-import { COMPETENCIES } from "./content/competencies.js";
+import { bonusTileDef } from "./content/bonusTiles.js";
+import { COMPETENCIES, competencyDef } from "./content/competencies.js";
 import { innovationDef, type InnovationDef } from "./content/innovations.js";
-import { PALACE_TILES, type PalaceSpecial } from "./content/palaceTiles.js";
+import { palaceTileDef, type PalaceSpecial } from "./content/palaceTiles.js";
 import { factionOf } from "./faction.js";
 import { activePalace } from "./palace.js";
 import { gainResources, scaleBundle } from "./resources.js";
+import { advanceTrackFree, trackRewards } from "./tracks.js";
 import { checkMainAction, type Applied } from "./turn.js";
 import type {
-    BonusTileId, CompetencyId, Decision, GameEvent, GameState, HexId, HexState, PlayerState, RuleError, Seat,
+    BonusTileId, CompetencyId, Decision, GameEvent, GameState, HexId, HexState, PlayerState, RuleError, Seat, SpecialPick,
 } from "./types.js";
 
 /** source 是 "bonus:板块编号"，而且正是这位玩家手上那块：返回板块编号，否则返回 null */
@@ -34,7 +36,7 @@ function competencyOf(state: GameState, seat: Seat, source: string): CompetencyI
 /** source 是 "palace:板块编号"，而且是这位玩家已经建好的宫殿：返回这块宫殿板块的特殊行动，否则返回 undefined */
 function palaceSpecialOf(state: GameState, seat: Seat, source: string): PalaceSpecial | undefined {
     const tile = activePalace(state.players[seat]);
-    return tile !== null && source === `palace:${tile}` ? PALACE_TILES[tile].special : undefined;
+    return tile !== null && source === `palace:${tile}` ? palaceTileDef(tile, state.options).special : undefined;
 }
 
 /** source 是 "innovation:板块编号"，而且这位玩家有这块：返回这块板块的特殊行动，否则返回 undefined */
@@ -57,7 +59,7 @@ export function competencyHasSpecial(c: CompetencyId): boolean {
 function hasSpecial(state: GameState, seat: Seat, source: string): boolean {
     if (factionSpecialOf(state, seat, source) !== undefined) return true;
     const tile = bonusTileOf(state, seat, source);
-    if (tile !== null) return BONUS_TILES[tile].special !== undefined;
+    if (tile !== null) return bonusTileDef(tile, state.options).special !== undefined;
     const competency = competencyOf(state, seat, source);
     if (competency !== null) return competencyHasSpecial(competency);
     if (palaceSpecialOf(state, seat, source) !== undefined) return true;
@@ -81,17 +83,37 @@ function validateHex(state: GameState, seat: Seat, special: PalaceSpecial | unde
     return null;
 }
 
-export function validateSpecialAction(state: GameState, seat: Seat, source: string, hex?: HexId): RuleError | null {
+/**
+ * 二选一的特殊行动（宫殿板块 2 的 DIY 版）一定要写 pick；选航行时航行轨不能已经到顶。别的特殊行动不能写 pick
+ */
+function validatePick(state: GameState, seat: Seat, special: PalaceSpecial | undefined, pick: SpecialPick | undefined): RuleError | null {
+    if (special?.orSailing === undefined) return pick === undefined ? null : "bad-move";
+    if (pick === undefined) return "bad-move";
+    const p = state.players[seat];
+    if (pick === "sailing" && p.sailing >= trackRewards(p, "sailing").length - 1) return "limit-reached";
+    return null;
+}
+
+export function validateSpecialAction(state: GameState, seat: Seat, source: string, hex?: HexId, pick?: SpecialPick): RuleError | null {
     const error = checkMainAction(state, seat);
     if (error !== null) return error;
     // 不是自己手上的板块、这个板块没有特殊行动、写错格式
     if (!hasSpecial(state, seat, source)) return "bad-move";
     if (state.players[seat].specialsUsed.includes(source)) return "action-taken";
-    return validateHex(state, seat, palaceSpecialOf(state, seat, source), hex);
+    const palace = palaceSpecialOf(state, seat, source);
+    return validateHex(state, seat, palace, hex) ?? validatePick(state, seat, palace, pick);
+}
+
+/** 这个特殊行动算不算主行动：通灵者的派系特殊行动、DIY 版宫殿板块 12、DIY 版能力板块「6 能量」不算 */
+export function specialIsFree(state: GameState, seat: Seat, source: string): boolean {
+    if (factionSpecialOf(state, seat, source)?.freeAction === true) return true;
+    if (palaceSpecialOf(state, seat, source)?.freeAction === true) return true;
+    const competency = competencyOf(state, seat, source);
+    return competency !== null && competencyDef(competency, state.options).specialFree === true;
 }
 
 /** 做特殊行动：记下本轮用过了，按种类排一个决策或者直接拿东西。调用前先用 validateSpecialAction 检查 */
-export function applySpecialAction(state: GameState, seat: Seat, source: string, hex?: HexId): Applied {
+export function applySpecialAction(state: GameState, seat: Seat, source: string, hex?: HexId, pick?: SpecialPick): Applied {
     const pending: Decision[] = [...state.pending];
     const events: GameEvent[] = [];
     let player: PlayerState = { ...state.players[seat], specialsUsed: [...state.players[seat].specialsUsed, source] };
@@ -122,13 +144,13 @@ export function applySpecialAction(state: GameState, seat: Seat, source: string,
     if (faction !== undefined) {
         gain(faction.gain);
     } else if (tile !== null) {
-        const special = BONUS_TILES[tile].special;
+        const special = bonusTileDef(tile, state.options).special;
         if (special === "spade") pending.push({ id, seat, kind: "spades", spades: 1, canBuild: true });
         if (special === "bridge") pending.push({ id, seat, kind: "bridge" });
         if (special === "level") pending.push({ id, seat, kind: "scienceLevels", levels: 1 });
         if (special === "chrono") pending.push(chronoDecision(id, seat)); // 过去与未来扩展：拿 1 个时间旅行板块并放下
     } else if (competency !== null) {
-        const def = COMPETENCIES[competency];
+        const def = competencyDef(competency, state.options);
         if (def.special !== undefined) gain(def.special);
         if (def.specialPerGuild !== undefined) {
             // 行会收入（过去与未来扩展）：自己每座行会（中立的也算）
@@ -137,12 +159,15 @@ export function applySpecialAction(state: GameState, seat: Seat, source: string,
         }
     } else if (palace !== undefined) {
         if (palace.gain !== undefined) gain(palace.gain);
-        if (palace.spades !== undefined) pending.push({ id, seat, kind: "spades", spades: palace.spades, canBuild: true });
+        // 二选一的（宫殿板块 2 的 DIY 版）选了航行就不排铲子
+        if (palace.spades !== undefined && pick !== "sailing") pending.push({ id, seat, kind: "spades", spades: palace.spades, canBuild: true });
         if (palace.levels !== undefined) pending.push({ id, seat, kind: "scienceLevels", levels: palace.levels });
+        // 宫殿板块 6 的 DIY 版：任选学科一共前进几级，一次 1 级分开选（编号只差最后的序号：算同一批）
+        for (let i = 0; i < (palace.levelSteps ?? 0); i++) pending.push({ id: `${id}-level-${i}`, seat, kind: "scienceLevels", levels: 1 });
         if (palace.building === "downgradeSchool") {
             hexes = { ...hexes, [hex!]: toGuild(hex!) };
             events.push({ type: "downgraded", seat, hex: hex!, from: "school", to: "guild" });
-            gain({ vp: 3, tools: 1 });
+            if (palace.buildingGain !== undefined) gain(palace.buildingGain); // 官方 3 分、1 工具；DIY 版没有
         }
         if (palace.building === "upgradeWorkshop" && hex !== undefined) {
             hexes = { ...hexes, [hex]: toGuild(hex) };
@@ -152,15 +177,18 @@ export function applySpecialAction(state: GameState, seat: Seat, source: string,
         if (innovation.gain !== undefined) gain(innovation.gain);
         if (innovation.spades !== undefined) pending.push({ id, seat, kind: "spades", spades: innovation.spades, canBuild: true });
     }
-    return {
-        state: {
-            ...state,
-            hexes,
-            players: state.players.map((p) => (p.seat === seat ? player : p)),
-            pending,
-            // 通灵者的特殊行动不算主行动：做完还能做这回合的主行动
-            turn: { ...state.turn!, mainActionDone: faction?.freeAction !== true, builtHexes },
-        },
-        events,
+    const after: GameState = {
+        ...state,
+        hexes,
+        players: state.players.map((p) => (p.seat === seat ? player : p)),
+        pending,
+        // 通灵者的派系特殊行动、DIY 版宫殿板块 12 和能力板块「6 能量」不算主行动：做完还能做这回合的主行动
+        turn: { ...state.turn!, mainActionDone: !specialIsFree(state, seat, source), builtHexes },
     };
+    // 二选一选了航行（宫殿板块 2 的 DIY 版）：航行轨免费前进，照常拿奖励（和宫殿板块 14 一样）
+    if (palace?.orSailing !== undefined && pick === "sailing") {
+        const sailed = advanceTrackFree(after, seat, "sailing", palace.orSailing, `${id}-sailing`);
+        return { state: sailed.state, events: [...events, ...sailed.events] };
+    }
+    return { state: after, events };
 }

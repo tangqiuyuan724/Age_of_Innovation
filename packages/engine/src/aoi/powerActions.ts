@@ -1,12 +1,30 @@
 // 主行动"能量行动"：花碗 III 里的能量，做行动板上的 6 个能量行动之一。
 // 行动格大家共用，每一格每轮只能用一次（用过的盖一个 X，下一轮开始时拿掉）。
 // 只要能量够就能做，拿到的效果可以放弃：学者拿完了就拿不到，铲子、建桥的决策可以选放弃。
-// 魔术师：少花 1 能量，另外得分（M3-5）；DIY 版还有特殊行动，可以做一格已经有人做过的。
+// 魔术师：少花 1 能量，另外得分（M3-5）；DIY 版还有特殊行动，可以做一格已经有人做过的（机械人 DIY 也有，见 hasOccupiedSpecial）。
 import { POWER_ACTION_COST } from "./constants.js";
 import { factionOf } from "./faction.js";
 import { addBundles, gainResources, payResources } from "./resources.js";
 import { checkMainAction, type Applied } from "./turn.js";
 import type { Decision, GameEvent, GameState, PowerActionId, ResourceBundle, RuleError, Seat } from "./types.js";
+
+/** 有没有"做一个这轮已经有人做过的行动"的派系特殊行动：魔术师（DIY，能量行动）、机械人（DIY，书本行动和能量行动） */
+export function hasOccupiedSpecial(state: GameState, seat: Seat, kind: "power" | "book"): boolean {
+    const def = factionOf(state, seat);
+    if (def.occupiedActions === true) return true;
+    return kind === "power" && def.powerAction?.anyOccupied === true;
+}
+
+/**
+ * 做已经有人做过的行动（派系特殊行动）的通用检查：有这个能力、这一格确实已经有人做过、这轮还没用过派系特殊行动（"faction"）。
+ * 魔术师、机械人一轮只有一次，能量行动、书本行动合起来算
+ */
+export function occupiedSpecialError(state: GameState, seat: Seat, kind: "power" | "book", taken: boolean): RuleError | null {
+    if (!hasOccupiedSpecial(state, seat, kind)) return "bad-move";
+    if (!taken) return "bad-move"; // 没人做过，直接做就行
+    if (state.players[seat].specialsUsed.includes("faction")) return "action-taken";
+    return null;
+}
 
 /** 直接拿资源的 3 个能量行动。另外 3 个（建桥、1 铲、2 铲）要再排一个决策，让玩家选用在哪 */
 const POWER_ACTION_GAIN: Partial<Record<PowerActionId, ResourceBundle>> = {
@@ -26,7 +44,7 @@ export function powerActionCost(state: GameState, seat: Seat, id: PowerActionId)
 }
 
 /**
- * occupied 为真：魔术师（DIY）的特殊行动，做一个这轮已经有人做过的能量行动。
+ * occupied 为真：魔术师、机械人（DIY）的特殊行动，做一个这轮已经有人做过的能量行动。
  * 要有这个能力、这轮还没用过特殊行动（"faction"），而且这一格确实已经有人做过
  */
 export function validatePowerAction(state: GameState, seat: Seat, id: PowerActionId, occupied = false): RuleError | null {
@@ -35,9 +53,8 @@ export function validatePowerAction(state: GameState, seat: Seat, id: PowerActio
     if (!Object.hasOwn(POWER_ACTION_COST, id)) return "bad-move"; // 不用 in：in 会把 "toString" 这种也算进去
     const taken = state.board.powerActionsUsed.includes(id);
     if (occupied) {
-        if (factionOf(state, seat).powerAction?.anyOccupied !== true) return "bad-move";
-        if (!taken) return "bad-move"; // 没人做过，直接做就行
-        if (state.players[seat].specialsUsed.includes("faction")) return "action-taken";
+        const error = occupiedSpecialError(state, seat, "power", taken);
+        if (error !== null) return error;
     } else if (taken) {
         return "action-taken";
     }

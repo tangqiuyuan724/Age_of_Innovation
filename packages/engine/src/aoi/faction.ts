@@ -40,7 +40,7 @@ function afterCityTile(pending: Decision[], cityId: number, decisions: Decision[
  *  - 拿了能力板块：另外拿 1 本这一列学科的书（哲学家）；再选一块专属能力板块（蜻蜓人，前 4 次）
  *  - 建了工坊、规划板上的工坊第一次都建出去了：拿一块能力板块（僧侣 DIY，一局一次）
  *  - 升级出宫殿、大学，或者放下中立宫殿、中立大学：1 工具，再来一次带免费铲子的改造并建造（贵族）
- *  - 做了书本行动：3 分，任选学科前进 1 级（机械人）
+ *  - 做了书本行动：3 分，任选学科前进 1 级（机械人）；DIY 版付了 X 本书：X 分，选一门学科前进 X 级
  * 资源马上加，事件的 reason 是 "faction"；要玩家选的排成决策
  */
 export function factionTriggers(state: GameState, events: GameEvent[]): Applied {
@@ -103,14 +103,22 @@ export function factionTriggers(state: GameState, events: GameEvent[]): Applied 
         }
         // 机械人（过去与未来扩展）：每做一次书本行动（书本行动的资源事件每次正好一条）
         if (e.type === "resources" && e.reason === "bookAction" && def.bookAction !== undefined) {
-            gain(e.seat, { vp: def.bookAction.vp }, id);
-            const levels: Decision[] = Array.from({ length: def.bookAction.levels }, (_, i) => (
-                { id: `${id}-level-${i}`, seat: e.seat, kind: "scienceLevels", levels: 1 }
-            ));
-            next = { ...next, pending: [...next.pending, ...levels] }; // 书本行动自己排的决策在前面
+            const { vp, levels, perBook } = def.bookAction;
+            // DIY 版按付的书数 X 算（书本行动不给书，事件里 books 的负数就是付的书）：X 分，一门学科前进 X 级
+            const x = perBook === true ? booksPaid(e.delta) : 1;
+            gain(e.seat, { vp: vp * x }, id);
+            const decisions: Decision[] = perBook === true
+                ? [{ id: `${id}-level-0`, seat: e.seat, kind: "scienceLevels", levels: levels * x }]
+                : Array.from({ length: levels }, (_, i) => ({ id: `${id}-level-${i}`, seat: e.seat, kind: "scienceLevels", levels: 1 }));
+            next = { ...next, pending: [...next.pending, ...decisions] }; // 书本行动自己排的决策在前面
         }
     }
     return { state: next, events: out };
+}
+
+/** 资源变化里付了几本书（books 里负数的总和） */
+function booksPaid(delta: ResourceBundle): number {
+    return Object.values(delta.books ?? {}).reduce((sum, n) => sum + Math.max(0, -(n ?? 0)), 0);
 }
 
 /**
@@ -165,8 +173,12 @@ export function factionCityRewards(state: GameState, seat: Seat, cityId: number,
     if (def.spadeAndWorkshop === true) {
         decisions.push({ id: `${id}-spade`, seat, kind: "spades", spades: 1, canBuild: true, freeWorkshop: true });
     }
-    // 城市规划师（过去与未来扩展）：可以免费把一座工坊升成行会
-    if (def.freeGuild === true) decisions.push({ id: `${id}-guild`, seat, kind: "upgradeWorkshop" });
+    // 城市规划师（过去与未来扩展）：可以免费把一座工坊升成行会；DIY 版也可以改成把一座学校降成行会，得 schoolGuildVp 分
+    if (def.freeGuild === true) {
+        decisions.push(def.schoolGuildVp === undefined
+            ? { id: `${id}-guild`, seat, kind: "upgradeWorkshop" }
+            : { id: `${id}-guild`, seat, kind: "upgradeWorkshop", schoolVp: def.schoolGuildVp });
+    }
     if ((def.books ?? 0) > 0) {
         const books = { books: { gray: def.books! } };
         player = gainResources(player, books).player;
@@ -221,14 +233,17 @@ export function applyLibellasTile(state: GameState, seat: Seat, tile: LibellasTi
     };
 }
 
-// ---------- 城市规划师：组成城市时，免费把一座工坊升成行会 ----------
+// ---------- 城市规划师：组成城市时，免费把一座工坊升成行会（DIY 版也可以把一座学校降成行会，得分） ----------
 
-/** seat 现在能免费升成行会的工坊：自己的工坊（不能是中立的），规划板上还有行会 */
-export function upgradeWorkshopOptions(state: GameState, seat: Seat): HexId[] {
+/**
+ * seat 现在能免费变成行会的建筑：自己的工坊（不能是中立的）；schools 为真时（城市规划师 DIY）自己的学校也行。
+ * 规划板上要还有行会
+ */
+export function upgradeWorkshopOptions(state: GameState, seat: Seat, schools = false): HexId[] {
     if (state.players[seat].buildingsLeft.guild === 0) return [];
     return Object.keys(state.hexes).filter((h) => {
         const s = state.hexes[h].structure;
-        return s !== null && s.owner === seat && !s.neutral && s.type === "workshop";
+        return s !== null && s.owner === seat && !s.neutral && (s.type === "workshop" || (schools && s.type === "school"));
     }).sort();
 }
 
@@ -238,31 +253,41 @@ export function validateUpgradeWorkshop(state: GameState, seat: Seat, hex: HexId
     if (d.seat !== seat) return "not-your-decision";
     const s = state.hexes[hex]?.structure;
     if (s === undefined || s === null || s.owner !== seat) return "no-own-building";
-    if (s.neutral || s.type !== "workshop") return "cannot-upgrade";
+    const school = s.type === "school" && d.schoolVp !== undefined;
+    if (s.neutral || (s.type !== "workshop" && !school)) return "cannot-upgrade";
     if (state.players[seat].buildingsLeft.guild === 0) return "limit-reached";
     return null;
 }
 
 /**
  * 把 hex 上的工坊免费升成行会：和普通升级一样，行会从规划板上拿走、工坊放回去，算建了一座行会
- * （结束回合时邻居吸能、行动得分、可能组成城市）。决策移出队列。调用前先用 validateUpgradeWorkshop 检查
+ * （结束回合时邻居吸能、行动得分、可能组成城市）。
+ * hex 上是学校（城市规划师 DIY）：学校放回规划板，换成行会，得 schoolVp 分；也算建了一座行会（和宫殿板块 3 一样）。
+ * 决策移出队列。调用前先用 validateUpgradeWorkshop 检查
  */
 export function applyUpgradeWorkshop(state: GameState, seat: Seat, hex: HexId): Applied {
+    const d = state.pending[0];
     const h = state.hexes[hex];
+    const from = h.structure!.type === "school" ? "school" : "workshop";
+    const vp = from === "school" && d.kind === "upgradeWorkshop" ? d.schoolVp ?? 0 : 0;
     const turn = state.turn !== null && state.turn.seat === seat
         ? { ...state.turn, builtHexes: [...state.turn.builtHexes, hex] }
         : state.turn;
+    const events: GameEvent[] = from === "school"
+        ? [{ type: "downgraded", seat, hex, from: "school", to: "guild" }]
+        : [{ type: "upgraded", seat, hex, from: "workshop", to: "guild" }];
+    if (vp > 0) events.push({ type: "resources", seat, delta: { vp }, reason: "faction" });
     return {
         state: {
             ...state,
             hexes: { ...state.hexes, [hex]: { ...h, structure: { ...h.structure!, type: "guild" } } },
             players: state.players.map((p) => (p.seat === seat
-                ? { ...p, buildingsLeft: { ...p.buildingsLeft, guild: p.buildingsLeft.guild - 1, workshop: p.buildingsLeft.workshop + 1 } }
+                ? { ...p, vp: p.vp + vp, buildingsLeft: { ...p.buildingsLeft, guild: p.buildingsLeft.guild - 1, [from]: p.buildingsLeft[from] + 1 } }
                 : p)),
             turn,
             pending: state.pending.slice(1),
         },
-        events: [{ type: "upgraded", seat, hex, from: "workshop", to: "guild" }],
+        events,
     };
 }
 

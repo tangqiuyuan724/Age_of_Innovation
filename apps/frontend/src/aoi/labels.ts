@@ -53,6 +53,20 @@ export const BOOK_ACTION_LABEL: Record<BookActionId, string> = {
     freeWorkshop: "免费建一座工坊（任意一个空的家园地形格，不用在范围内）",
 };
 
+/**
+ * 书本行动开了"DIY 平衡"（diyTiles）以后不一样的（照开局工具）。
+ * 只写引擎里已经按 DIY 版算的（引擎的 DIY_BOOK_ACTIONS），说明和引擎一致
+ */
+export const BOOK_ACTION_LABEL_DIY: Partial<Record<BookActionId, string>> = {
+    coins6: "获得 7 金币",
+    guildVp: "得 1 分，每个行会再得 2 分",
+};
+
+/** 书本行动的说明：开了"DIY 平衡"用 DIY 版，没开用官方的 */
+export function bookActionLabel(id: BookActionId, options: Pick<SetupOptions, "diyTiles"> = {}): string {
+    return (options.diyTiles === true ? BOOK_ACTION_LABEL_DIY[id] : undefined) ?? BOOK_ACTION_LABEL[id];
+}
+
 export const PHASE_NAME: Record<Phase, string> = {
     setup: "开局设置", income: "收入阶段", actions: "行动阶段",
     scienceBonus: "科学奖励", ended: "游戏结束",
@@ -153,6 +167,16 @@ export const COMPETENCY_LABEL: Record<CompetencyId, { short: string; text: strin
     actionGuildVpCoins: { short: "行会得分", text: "特殊行动：自己的每座行会 1 分、1 金币" },
 };
 
+/** 能力板块开了"DIY 平衡"（diyTiles）以后不一样的（引擎的 DIY_COMPETENCIES） */
+export const COMPETENCY_LABEL_DIY: Partial<Record<CompetencyId, { short: string; text: string }>> = {
+    actionPower4: { short: "6 能量", text: "特殊行动：获得 6 能量，不算主行动（做完还能做主行动）" },
+};
+
+/** 能力板块的短名字和说明：开了"DIY 平衡"用 DIY 版，没开用官方的 */
+export function competencyLabel(id: CompetencyId, options: Pick<SetupOptions, "diyTiles"> = {}): { short: string; text: string } {
+    return (options.diyTiles === true ? COMPETENCY_LABEL_DIY[id] : undefined) ?? COMPETENCY_LABEL[id];
+}
+
 /** 17 个宫殿板块的效果（收入另外从引擎的 PALACE_TILE_INCOME 算）。宫殿建好以后才生效 */
 export const PALACE_TILE_EFFECT: Record<PalaceTileId, string> = {
     1: "特殊行动：2 工具",
@@ -177,6 +201,30 @@ export const PALACE_TILE_EFFECT: Record<PalaceTileId, string> = {
     19: "pass 时：每个城市板块 3 分",
     20: "建宫殿时：1 学者，任选学科一共前进 4 级（一次 1 级，分开选）",
 };
+
+/**
+ * 宫殿板块开了"DIY 平衡"（diyTiles）以后效果不一样的（收入另外从引擎的 palaceTileIncome 算）。
+ * 说明和引擎的 DIY_PALACE_TILES 一致；1 号只改了收入，效果不变
+ */
+export const PALACE_TILE_EFFECT_DIY: Partial<Record<PalaceTileId, string>> = {
+    2: "特殊行动：二选一，一次改造并建造带 2 把免费铲子，或者航行轨免费前进 1 格（照常拿奖励）",
+    3: "特殊行动：把一座学校变回行会（算建了一座行会）",
+    4: "特殊行动：把一座工坊免费升成行会；建宫殿时：1 工具，一次改造并建造带 1 把免费铲子",
+    5: "建宫殿时：免费拿一块能力板块，那一格的学科多前进 1 级、那种颜色的书多拿 1 本",
+    6: "特殊行动：任选学科一共前进 3 级（一次 1 级，分开选）",
+    7: "pass 时：每座学校 2 分",
+    8: "组成城市只要 3 座建筑、6 能量值",
+    9: "改造并建造时可以飞过 1~2 格（陆地、河流都行），每次飞行付 1 学者、得 3 分，再任选一门学科前进 1 级；终局区域计分时飞得到的也算连着",
+    11: "建宫殿时：免费拿一个城市板块（算组成了一座城市）；收入：一门学科前进 2 级",
+    12: "特殊行动：8 能量，不算主行动（做完还能做主行动）；每建一座工坊 2 分",
+    // 15 号只把 2 把铲子改成 3 把，其余跟官方说明走（官方说明以后改了也不用动这里）
+    15: PALACE_TILE_EFFECT[15].replace("2 把免费铲子", "3 把免费铲子"),
+};
+
+/** 宫殿板块的效果：开了"DIY 平衡"用 DIY 版，没开用官方的 */
+export function palaceEffect(id: PalaceTileId, options: Pick<SetupOptions, "diyTiles"> = {}): string {
+    return (options.diyTiles === true ? PALACE_TILE_EFFECT_DIY[id] : undefined) ?? PALACE_TILE_EFFECT[id];
+}
 
 /**
  * 18 种创新板块（DIY 版，开了"DIY 平衡"时用）：name 照 DIY 版板块的中文名，text 是效果。
@@ -251,6 +299,16 @@ export const BONUS_TILE_LABEL: Record<BonusTileId, { short: string; text: string
     bridgePass: { short: "桥", text: "pass 时每座桥 3 分；收入 3 金币" },
     workshopPass: { short: "工坊", text: "pass 时每座工坊 1 分；收入任选学科前进 1 级" },
 };
+
+/** 回合奖励板块开了"DIY 平衡"（diyTiles）以后不一样的（引擎的 DIY_BONUS_TILES） */
+export const BONUS_TILE_LABEL_DIY: Partial<Record<BonusTileId, { short: string; text: string }>> = {
+    power4coins2: { short: "能量和金币", text: "收入 4 能量、3 金币" },
+};
+
+/** 回合奖励板块的名字和说明：开了"DIY 平衡"用 DIY 版，没开用官方的 */
+export function bonusTileLabel(id: BonusTileId, options: Pick<SetupOptions, "diyTiles"> = {}): { short: string; text: string } {
+    return (options.diyTiles === true ? BONUS_TILE_LABEL_DIY[id] : undefined) ?? BONUS_TILE_LABEL[id];
+}
 
 /** 回合奖励板块上的特殊行动（橙色八边形）做什么 */
 export const SPECIAL_ACTION_LABEL: Record<"spade" | "bridge" | "level" | "chrono", string> = {

@@ -39,7 +39,11 @@ export function validateCompetency(state: GameState, seat: Seat, tile: Competenc
 /** 拿能力板块，按位置拿书和学科等级。调用前先用 validateCompetency 检查 */
 export function applyCompetency(state: GameState, seat: Seat, tile: CompetencyId): Applied {
     const { discipline, row } = competencyPosition(state, tile);
-    const reward = COMPETENCY_ROW_REWARD[row];
+    // 宫殿板块 5 的 DIY 版：这一格的学科、书各多给一点（决策上写着 extra）
+    const d = state.pending[0];
+    const extra = d?.kind === "competency" ? d.extra : undefined;
+    const base = COMPETENCY_ROW_REWARD[row];
+    const reward = { levels: base.levels + (extra?.levels ?? 0), books: base.books + (extra?.books ?? 0) };
     const p = state.players[seat];
     const player: PlayerState = {
         ...p,

@@ -240,12 +240,16 @@ function DecisionControls({ state, d, hexName, send }: {
                 </span>
             );
         case "upgradeWorkshop": {
-            // 城市规划师：能升的工坊一般没几座，直接列成按钮；也可以在地图上点亮框的工坊
-            const options = upgradeWorkshopOptions(state, d.seat);
+            // 城市规划师：能升的工坊一般没几座，直接列成按钮；也可以在地图上点亮框的工坊。
+            // DIY 版（d.schoolVp）学校也能选：降成行会并得分
+            const options = upgradeWorkshopOptions(state, d.seat, d.schoolVp !== undefined);
+            const label = (hex: HexId) => (state.hexes[hex].structure?.type === "school"
+                ? `${hexName(hex)} 学校降成行会（+${d.schoolVp} 分）`
+                : `${hexName(hex)} 升成行会`);
             return (
                 <span className="prompt-buttons">
-                    {options.length === 0 && hint(state.players[d.seat].buildingsLeft.guild === 0 ? "规划板上没有行会了，升不了" : "没有能升的工坊")}
-                    {options.map((hex) => option(hex, { kind: "upgradeWorkshop", hex }, `${hexName(hex)} 升成行会`))}
+                    {options.length === 0 && hint(state.players[d.seat].buildingsLeft.guild === 0 ? "规划板上没有行会了，升不了" : d.schoolVp !== undefined ? "没有能升的工坊、能降的学校" : "没有能升的工坊")}
+                    {options.map((hex) => option(hex, { kind: "upgradeWorkshop", hex }, label(hex)))}
                     {option("skip", { kind: "upgradeWorkshop", skip: true }, "不升")}
                 </span>
             );

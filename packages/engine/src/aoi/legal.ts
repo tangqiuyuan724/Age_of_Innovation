@@ -5,7 +5,7 @@
 //  - 书本行动、研发创新、选书的颜色列出所有付法 / 分法
 import { BOOK_ACTION_COST, DISCIPLINES, LAST_ROUND, POWER_ACTION_COST, UPGRADE_FROM } from "./constants.js";
 import { innovationDef } from "./content/innovations.js";
-import { PALACE_TILES } from "./content/palaceTiles.js";
+import { palaceTileDef } from "./content/palaceTiles.js";
 import { activePalace } from "./palace.js";
 import { CONVERSIONS } from "./convert.js";
 import { bridgeOptions } from "./bridge.js";
@@ -136,7 +136,7 @@ function decisionMoves(state: GameState, d: Decision): Move[] {
             return futuristSetups().map((s) => decide({ kind: "futuristSetup", ...s }));
         case "upgradeWorkshop":
             return [
-                ...upgradeWorkshopOptions(state, d.seat).map((hex) => decide({ kind: "upgradeWorkshop", hex })),
+                ...upgradeWorkshopOptions(state, d.seat, d.schoolVp !== undefined).map((hex) => decide({ kind: "upgradeWorkshop", hex })),
                 decide({ kind: "upgradeWorkshop", skip: true }),
             ];
         case "chrono":
@@ -186,16 +186,18 @@ function turnMoves(state: GameState, seat: Seat): Move[] {
     }
     for (const id of POWER_ACTION_IDS) {
         moves.push({ t: "powerAction", id });
-        moves.push({ t: "powerAction", id, occupied: true }); // 魔术师（DIY）的特殊行动
+        moves.push({ t: "powerAction", id, occupied: true }); // 魔术师、机械人（DIY）的特殊行动
     }
     // 书本行动：每一种付法；"免费升行会"再配上每个工坊，或者不升
     const workshops = landHexes(state).filter((hex) => state.hexes[hex].structure?.owner === seat && state.hexes[hex].structure?.type === "workshop");
     // 开了"无视资源"的电脑不用真的付书：只列一种付法就够了（手上一本都没有也能做）
     const splits = (total: number) => (p.free?.resources === true ? bookSplits(total).slice(0, 1) : bookSplits(total, p.books));
+    // 这轮已经有人做过的：机械人（DIY）的派系特殊行动照样能做（occupied）
     for (const id of state.board.bookActions) {
+        const occupied = state.board.bookActionsUsed.includes(id) ? { occupied: true } : {};
         for (const books of splits(BOOK_ACTION_COST[id])) {
-            moves.push({ t: "bookAction", id, books });
-            if (id === "freeGuild") for (const hex of workshops) moves.push({ t: "bookAction", id, books, hex });
+            moves.push({ t: "bookAction", id, books, ...occupied });
+            if (id === "freeGuild") for (const hex of workshops) moves.push({ t: "bookAction", id, books, hex, ...occupied });
         }
     }
     // 研发创新：展示区上每一块，每一种付法
@@ -222,10 +224,13 @@ function turnMoves(state: GameState, seat: Seat): Move[] {
     }
     // 宫殿板块的特殊行动；3、4 对自己的每座建筑各列一条（4 还可以不填 hex，放弃升级）
     const palace = activePalace(p);
-    const special = palace === null ? undefined : PALACE_TILES[palace].special;
+    const special = palace === null ? undefined : palaceTileDef(palace, state.options).special;
     if (special !== undefined) {
         const source = `palace:${palace}`;
-        if (special.building !== "downgradeSchool") moves.push({ t: "specialAction", source });
+        if (special.orSailing !== undefined) {
+            // 二选一（宫殿板块 2 的 DIY 版）：两种选法各一条
+            moves.push({ t: "specialAction", source, pick: "spades" }, { t: "specialAction", source, pick: "sailing" });
+        } else if (special.building !== "downgradeSchool") moves.push({ t: "specialAction", source });
         if (special.building !== undefined) {
             for (const hex of landHexes(state)) {
                 if (state.hexes[hex].structure?.owner === seat) moves.push({ t: "specialAction", source, hex });

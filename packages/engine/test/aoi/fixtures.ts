@@ -55,6 +55,11 @@ export function withDiy(state: GameState): GameState {
     return { ...state, options: { ...state.options, diyBalance: true } };
 }
 
+/** 打开"DIY 平衡"开关，和新开的局一样两项都开（板块也用 DIY 版的数值） */
+export function withDiyTiles(state: GameState): GameState {
+    return { ...state, options: { ...state.options, diyBalance: true, diyTiles: true } };
+}
+
 /** 家园地形是 terrain 的那位玩家的座位号 */
 export function seatOf(state: GameState, terrain: Terrain): Seat {
     return state.players.find((p) => p.homeTerrain === terrain)!.seat;

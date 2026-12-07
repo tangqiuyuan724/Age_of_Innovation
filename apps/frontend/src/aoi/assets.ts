@@ -1,12 +1,16 @@
 // 实物图片：由 tools/assets/make_game_assets.py 从 Images 文件夹生成到 public/game-assets/。
 // 这些图只在你自己电脑上有（不提交、不发布）。整个桌面都靠它们画，
 // 某张图加载失败时，Table 顶上会出现"缺少素材"的提示，告诉你运行哪个脚本。
+import {
+    DIY_BONUS_TILES, DIY_BOOK_ACTIONS, DIY_COMPETENCIES, DIY_EXPANSION_FACTIONS, DIY_PALACE_TILES, DIY_PALACE_TILE_INCOME,
+    type BonusTileId, type BookActionId, type CompetencyId, type FactionId, type PalaceTileId, type SetupOptions,
+} from "@aoi/engine/aoi";
 import { create } from "zustand";
 
 export type AssetKind =
     | "faction" | "factionDiy" | "factionEnhanced" | "planning" | "planningCard" | "competency" | "palace" | "bonus" | "bookAction"
     | "roundScore" | "finalRound" | "marker" | "book" | "board" | "terrain" | "powerAction" | "cityTile" | "innovation" | "innovationDiy"
-    | "brand" | "token";
+    | "brand" | "token" | "palaceDiy" | "competencyDiy" | "bonusDiy" | "bookActionDiy";
 
 /** public 文件夹里的文件，网页上从根路径 / 开始就能访问到 */
 export function assetUrl(kind: AssetKind, id: string | number): string {
@@ -32,12 +36,39 @@ const ENHANCED_ART: readonly string[] = ["moles", "navigators", "illusionists"];
  * 派系板的图：开了"DIY 平衡"用 DIY 版（factionDiy）；只开"派系强化包"时，改过的 3 个派系用种族修正版（factionEnhanced）；
  * 别的用官方的（faction）
  */
-export function factionArt(options: { enhanced?: boolean; diyBalance?: boolean }, faction: string): "faction" | "factionDiy" | "factionEnhanced" {
-    // 过去与未来扩展的派系只有官方版一张图，开了 DIY 平衡、强化包也用它
-    if (EXPANSION_FACTION_ART.includes(faction)) return "faction";
+export function factionArt(options: { enhanced?: boolean; diyBalance?: boolean; diyTiles?: boolean }, faction: string): "faction" | "factionDiy" | "factionEnhanced" {
+    // 过去与未来扩展的派系：DIY 平衡只改了机械人、城市规划师（看 diyTiles，老的 DIY 局还是官方图），别的只有官方版一张图
+    if (EXPANSION_FACTION_ART.includes(faction)) {
+        return options.diyTiles === true && DIY_EXPANSION_FACTIONS[faction as FactionId] !== undefined ? "factionDiy" : "faction";
+    }
     if (options.diyBalance === true) return "factionDiy";
     if (options.enhanced === true && ENHANCED_ART.includes(faction)) return "factionEnhanced";
     return "faction";
+}
+
+// "DIY 平衡"改过的宫殿板块、回合奖励板块、书本行动：开了开关（diyTiles）、而且引擎里这一块按 DIY 版算的时候，
+// 用开局工具里的 DIY 版的图（palaceDiy 等，make_game_assets.py 生成）；别的还是官方的图。
+// 看的是引擎的覆盖表，所以引擎里做好一块，图就跟着换，不用另外改这里
+type TileRules = Pick<SetupOptions, "diyTiles">;
+
+/** 宫殿板块的图 */
+export function palaceArt(options: TileRules, id: PalaceTileId): "palace" | "palaceDiy" {
+    return options.diyTiles === true && (id in DIY_PALACE_TILES || id in DIY_PALACE_TILE_INCOME) ? "palaceDiy" : "palace";
+}
+
+/** 回合奖励板块的图 */
+export function bonusArt(options: TileRules, id: BonusTileId): "bonus" | "bonusDiy" {
+    return options.diyTiles === true && id in DIY_BONUS_TILES ? "bonusDiy" : "bonus";
+}
+
+/** 能力板块的图 */
+export function competencyArt(options: TileRules, id: CompetencyId): "competency" | "competencyDiy" {
+    return options.diyTiles === true && id in DIY_COMPETENCIES ? "competencyDiy" : "competency";
+}
+
+/** 书本行动的图 */
+export function bookActionArt(options: TileRules, id: BookActionId): "bookAction" | "bookActionDiy" {
+    return options.diyTiles === true && id in DIY_BOOK_ACTIONS ? "bookActionDiy" : "bookAction";
 }
 
 /** 加载失败的图片地址。有一个就在页面顶上提示一次 */

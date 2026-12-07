@@ -4,6 +4,7 @@
 地图和学科板用的是 Images/贴图/ 里的两张贴图。创新板块有两套：扫描图是基础版（innovation），
 Images/贴图/创新/ 里的是 DIY 版（innovationDiy，开了"DIY 平衡"时用，见 make_skins）。
 "DIY 平衡"版的派系板从开局工具（大创造时代开局工具*.html，放在 Images、Images/贴图 或仓库根目录都行）里取（见 make_diy_factions）。
+"DIY 平衡"改过的宫殿板块、能力板块、回合奖励板块、书本行动的图也从开局工具里取，存成 palaceDiy 等（见 make_diy_tiles）。
 
 这些图是官方美术，只在你自己电脑上用：素材 和 game-assets 都写在 .gitignore 里，
 不会被提交，也不会被部署出去。前端完全靠这些图来画桌面，没有它们页面上会出现
@@ -192,6 +193,10 @@ MAX_SIZE: dict[str, tuple[int, int]] = {
     "cityTile": (220, 200),
     "innovation": (332, 202),
     "innovationDiy": (332, 202),
+    "palaceDiy": (400, 400),
+    "competencyDiy": (260, 260),
+    "bonusDiy": (240, 640),
+    "bookActionDiy": (320, 320),
     "brand": (840, 700),
     "planningCard": (300, 440),
     "token": (400, 400),
@@ -461,7 +466,7 @@ def make_skins(save: Callable[[str, str, Image.Image], None], missing: list[str]
 TOOL_HTML = "大创造时代开局工具*.html"
 # 工具里 <script type="application/json" id="faction-art-sources"> 存着派系板的图（data: 网址）
 TOOL_ART_ID = "faction-art-sources"
-# sheet-one（3000 × 2121）上 9 个基础派系的派系板：(左, 上, 宽, 高)，照工具里的 factionCardFrames
+# sheet-one（3000 × 2121）上 9 个基础派系、2 个扩展派系的派系板：(左, 上, 宽, 高)，照工具里的 factionCardFrames
 DIY_FACTION_FRAMES = {
     "illusionists": (750, 0, 750, 424),
     "omar": (1500, 0, 750, 424),
@@ -472,6 +477,9 @@ DIY_FACTION_FRAMES = {
     "navigators": (0, 1272, 750, 425),
     "moles": (750, 1272, 750, 425),
     "lizards": (0, 1697, 750, 424),
+    # 过去与未来扩展里 DIY 改过的 2 个（"DIY 平衡"补全第 3 步；另外 4 个扩展派系没改，用官方图）
+    "mechas": (0, 0, 750, 424),
+    "urbaneers": (750, 1697, 750, 424),
 }
 # 这 3 个派系板各是一整张图
 DIY_FACTION_WHOLE = ["inventors", "philosophers", "psychics"]
@@ -674,6 +682,8 @@ EXPANSION_TOOL_ART = {
 # 扩展的板块图（开局工具里的）和基础的尺寸差一点。统一成基础的尺寸，桌面上摆在一起一样大，
 # 特殊行动八边形的位置也能按同一个比例算（前端 specials.tsx 的 ASPECT）
 BASE_SIZE = {"bonus": (239, 640), "competency": (260, 251), "palace": (400, 195), "bookAction": (320, 164)}
+# "DIY 平衡"版的板块图也统一成基础的尺寸：开没开开关，桌面上的板块一样大
+BASE_SIZE.update({f"{kind}Diy": size for kind, size in list(BASE_SIZE.items())})
 
 
 def pad_to_aspect(img: Image.Image, aspect: float) -> Image.Image:
@@ -756,6 +766,33 @@ def make_expansion(save: Callable[[str, str, Image.Image], None], missing: list[
             save(kind, asset_id, to_base_size(kind, art[key]))
 
 
+# ---------- "DIY 平衡"改过的板块：开局工具里的单张图（工具里画的就是 DIY 版） ----------
+# 只取改过的：开局工具里宫殿大图下面写着"无修改"的、能力板块等和官方一样的，开了开关也用官方的图。
+# 引擎里还没做的那几块，图先生成好；前端只在引擎有 DIY 数值的时候才换图（assets.ts 的 tileArt）
+DIY_TILE_ART = {
+    "palace-art-sources": {
+        f"p{n}": ("palaceDiy", str(n)) for n in (1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 15)
+    },
+    "fav-art-sources": {"favpower": ("competencyDiy", "actionPower4")},
+    "bon-art-sources": {"powercash": ("bonusDiy", "power4coins2")},
+    "book-art-sources": {"bookcash": ("bookActionDiy", "coins6"), "booktpscore": ("bookActionDiy", "guildVp")},
+}
+
+
+def make_diy_tiles(save: Callable[[str, str, Image.Image], None], missing: list[str]) -> None:
+    tool = find_tool_html()
+    if tool is None:
+        missing.append(f"{TOOL_HTML}：DIY 平衡版的宫殿、能力、回合奖励板块和书本行动（开局工具）")
+        return
+    for art_id, items in DIY_TILE_ART.items():
+        art = read_tool_art(tool, art_id)
+        for key, (kind, asset_id) in items.items():
+            if key not in art:
+                missing.append(f"开局工具里的 {key}：DIY 平衡版的 {kind}/{asset_id}")
+                continue
+            save(kind, asset_id, to_base_size(kind, art[key]))
+
+
 def main() -> int:
     if not SRC.is_dir():
         print(f"找不到 {SRC}，请把扫描图放在 素材/Images 文件夹里")
@@ -795,6 +832,7 @@ def main() -> int:
     make_brand(save, missing)
     make_planning_cards(save, missing)
     make_expansion(save, missing)
+    make_diy_tiles(save, missing)
 
     print(f"生成了 {made} 张图，放在 {OUT.relative_to(ROOT)}")
     for m in missing:

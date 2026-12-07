@@ -99,15 +99,15 @@ describe("GameRoom", () => {
         await expect(alice.request("start", { setupMode: "sets" })).rejects.toMatchObject({ reason: "already-started" });
     });
 
-    it("开局可以选用派系强化包、DIY 平衡版；不选就是官方版", async () => {
+    it("开局可以选用派系强化包、DIY 平衡版；不选就是官方版。DIY 平衡一个开关管两项（派系和创新板块、别的板块）", async () => {
         const first = await roomWith("Alice", "Bob");
         await first.clients[0].request("start", { setupMode: "sets", enhanced: true, diyBalance: true });
         const on = (await first.clients[0].request("sync")).state!.options;
-        expect([on.enhanced, on.diyBalance]).toEqual([true, true]);
+        expect([on.enhanced, on.diyBalance, on.diyTiles]).toEqual([true, true, true]);
         const second = await roomWith("Carol", "Dave");
         await second.clients[0].request("start", { setupMode: "sets" });
         const off = (await second.clients[0].request("sync")).state!.options;
-        expect([off.enhanced, off.diyBalance]).toEqual([false, false]);
+        expect([off.enhanced, off.diyBalance, off.diyTiles]).toEqual([false, false, false]);
     });
 
     it("开局可以选用过去与未来扩展；不选就是不用", async () => {

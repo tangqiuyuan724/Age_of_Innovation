@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { SetupMode } from "@aoi/engine/aoi";
 import { Shell } from "../app/Shell.tsx";
+import { rulesToOptions } from "../aoi/FactionRulesField.tsx";
 import { LocalPlay } from "../aoi/LocalPlay.tsx";
 import { clearNotice, hasSavedGame, resumeSavedGame, startFromMock, startLocalGame, useLocalGame } from "../aoi/localGame.ts";
 import type { StartMode } from "../net.ts";
@@ -36,7 +37,7 @@ function LocalStart() {
         // 逆序选择：轮抽的顺序换成逆序蛇形（后手先拿）
         const base = SETUP_MODES[mode];
         const setupMode: SetupMode = base.kind === "draft" && reverse ? { ...base, order: "reverseSnake" } : base;
-        startLocalGame({ kind: "new", options: { playerCount, mapId, setupMode, ...rules }, seed }, finalNames);
+        startLocalGame({ kind: "new", options: { playerCount, mapId, setupMode, ...rulesToOptions(rules) }, seed }, finalNames);
     };
 
     return (

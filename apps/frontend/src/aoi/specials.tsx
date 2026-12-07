@@ -3,9 +3,9 @@
 // 每轮开始清空。下面是每张图上八边形的中心和大小（占图的宽度、高度的比例），在图上量的：
 // 用过了在这里盖叉；轮到自己、现在能做时，八边形上亮一圈亮边，直接点就做（SpecialHot）。
 import { createContext, useContext } from "react";
-import { PALACE_TILES, type Move, type PalaceTileId, type PlayerState, type RuleError, type Seat } from "@aoi/engine/aoi";
+import { PALACE_TILES, type BookActionId, type Move, type PalaceTileId, type PlayerState, type RuleError, type Seat } from "@aoi/engine/aoi";
 import { assetUrl, type AssetKind } from "./assets.ts";
-import { sacrificeText, type PowerPlan } from "./options.ts";
+import type { PowerPlan } from "./options.ts";
 
 interface Spot {
     /** 八边形中心：占图宽、图高的比例 */
@@ -24,13 +24,19 @@ const ASPECT: Partial<Record<AssetKind, number>> = {
     innovationDiy: 286 / 172,
     faction: 520 / 352,
     factionDiy: 750 / 508,
+    // "DIY 平衡"的板块图生成时统一成了基础板块的尺寸（make_game_assets.py 的 to_base_size）
+    palaceDiy: 400 / 195,
+    competencyDiy: 260 / 251,
+    bonusDiy: 239 / 640,
 };
 
 const BONUS: Spot = { x: 0.52, y: 0.24, d: 0.66 };
 const FACTION_SPOT: Record<string, Spot> = { philosophers: { x: 0.127, y: 0.8, d: 0.2 }, psychics: { x: 0.137, y: 0.56, d: 0.22 } };
-// 魔术师（DIY）：派系板左下角的八边形是"做一个这轮已经有人做过的能量行动"
+// 魔术师（DIY）：派系板左下角的八边形是"做一个这轮已经有人做过的能量行动"；
+// 机械人（DIY，"DIY 平衡"补全第 3 步）同一个位置，书本行动、能量行动都行
 const FACTION_DIY_SPOT: Record<string, Spot> = {
     philosophers: { x: 0.127, y: 0.76, d: 0.21 }, psychics: { x: 0.133, y: 0.56, d: 0.22 }, illusionists: { x: 0.127, y: 0.82, d: 0.215 },
+    mechas: { x: 0.128, y: 0.822, d: 0.215 },
 };
 
 const SPOTS: Partial<Record<AssetKind, Record<string, Spot>>> = {
@@ -43,6 +49,8 @@ const SPOTS: Partial<Record<AssetKind, Record<string, Spot>>> = {
         actionPower4: { x: 0.5, y: 0.49, d: 0.65 },
         actionGuildVpCoins: { x: 0.52, y: 0.53, d: 0.75 }, // 过去与未来扩展：行会得分
     },
+    // "DIY 平衡"版的「6 能量」（开局工具里的图）
+    competencyDiy: { actionPower4: { x: 0.487, y: 0.492, d: 0.66 } },
     palace: {
         1: { x: 0.66, y: 0.48, d: 0.36 },
         2: { x: 0.48, y: 0.48, d: 0.36 },
@@ -50,6 +58,15 @@ const SPOTS: Partial<Record<AssetKind, Record<string, Spot>>> = {
         4: { x: 0.74, y: 0.5, d: 0.36 },
         6: { x: 0.735, y: 0.5, d: 0.36 },
         13: { x: 0.205, y: 0.49, d: 0.33 },
+    },
+    // "DIY 平衡"版的宫殿板块（开局工具里的图）：八边形挪到了右边（4、12 号在左边），比官方的大一点
+    palaceDiy: {
+        1: { x: 0.751, y: 0.48, d: 0.365 },
+        2: { x: 0.746, y: 0.48, d: 0.365 },
+        3: { x: 0.751, y: 0.48, d: 0.365 },
+        4: { x: 0.226, y: 0.487, d: 0.365 },
+        6: { x: 0.746, y: 0.482, d: 0.365 },
+        12: { x: 0.222, y: 0.487, d: 0.36 },
     },
     innovation: { deusExMachina: { x: 0.27, y: 0.45, d: 0.43 }, professors: { x: 0.51, y: 0.45, d: 0.42 } },
     innovationDiy: { deusExMachina: { x: 0.26, y: 0.41, d: 0.44 }, professors: { x: 0.5, y: 0.41, d: 0.42 } },
@@ -60,6 +77,7 @@ const SPOTS: Partial<Record<AssetKind, Record<string, Spot>>> = {
 /** 引擎里的来源名（specialsUsed 里记的） */
 const SOURCE_PREFIX: Partial<Record<AssetKind, string>> = {
     bonus: "bonus", competency: "competency", palace: "palace", innovation: "innovation", innovationDiy: "innovation",
+    bonusDiy: "bonus", competencyDiy: "competency", palaceDiy: "palace",
 };
 
 /** 引擎里这个特殊行动的来源（specialAction 指令的 source） */
@@ -77,10 +95,12 @@ export interface PlayCtx {
     send?: (move: Move) => void;
     /** 要选一座建筑的特殊行动（宫殿板块 3、4）：打开行动列表的"特殊行动"，地图上描亮框 */
     pickSpecialHex: () => void;
-    /** 魔术师（DIY）的派系特殊行动有好几格能量行动能选：打开行动列表的"能量行动" */
-    pickPowerAction: () => void;
-    /** 魔术师（DIY）的派系特殊行动现在能做的几种做法（包括先牺牲能量才够的） */
+    /** 魔术师、机械人（DIY）的派系特殊行动现在能做的几种做法（包括先牺牲能量才够的） */
     occupiedPower: PowerPlan[];
+    /** 机械人（DIY）的派系特殊行动现在能做的书本行动（这轮已经有人做过的） */
+    occupiedBooks?: BookActionId[];
+    /** 打开行动列表的"派系特殊行动"：列出这轮已经有人做过、现在能做的能量行动和书本行动，或者放弃 */
+    pickOccupied?: () => void;
     /** 连着发几条（先牺牲能量、再做能量行动） */
     sendSeq?: (moves: Move[]) => void;
     /**
@@ -93,7 +113,7 @@ export interface PlayCtx {
     check?: (move: Move) => RuleError | null;
 }
 export type BookMove = Extract<Move, { t: "bookAction" }>;
-export const PlayContext = createContext<PlayCtx>({ seat: null, legal: [], pickSpecialHex: () => {}, pickPowerAction: () => {}, occupiedPower: [], bookPick: null, setBookPick: () => {} });
+export const PlayContext = createContext<PlayCtx>({ seat: null, legal: [], pickSpecialHex: () => {}, occupiedPower: [], bookPick: null, setBookPick: () => {} });
 
 /** 这张图上的特殊行动现在能不能点：能的话返回点了以后做什么、鼠标停上去的说明 */
 function useSpecialAction(p: PlayerState | undefined, kind: AssetKind, id: string | number): { run: () => void; title: string } | null {
@@ -106,21 +126,21 @@ function useSpecialAction(p: PlayerState | undefined, kind: AssetKind, id: strin
     if (unlock !== undefined) return { run: () => send(unlock), title: "用 1 个解锁拿掉这个特殊行动上的叉（这回合就能再做）" };
     const moves = ctx.legal.filter((m) => m.t === "specialAction" && m.source === source);
     if (moves.length === 0 && source === "faction") {
-        // 魔术师（DIY）的派系特殊行动在引擎里不是 specialAction，是"能量行动 + occupied"：做一格这轮已经有人做过的能量行动。
-        // 碗 III 不够、但先牺牲几次能量就够的也算能做
-        const power = ctx.occupiedPower;
-        if (power.length === 1) {
-            const { plan, times } = power[0];
-            const sendSeq = ctx.sendSeq ?? ((moves: Move[]) => moves.forEach(send));
-            return {
-                run: () => sendSeq(plan),
-                title: `派系特殊行动：做这轮已经有人做过的那个能量行动，点一下就做${times > 0 ? `（碗 III 不够：${sacrificeText(times)}）` : ""}`,
-            };
-        }
-        if (power.length > 1) return { run: ctx.pickPowerAction, title: "派系特殊行动：点一下，再选做哪个已经有人做过的能量行动" };
-        return null;
+        // 魔术师、机械人（DIY）的派系特殊行动在引擎里不是 specialAction，是"能量行动 / 书本行动 + occupied"：
+        // 做一个这轮已经有人做过的。点了先列出现在能做的几个（碗 III 不够、先牺牲几次能量就够的也算），选一个做或者放弃
+        const count = ctx.occupiedPower.length + (ctx.occupiedBooks ?? []).length;
+        if (count === 0 || ctx.pickOccupied === undefined) return null;
+        return { run: ctx.pickOccupied, title: "派系特殊行动：点一下，选做哪个这轮已经有人做过的行动，或者放弃" };
     }
     if (moves.length === 0) return null;
+    // 二选一的（宫殿板块 2 的 DIY 版）：点一下，在特殊行动列表里选铲子还是航行；只剩一种能做（航行轨到顶）就直接做
+    const picks = moves.filter((m) => m.t === "specialAction" && m.pick !== undefined);
+    if (picks.length > 1) return { run: ctx.pickSpecialHex, title: "特殊行动：点一下，再选 2 把免费铲子还是航行轨前进 1 格" };
+    if (picks.length === 1) {
+        const only = picks[0];
+        const what = only.t === "specialAction" && only.pick === "spades" ? "2 把免费铲子（航行轨已经到顶）" : "航行轨前进 1 格";
+        return { run: () => send(only), title: `特殊行动：${what}，点一下就做` };
+    }
     // 要选建筑的（宫殿板块 3、4），而且现在有建筑能选：点一下，再在地图上选那座建筑
     if (moves.some((m) => m.t === "specialAction" && m.hex !== undefined)) {
         return { run: ctx.pickSpecialHex, title: "特殊行动：点一下，再在地图上点一座亮框的建筑" };
@@ -142,7 +162,7 @@ function useSpecialAction(p: PlayerState | undefined, kind: AssetKind, id: strin
 
 /** 这张图上的特殊行动要不要选一座建筑（宫殿板块 3：学校变回行会；4：工坊升行会） */
 function needsBuilding(kind: AssetKind, id: string | number): boolean {
-    if (kind !== "palace") return false;
+    if (kind !== "palace" && kind !== "palaceDiy") return false;
     return PALACE_TILES[Number(id) as PalaceTileId]?.special?.building !== undefined;
 }
 

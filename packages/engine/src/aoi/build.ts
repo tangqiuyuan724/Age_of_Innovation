@@ -73,12 +73,13 @@ export function applyTerraformAndBuild(
         events.push({ type: "built", seat, hex, structure: "workshop" });
     }
     events.push({ type: "resources", seat, delta: negateBundle(cost), reason: build ? "build" : "terraform" });
+    let pending = state.pending;
     if (flight) {
-        const flown = payFlight(player);
+        const flown = payFlight(state, player, `build-${state.version}`);
         player = flown.player;
         events.push(flown.event);
+        pending = [...flown.decisions, ...pending];
     }
-    let pending = state.pending;
     if (tunnel) {
         const dug = payTunnel(state, player, `build-${state.version}`);
         player = dug.player;

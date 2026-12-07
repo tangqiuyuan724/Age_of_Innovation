@@ -5,7 +5,7 @@
 // 特殊行动在 specialActions.ts，pass 在 pass.ts，行动得分在 roundScore.ts，组城条件在 city.ts。
 import { occupiedError } from "./chrono.js";
 import { ALL_CITY_TILE_IDS } from "./content/cityTiles.js";
-import { PALACE_TILES } from "./content/palaceTiles.js";
+import { palaceTileDef } from "./content/palaceTiles.js";
 import { competencyOptions } from "./competency.js";
 import { factionCityRewards } from "./faction.js";
 import { gainResources } from "./resources.js";
@@ -27,7 +27,7 @@ export function activePalace(p: PlayerState): PalaceTileId | null {
 export function palaceBonus(state: GameState, seat: Seat): Applied {
     const tile = activePalace(state.players[seat]);
     if (tile === null) return { state, events: [] };
-    const def = PALACE_TILES[tile];
+    const def = palaceTileDef(tile, state.options);
     const id = `palace-${state.version}`;
     let player = state.players[seat];
     const events: GameEvent[] = [];
@@ -40,8 +40,12 @@ export function palaceBonus(state: GameState, seat: Seat): Applied {
     }
     if (def.bonusExtra === "competency") {
         const options = competencyOptions(state, seat);
-        if (options.length > 0) next.push({ id, seat, kind: "competency", options });
+        // 宫殿板块 5 的 DIY 版：拿的这块，那一格的学科多前进 1 级、那种颜色的书多拿 1 本（applyCompetency 里给）
+        const extra = def.competencyExtra === undefined ? {} : { extra: def.competencyExtra };
+        if (options.length > 0) next.push({ id, seat, kind: "competency", options, ...extra });
     }
+    // 宫殿板块 4 的 DIY 版：一次带免费铲子的改造并建造（缺的铲子可以付工具，可以顺带建工坊）
+    if (def.buildSpades !== undefined) next.push({ id: `${id}-spades`, seat, kind: "spades", spades: def.buildSpades, canBuild: true });
     if (def.bonusExtra === "cityTile") {
         const options = ALL_CITY_TILE_IDS.filter((t) => (state.board.cityTilesLeft[t] ?? 0) > 0);
         if (options.length > 0) next.push({ id, seat, kind: "cityTile", cityId: -1, options });
@@ -53,7 +57,7 @@ export function palaceBonus(state: GameState, seat: Seat): Applied {
         // 宫殿板块 15：三份奖励直接排上，先做哪一份由玩家自己挑（同一个人的决策并列）；
         // pack 管着"不能混着做"：开始了一份，做完或放弃之前别的两份不能动（decide.ts 的 decisionGroup）
         for (const part of REWARD_PACKAGES) {
-            const reward = rewardPackage(player, seat, `${id}-${part}`, part);
+            const reward = rewardPackage(player, seat, `${id}-${part}`, part, def.bonusSpades ?? 2);
             player = reward.player;
             events.push(...reward.events);
             next.push(...reward.decisions.map((d) => ({ ...d, pack: { set: id, part } })));
@@ -123,10 +127,10 @@ export function applyPlaceBuilding(state: GameState, seat: Seat, hex: HexId): Ap
 /** 三份奖励，按排进队列的顺序 */
 const REWARD_PACKAGES: readonly RewardPackage[] = ["spades", "bridges", "books"];
 
-/** 一份奖励：要排的决策；书直接拿，颜色另外选（2 本任选，可以同一学科） */
-function rewardPackage(player: PlayerState, seat: Seat, id: string, reward: RewardPackage) {
+/** 一份奖励：要排的决策；书直接拿，颜色另外选（2 本任选，可以同一学科）。spades：改造并建造带几把免费铲子（官方 2 把，DIY 版 3 把） */
+function rewardPackage(player: PlayerState, seat: Seat, id: string, reward: RewardPackage, spades: number) {
     if (reward === "spades") {
-        return { player, decisions: [{ id, seat, kind: "spades", spades: 2, canBuild: true }] as Decision[], events: [] as GameEvent[] };
+        return { player, decisions: [{ id, seat, kind: "spades", spades, canBuild: true }] as Decision[], events: [] as GameEvent[] };
     }
     if (reward === "bridges") {
         return { player, decisions: [{ id: `${id}-1`, seat, kind: "bridge" }, { id: `${id}-2`, seat, kind: "bridge" }] as Decision[], events: [] as GameEvent[] };
@@ -145,7 +149,7 @@ function rewardPackage(player: PlayerState, seat: Seat, id: string, reward: Rewa
 export function palacePassVp(state: GameState, seat: Seat): number {
     const tile = activePalace(state.players[seat]);
     if (tile === null) return 0;
-    const def = PALACE_TILES[tile];
+    const def = palaceTileDef(tile, state.options);
     // 宫殿板块 19（过去与未来扩展）：每个城市板块几分
     const cityVp = (def.passCityTileVp ?? 0) * state.players[seat].cityTiles.length;
     const pass = def.pass;

@@ -11,10 +11,10 @@ import {
 } from "./actionMenu.ts";
 import { actionSpaceName, describeBundle, innovationBooksText, innovationCostText, innovationTitle } from "./describe.ts";
 import {
-    BOOK_ACTION_LABEL, DISCIPLINE_NAME, POWER_ACTION_LABEL, STRUCTURE_NAME, TERRAIN_NAME, innovationLabel,
+    DISCIPLINE_NAME, POWER_ACTION_LABEL, STRUCTURE_NAME, TERRAIN_NAME, bookActionLabel, innovationLabel,
     reasonText,
 } from "./labels.ts";
-import { hexChoices, passChoices, powerPlans, sacrificeText, specialActionChoices, type Choice } from "./options.ts";
+import { bookOccupied, hexChoices, passChoices, powerPlans, sacrificeText, specialActionChoices, type Choice } from "./options.ts";
 
 interface Props {
     state: GameState;
@@ -60,11 +60,12 @@ export function MyTurn({ state, me, name, hexName, send, sendSeq, legal, menu, o
     if (menu.kind === "book" && menu.book !== null) {
         return (
             <>
-                <p className="prompt-text">{who}：书本行动 · {BOOK_ACTION_LABEL[menu.book]}</p>
+                <p className="prompt-text">{who}：书本行动 · {bookActionLabel(menu.book, state.options)}</p>
                 <span className="prompt-buttons">
-                    {back({ ...NO_MENU, kind: "book" })}
+                    {back({ ...NO_MENU, kind: bookOccupied(state, me, menu.book) ? "occupied" : "book" })}
                     <span className="menu-pop">
-                        <BookActionForm key={menu.book} state={state} seat={me} id={menu.book} hexName={hexName} send={send} onCancel={() => onMenu({ ...NO_MENU, kind: "book" })} />
+                        <BookActionForm key={menu.book} state={state} seat={me} id={menu.book} hexName={hexName} send={send}
+                            onCancel={() => onMenu({ ...NO_MENU, kind: bookOccupied(state, me, menu.book!) ? "occupied" : "book" })} />
                     </span>
                 </span>
             </>
@@ -113,8 +114,9 @@ export function MyTurn({ state, me, name, hexName, send, sendSeq, legal, menu, o
             <>
                 <p className="prompt-text">{who}：{MENU_LABEL[menu.kind]}<span className="prompt-hint">{KIND_HINT[menu.kind]}</span></p>
                 <span className="prompt-buttons">
-                    {back(NO_MENU)}
+                    {menu.kind !== "occupied" && back(NO_MENU)}
                     <KindOptions state={state} me={me} hexName={hexName} send={send} sendSeq={sendSeq} legal={legal} kind={menu.kind} onMenu={onMenu} />
+                    {menu.kind === "occupied" && <button type="button" className="btn btn-quiet btn-small" onClick={() => onMenu(NO_MENU)}>放弃</button>}
                 </span>
             </>
         );
@@ -178,6 +180,7 @@ const KIND_HINT: Record<MenuKind, string> = {
     pass: "",
     riverCity: "选隔着哪一格河：点地图上亮框的河流格，或者点下面的按钮",
     unlock: "花 1 个解锁拿掉哪个行动格上的叉（每回合 1 个，主行动之前）；桌面上盖着叉、亮起来的格也能直接点",
+    occupied: "做一个这轮已经有人做过的行动（每轮一次），或者放弃",
 };
 
 /**
@@ -299,13 +302,34 @@ function KindOptions({ state, me, hexName, send, sendSeq, legal, kind, onMenu }:
                     ))}
                 </>
             );
+        case "occupied": {
+            // 派系特殊行动：这轮已经有人做过的能量行动（包括先牺牲几次能量才够的）、书本行动（机械人 DIY，再选付哪几本书）
+            const books = [...new Set(legal.flatMap((m) => (m.t === "bookAction" && m.occupied === true ? [m.id] : [])))];
+            return (
+                <>
+                    {powerPlans(state, me).filter((x) => x.move.occupied === true).map(({ move: m, plan, times }) => (
+                        <button key={`power-${m.id}`} type="button" className="btn btn-small" onClick={() => sendSeq(plan)}
+                            title={times > 0 ? `碗 III 不够：点了${sacrificeText(times)}，再做这个行动` : undefined}>
+                            能量行动：{POWER_ACTION_LABEL[m.id]}
+                            <small>花 {powerActionCost(state, me, m.id).power} 能量{times > 0 ? `，先牺牲 ${times} 次` : ""}</small>
+                        </button>
+                    ))}
+                    {books.map((id) => (
+                        <button key={`book-${id}`} type="button" className="btn btn-small" onClick={() => onMenu({ ...NO_MENU, kind: "book", book: id })}>
+                            书本行动：{bookActionLabel(id, state.options)}<small>付 {BOOK_ACTION_COST[id]} 本书</small>
+                        </button>
+                    ))}
+                </>
+            );
+        }
         case "book": {
             const ids = [...new Set(movesOf(legal, kind).map((m) => (m.t === "bookAction" ? m.id : null)))].filter((id): id is BookActionId => id !== null);
             return (
                 <>
                     {ids.map((id) => (
-                        <button key={id} type="button" className="btn btn-small" onClick={() => onMenu({ ...NO_MENU, kind, book: id })}>
-                            {BOOK_ACTION_LABEL[id]}<small>付 {BOOK_ACTION_COST[id]} 本书</small>
+                        <button key={id} type="button" className="btn btn-small" onClick={() => onMenu({ ...NO_MENU, kind, book: id })}
+                            title={state.board.bookActionsUsed.includes(id) ? "派系特殊行动（每轮一次）：这一格这轮已经有人做过，照样能做" : undefined}>
+                            {bookActionLabel(id, state.options)}{state.board.bookActionsUsed.includes(id) ? "（已有人做过）" : ""}<small>付 {BOOK_ACTION_COST[id]} 本书</small>
                         </button>
                     ))}
                 </>
@@ -337,7 +361,7 @@ function KindOptions({ state, me, hexName, send, sendSeq, legal, kind, onMenu }:
                 <>
                     {movesOf(legal, kind).map((m) => m.t === "unlock" && (
                         <button key={JSON.stringify(m.space)} type="button" className="btn btn-small" onClick={() => send(m)}>
-                            {actionSpaceName(m.space, state.options.diyBalance === true)}
+                            {actionSpaceName(m.space, state.options.diyBalance === true, state.options.diyTiles === true)}
                         </button>
                     ))}
                 </>

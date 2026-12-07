@@ -1,15 +1,15 @@
 import {
-    BONUS_TILES, BUILDINGS_TOTAL, COMPETENCIES, DISCIPLINES, PLANNING_DISPLAYS, TOOLS_PER_SPADE, addBundles,
+    BONUS_TILES, BUILDINGS_TOTAL, COMPETENCIES, DISCIPLINES, PLANNING_DISPLAYS, TOOLS_PER_SPADE, addBundles, palaceIncomeLevels,
     type BuildingType, type Move, type PlayerState, type ResourceBundle, type SetupOptions,
 } from "@aoi/engine/aoi";
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatedNumber, usePrevious } from "./anim.tsx";
 import { PlayContext, SpecialHot, SpecialHotSvg, UsedX, UsedXSvg, specialUsed } from "./specials.tsx";
 import { TERRAIN_COLOR } from "./colors.ts";
-import { assetUrl, factionArt, innovationArt, reportMissing } from "./assets.ts";
+import { assetUrl, bonusArt, competencyArt, factionArt, innovationArt, palaceArt, reportMissing } from "./assets.ts";
 import { describeBundle, factionTitle, innovationTitle, palaceTitle } from "./describe.ts";
 import { AnyBookIcon, BookIcon, CoinIcon, KeyIcon, PowerIcon, ToolIcon } from "./icons.tsx";
-import { BONUS_TILE_LABEL, BOOK_NAME, CITY_TILE_LABEL, COMPETENCY_LABEL, LIBELLAS_TILE_LABEL, STRUCTURE_NAME, TERRAIN_NAME, factionName, reasonText } from "./labels.ts";
+import { BOOK_NAME, CITY_TILE_LABEL, LIBELLAS_TILE_LABEL, competencyLabel, STRUCTURE_NAME, TERRAIN_NAME, bonusTileLabel, factionName, reasonText } from "./labels.ts";
 import { AnnexIcon, Art, BridgeIcon, Disc, FactionToken, Piece, ScholarIcon } from "./pieces.tsx";
 
 // 规划板的图是 1400 × 734 像素，7 块规划板的排法一样。下面的坐标都是在图上量的，
@@ -103,10 +103,11 @@ export function PlayerBoard({ p, name, isMe, options, income, incomeNote, bonus 
 
                 {p.palaceTile !== null && (
                     <g>
-                        <title>{palaceTitle(p.palaceTile)}</title>
-                        <image href={assetUrl("palace", p.palaceTile)} {...xywh(PALACE_TILE)} preserveAspectRatio="xMidYMid meet" />
-                        {specialUsed(p, "palace", p.palaceTile) && <UsedXSvg kind="palace" id={p.palaceTile} box={PALACE_TILE} />}
-                        <SpecialHotSvg p={p} kind="palace" id={p.palaceTile} box={PALACE_TILE} />
+                        <title>{palaceTitle(p.palaceTile, options)}</title>
+                        <image href={assetUrl(palaceArt(options, p.palaceTile), p.palaceTile)} {...xywh(PALACE_TILE)} preserveAspectRatio="xMidYMid meet" />
+                        {specialUsed(p, palaceArt(options, p.palaceTile), p.palaceTile)
+                            && <UsedXSvg kind={palaceArt(options, p.palaceTile)} id={p.palaceTile} box={PALACE_TILE} />}
+                        <SpecialHotSvg p={p} kind={palaceArt(options, p.palaceTile)} id={p.palaceTile} box={PALACE_TILE} />
                     </g>
                 )}
 
@@ -175,8 +176,8 @@ export function PlayerBoard({ p, name, isMe, options, income, incomeNote, bonus 
 
             {/* 当前拥有：手上的资源、拿到的板块、还没放出去的附楼 */}
             <div className="pboard-stack">
-                <Income p={p} color={color} base={income} note={incomeNote} bonus={bonus} />
-                <Owned p={p} color={color} />
+                <Income p={p} color={color} base={income} note={incomeNote} bonus={bonus} options={options} />
+                <Owned p={p} color={color} options={options} />
             </div>
 
             {/* 供应区：还没拿到的学者、还没建的桥、蜻蜓人还没拿的专属能力板块 */}
@@ -209,7 +210,9 @@ export function PlayerBoard({ p, name, isMe, options, income, incomeNote, bonus 
  * 和左边玩家卡片上的"收入"一样算。
  * 鼠标停上去看分开的两部分
  */
-function Income({ p, color, base, note, bonus }: { p: PlayerState; color: string; base: ResourceBundle; note: string; bonus: ResourceBundle | null }) {
+function Income({ p, color, base, note, bonus, options }: {
+    p: PlayerState; color: string; base: ResourceBundle; note: string; bonus: ResourceBundle | null; options: SetupOptions;
+}) {
     const income = bonus ? addBundles(base, bonus) : base;
     const title = bonus
         ? `收入 = 下一轮收入阶段拿的 ${describeBundle(base)} + 本轮轮末科学奖励 ${describeBundle(bonus)}${note}`
@@ -220,6 +223,8 @@ function Income({ p, color, base, note, bonus }: { p: PlayerState; color: string
     // 能力板块、回合奖励板块"工坊"（过去与未来扩展）"收入时任选学科前进 1 级"：不在资源里，单独数
     const levels = p.competencies.reduce((sum, c) => sum + (COMPETENCIES[c].incomeLevels ?? 0), 0)
         + (p.bonusTile === null ? 0 : BONUS_TILES[p.bonusTile].incomeLevels ?? 0);
+    // 宫殿板块 11 的 DIY 版：收入时一门学科前进 2 级（同一门）
+    const palaceLevels = palaceIncomeLevels(p, options);
     return (
         <div className="pboard-zone pboard-income" aria-label="收入" title={title}>
             <h4 className="pboard-zone-title">收入</h4>
@@ -238,6 +243,9 @@ function Income({ p, color, base, note, bonus }: { p: PlayerState; color: string
                 )}
                 {(income.vp ?? 0) > 0 && <span title="分数"><em>分</em><b className="num">+{income.vp}</b></span>}
                 {levels > 0 && <span title="能力板块：收入时任选一门学科前进 1 级"><em>学科</em><b className="num">+{levels}</b></span>}
+                {palaceLevels > 0 && (
+                    <span title={`宫殿板块：收入时一门学科前进 ${palaceLevels} 级`}><em>同一门学科</em><b className="num">+{palaceLevels}</b></span>
+                )}
                 {(income.spades ?? 0) > 0 && <span title="免费铲子（轮末科学奖励）"><em>铲</em><b className="num">+{income.spades}</b></span>}
             </div>
         </div>
@@ -248,7 +256,7 @@ function Income({ p, color, base, note, bonus }: { p: PlayerState; color: string
  * 当前拥有：能量碗、金币、工具、手上的学者、钥匙、四色书；回合奖励板块、能力板块、城市板块；手上的附楼。
  * 和右边的供应区（还没拿到手的）分开放
  */
-function Owned({ p, color }: { p: PlayerState; color: string }) {
+function Owned({ p, color, options }: { p: PlayerState; color: string; options: SetupOptions }) {
     const ctx = useContext(PlayContext);
     // 轮到这位玩家（看的是自己的板子）时，资源旁边出现转换的小按钮
     const conv = ctx.check !== undefined && ctx.seat === p.seat;
@@ -257,10 +265,10 @@ function Owned({ p, color }: { p: PlayerState; color: string }) {
             <h4 className="pboard-zone-title">当前拥有</h4>
             <div className="owned-top">
                 {p.bonusTile !== null && (
-                    <span className="special-host owned-bonus" title={`回合奖励板块：${BONUS_TILE_LABEL[p.bonusTile].text}`}>
-                        <Art kind="bonus" id={p.bonusTile} alt={`回合奖励板块：${BONUS_TILE_LABEL[p.bonusTile].text}`} />
-                        {specialUsed(p, "bonus", p.bonusTile) && <UsedX kind="bonus" id={p.bonusTile} />}
-                        <SpecialHot p={p} kind="bonus" id={p.bonusTile} />
+                    <span className="special-host owned-bonus" title={`回合奖励板块：${bonusTileLabel(p.bonusTile, options).text}`}>
+                        <Art kind={bonusArt(options, p.bonusTile)} id={p.bonusTile} alt={`回合奖励板块：${bonusTileLabel(p.bonusTile, options).text}`} />
+                        {specialUsed(p, bonusArt(options, p.bonusTile), p.bonusTile) && <UsedX kind={bonusArt(options, p.bonusTile)} id={p.bonusTile} />}
+                        <SpecialHot p={p} kind={bonusArt(options, p.bonusTile)} id={p.bonusTile} />
                     </span>
                 )}
                 <div className="owned-res">
@@ -292,9 +300,9 @@ function Owned({ p, color }: { p: PlayerState; color: string }) {
                 <ul className="owned-tiles" aria-label="能力板块、城市板块和附楼">
                     {p.competencies.map((c) => (
                         <li key={c} className="special-host owned-comp">
-                            <Art kind="competency" id={c} alt={`能力板块：${COMPETENCY_LABEL[c].text}`} />
-                            {specialUsed(p, "competency", c) && <UsedX kind="competency" id={c} />}
-                            <SpecialHot p={p} kind="competency" id={c} />
+                            <Art kind={competencyArt(options, c)} id={c} alt={`能力板块：${competencyLabel(c, options).text}`} />
+                            {specialUsed(p, competencyArt(options, c), c) && <UsedX kind={competencyArt(options, c)} id={c} />}
+                            <SpecialHot p={p} kind={competencyArt(options, c)} id={c} />
                         </li>
                     ))}
                     {p.cityTiles.map((c, k) => (

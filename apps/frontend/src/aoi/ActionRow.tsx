@@ -3,8 +3,9 @@ import {
     BOOK_ACTION_COST, DISCIPLINES, POWER_ACTION_COST, powerActionCost, validateMove,
     type ActionSpace, type BookActionId, type Discipline, type GameState, type HexId, type Move, type PowerActionId, type Seat,
 } from "@aoi/engine/aoi";
-import { BOOK_ACTION_LABEL, BOOK_NAME, POWER_ACTION_LABEL, reasonText } from "./labels.ts";
-import { POWER_ACTIONS, autoBooks, bookActionChoices, powerActionChoices, withSacrifice, type Choice } from "./options.ts";
+import { bookActionArt } from "./assets.ts";
+import { BOOK_NAME, POWER_ACTION_LABEL, bookActionLabel, reasonText } from "./labels.ts";
+import { POWER_ACTIONS, autoBooks, bookActionChoices, bookOccupied, powerActionChoices, withSacrifice, type Choice } from "./options.ts";
 import { BOARD_PX, boardBox } from "./mapView.ts";
 import { Art } from "./pieces.tsx";
 import { PlayContext } from "./specials.tsx";
@@ -59,19 +60,23 @@ export function ActionRow({ state, actor, hexName, send, sendSeq }: Props) {
     return (
         <div className="actionrow">
             <ul className="slots" aria-label="书本行动">
-                {board.bookActions.map((id, i) => (
-                    <Slot
-                        key={id}
-                        box={boardBox(BOOK_SLOT_X[i], SLOT_Y, SLOT_W, SLOT_H)}
-                        art={<Art kind="bookAction" id={id} alt={`${BOOK_ACTION_COST[id]} 本书：${BOOK_ACTION_LABEL[id]}`} />}
-                        used={board.bookActionsUsed.includes(id)}
-                        choice={bookChoices[i]}
-                        picked={paying === id}
-                        hint={`付 ${BOOK_ACTION_COST[id]} 本书：${BOOK_ACTION_LABEL[id]}（点了以后选付哪几本）`}
-                        onClick={() => setPaying(paying === id ? null : id)}
-                        unlock={unlockOf({ kind: "book", id })}
-                    />
-                ))}
+                {board.bookActions.map((id, i) => {
+                    // 机械人（DIY）的派系特殊行动：有人做过的也能做（不花解锁），这时点格子就是做它
+                    const occupied = bookChoices[i]?.move.t === "bookAction" && bookChoices[i].move.occupied === true && bookChoices[i].error === null;
+                    return (
+                        <Slot
+                            key={id}
+                            box={boardBox(BOOK_SLOT_X[i], SLOT_Y, SLOT_W, SLOT_H)}
+                            art={<Art kind={bookActionArt(state.options, id)} id={id} alt={`${BOOK_ACTION_COST[id]} 本书：${bookActionLabel(id, state.options)}`} />}
+                            used={board.bookActionsUsed.includes(id)}
+                            choice={bookChoices[i]}
+                            picked={paying === id}
+                            hint={`付 ${BOOK_ACTION_COST[id]} 本书：${bookActionLabel(id, state.options)}${occupied ? "（派系特殊行动：已经有人做过也能做）" : ""}（点了以后选付哪几本）`}
+                            onClick={() => setPaying(paying === id ? null : id)}
+                            unlock={occupied ? undefined : unlockOf({ kind: "book", id })}
+                        />
+                    );
+                })}
             </ul>
             <ul className="slots" aria-label="能量行动">
                 {POWER_ACTIONS.map((id, i) => {
@@ -81,6 +86,8 @@ export function ActionRow({ state, actor, hexName, send, sendSeq }: Props) {
                     const plan = c !== undefined && c.error !== null && actor !== null ? withSacrifice(state, actor, c.move) : null;
                     const times = plan !== null && plan[0].t === "sacrificePower" ? plan[0].times : 0;
                     const hint = `花 ${cost(id)} 能量：${POWER_ACTION_LABEL[id]}${occupied}`;
+                    // 魔术师、机械人（DIY）的派系特殊行动能做时，点格子就是做它（不花解锁）
+                    const special = occupied !== "" && (c!.error === null || times > 0);
                     return (
                         <Slot
                             key={id}
@@ -93,7 +100,7 @@ export function ActionRow({ state, actor, hexName, send, sendSeq }: Props) {
                                 : hint}
                             badge={times > 0 ? `−${times}` : undefined}
                             onClick={() => (times > 0 && plan !== null ? sendSeq!(plan) : send!(c!.move))}
-                            unlock={unlockOf({ kind: "power", id })}
+                            unlock={special ? undefined : unlockOf({ kind: "power", id })}
                         />
                     );
                 })}
@@ -170,6 +177,7 @@ interface BookActionFormProps {
 export function BookActionForm({ state, seat, id, send, onCancel }: BookActionFormProps) {
     const p = state.players[seat];
     const cost = BOOK_ACTION_COST[id];
+    const label = bookActionLabel(id, state.options);
     const start = autoBooks(p, cost) ?? {};
     const [books, setBooks] = useState<Record<Discipline, number>>(
         Object.fromEntries(DISCIPLINES.map((x) => [x, start[x] ?? 0])) as Record<Discipline, number>);
@@ -183,7 +191,9 @@ export function BookActionForm({ state, seat, id, send, onCancel }: BookActionFo
     const total = DISCIPLINES.reduce((sum, x) => sum + books[x], 0);
     const change = (x: Discipline, by: number) => setBooks({ ...books, [x]: books[x] + by });
     const payment = Object.fromEntries(DISCIPLINES.filter((x) => books[x] > 0).map((x) => [x, books[x]]));
-    const move: Move = { t: "bookAction", id, books: payment };
+    // 这轮已经有人做过的：机械人（DIY）的派系特殊行动（occupied）
+    const occupied = bookOccupied(state, seat, id);
+    const move: Move = { t: "bookAction", id, books: payment, ...(occupied ? { occupied } : {}) };
     const error = validateMove(state, seat, move);
     // 免费升行会：有没有工坊能升（自己的、不是中立的，行会也还没建完）。具体哪几个能升由引擎判断，地图上描亮框
     const canUpgrade = id === "freeGuild" && p.buildingsLeft.guild > 0
@@ -192,7 +202,7 @@ export function BookActionForm({ state, seat, id, send, onCancel }: BookActionFo
     if (picking) {
         return (
             // 只占一行，尽量少挡地图
-            <div className="popover bookform bookform-pick" role="dialog" aria-label={`${BOOK_ACTION_LABEL[id]}：选升级哪个工坊`}>
+            <div className="popover bookform bookform-pick" role="dialog" aria-label={`${label}：选升级哪个工坊`}>
                 <span className="bookform-pick-text">在地图上点一个亮框的工坊，升级为行会</span>
                 <button type="button" className="btn btn-small" onClick={() => send(bookPick)}>不升级</button>
                 <button type="button" className="btn btn-small" onClick={() => setBookPick(null)}>重选书</button>
@@ -202,8 +212,8 @@ export function BookActionForm({ state, seat, id, send, onCancel }: BookActionFo
     }
 
     return (
-        <div className="popover bookform" role="dialog" aria-label={`${BOOK_ACTION_LABEL[id]}：付哪几本书`}>
-            <p className="popover-title">{BOOK_ACTION_LABEL[id]}：付 {cost} 本书，颜色随意</p>
+        <div className="popover bookform" role="dialog" aria-label={`${label}：付哪几本书`}>
+            <p className="popover-title">{label}：付 {cost} 本书，颜色随意{occupied ? "（派系特殊行动：这一格已经有人做过）" : ""}</p>
             <BookStepper books={books} max={(x) => Math.min(p.books[x], books[x] + cost - total)} onChange={change} />
             <p className="bookform-row">
                 {canUpgrade

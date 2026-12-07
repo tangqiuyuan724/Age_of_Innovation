@@ -374,12 +374,13 @@ export function applySpades(
         player = payResources(p, cost)!;
         if (steps > used) events.push({ type: "resources", seat, delta: negateBundle(cost), reason: "terraform" });
     }
+    let rest = state.pending.slice(1);
     if (flight) {
-        const flown = payFlight(player);
+        const flown = payFlight(state, player, d.id);
         player = flown.player;
         events.push(flown.event);
+        rest = [...flown.decisions, ...rest];
     }
-    let rest = state.pending.slice(1);
     if (tunnel) {
         const dug = payTunnel(state, player, d.id);
         player = dug.player;

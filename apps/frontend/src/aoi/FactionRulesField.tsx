@@ -6,6 +6,14 @@ export type FactionRules = Required<Pick<SetupOptions, "enhanced" | "diyBalance"
 
 export const OFFICIAL_RULES: FactionRules = { enhanced: false, diyBalance: false, expansion: false };
 
+/**
+ * 几个开关写进开局设置。界面上"DIY 平衡"只有一个开关：开了就是派系、创新板块（diyBalance）
+ * 和宫殿、回合奖励板块、书本行动等（diyTiles）都用 DIY 版。联机房间由服务器照这个规矩写（GameRoom.ts）
+ */
+export function rulesToOptions(rules: FactionRules): Pick<SetupOptions, "enhanced" | "diyBalance" | "diyTiles" | "expansion"> {
+    return { enhanced: rules.enhanced, diyBalance: rules.diyBalance, diyTiles: rules.diyBalance, expansion: rules.expansion };
+}
+
 type Switch = { key: keyof FactionRules; name: string; text: string };
 
 /** 扩展：现在做好了哪些写在说明里，后面几课做完一样就加进去 */
@@ -24,7 +32,7 @@ const SWITCHES: Switch[] = [
     {
         key: "diyBalance",
         name: "DIY 平衡",
-        text: "照开局工具里的 DIY 派系板：除了发明家、哲学家，10 个派系都改了（开局资源、能力），派系板也换成 DIY 版的图；创新板块也用 DIY 版（11 块数值不同，不开时用基础版）。和强化包一起开时，两边都改了的以 DIY 为准",
+        text: "照开局工具：除了发明家、哲学家，10 个派系都改了（开局资源、能力），派系板也换成 DIY 版的图；创新板块也用 DIY 版（11 块数值不同，不开时用基础版）；宫殿板块 1~9、11、12、15，能力板块「4 能量」（改成 6 能量、不算主行动），回合奖励板块「能量和金币」，书本行动「金币」「行会得分」也用 DIY 版（改过的换成 DIY 版的图）；过去与未来扩展的机械人（书本行动付几本书得几分、学科前进几级，派系特殊行动做有人做过的书本行动或能量行动）、城市规划师（开局多 1 本书，组城时也可以改成把学校降成行会并得 1 分）也用 DIY 版。和强化包一起开时，两边都改了的以 DIY 为准",
     },
 ];
 

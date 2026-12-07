@@ -91,8 +91,11 @@ export const MoveSchema = z.discriminatedUnion("t", [
     z.object({ t: z.literal("sendScholar"), discipline: Discipline, space: z.union([z.number().int().min(0).max(3), z.literal("return")]) }),
     z.object({ t: z.literal("developInnovation"), tile: z.enum(ALL_INNOVATION_IDS), books: Books }),
     z.object({ t: z.literal("powerAction"), id: z.enum(POWER_ACTION_IDS), occupied: z.boolean().optional() }),
-    z.object({ t: z.literal("bookAction"), id: z.enum(ALL_BOOK_ACTION_IDS), books: Books, hex: HexId.optional() }),
-    z.object({ t: z.literal("specialAction"), source: z.string().max(40), hex: HexId.optional() }),
+    z.object({ t: z.literal("bookAction"), id: z.enum(ALL_BOOK_ACTION_IDS), books: Books, hex: HexId.optional(), occupied: z.boolean().optional() }), // occupied：机械人（DIY）
+    z.object({
+        t: z.literal("specialAction"), source: z.string().max(40), hex: HexId.optional(),
+        pick: z.enum(["spades", "sailing"]).optional(), // 二选一的特殊行动（宫殿板块 2 的 DIY 版）
+    }),
     z.object({ t: z.literal("placeAnnex"), hex: HexId }),
     z.object({ t: z.literal("toolBridge"), a: HexId, b: HexId }),
     z.object({ t: z.literal("pass"), bonusTile: z.enum(ALL_BONUS_TILE_IDS).nullable() }),
