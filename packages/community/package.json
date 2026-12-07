@@ -10,6 +10,7 @@
     "gen": "node scripts/gen-index.mjs",
     "pretest": "node scripts/gen-index.mjs",
     "test": "vitest run",
+    "test:full": "node scripts/gen-index.mjs && AOI_FULL=1 vitest run",
     "test:watch": "vitest",
     "pretypecheck": "node scripts/gen-index.mjs",
     "typecheck": "tsc --noEmit"

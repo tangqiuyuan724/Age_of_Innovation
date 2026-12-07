@@ -138,6 +138,12 @@ export function turnOf(state: GameState, seat: Seat): GameState {
     return { ...state, phase: "actions", pending: [], turn: { seat, mainActionDone: false, builtHexes: [] } };
 }
 
+/**
+ * 彻底版：npm run test:full（环境变量 AOI_FULL=1）。打随机对局的测试平常少打几局，彻底版打全。
+ * 每一种检查平常都还在，只是局数少；动了引擎或者加了新派系以后，跑一遍彻底版
+ */
+export const FULL = process.env.AOI_FULL === "1";
+
 /** 带种子的随机数 */
 export function randomFrom(seed: number): () => number {
     let a = seed >>> 0;

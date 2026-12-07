@@ -3,7 +3,8 @@
 //  - 不放初始工坊；所有人的初始建筑都放完以后，放一座宫殿（不算建造：不吸能、不计分）
 //  - 宫殿放下以后照"建好宫殿"办：固定组合开局马上选一块宫殿板块；轮抽开局抽到的那块马上生效。
 //    板块上"建宫殿时"的一次性奖励照给，板块的收入第 1 轮就有
-//  - 奖励里的铲子是开局的铲子：只能改造，不能顺带建工坊、不能另外买铲子（和规划板开局送的铲子、僧侣开局拿的能力板块给的铲子一样）
+//  - 奖励里的铲子是开局的铲子：只能改造，不能顺带建工坊、不能另外买铲子（和规划板开局送的铲子、僧侣开局拿的能力板块给的铲子一样）。
+//    这一条不用在这里写：不在自己回合里拿到的铲子，引擎统一只让改造（move.ts 的 terraformOnly）
 //  - 没有别的能力
 import { palaceBonus, type Applied, type FactionModule, type GameState, type Seat } from "@aoi/engine/aoi";
 
@@ -31,17 +32,6 @@ function startPalace(state: GameState, seat: Seat): Applied {
     return palaceBonus(marked, seat);
 }
 
-/**
- * 第 1 轮的行动阶段开始之前（开局摆放刚结束、收入还没发完的这一段）拿到的铲子，都算开局的铲子：
- * 把"能建工坊、能买铲子"关掉。引擎给宫殿板块的铲子时当它是行动阶段拿的，所以这里改过来
- */
-function setupSpades(state: GameState, seat: Seat): GameState {
-    if (state.round !== 1 || state.phase !== "income") return state;
-    const mine = (d: GameState["pending"][number]) => d.seat === seat && d.kind === "spades" && d.canBuild;
-    if (!state.pending.some(mine)) return state;
-    return { ...state, pending: state.pending.map((d) => (mine(d) ? { ...d, canBuild: false } : d)) };
-}
-
 const lava: FactionModule = {
     def: {
         id: "c-lava",
@@ -59,10 +49,7 @@ const lava: FactionModule = {
         avatar: { x: 0.56, y: 0.42 },
     },
     setup: { main: [], late: ["palace"] },
-    afterMove(state, seat) {
-        const started = startPalace(state, seat);
-        return { state: setupSpades(started.state, seat), events: started.events };
-    },
+    afterMove: (state, seat) => startPalace(state, seat),
 };
 
 export default lava;

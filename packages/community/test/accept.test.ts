@@ -5,29 +5,35 @@ import {
     type FactionId, type FactionModule, type GameState, type Seat,
 } from "@aoi/engine/aoi";
 import { COMMUNITY_FACTIONS, acceptFaction, registerCommunity } from "../src/index.ts";
-import { draftGame, randomFrom } from "./helpers.ts";
+import { FULL, draftGame, randomFrom } from "./helpers.ts";
 
 beforeAll(() => registerCommunity());
 
+// 平常（npm test）每个派系打 12 局：2 人、5 人 × 三种开局方式（什么开关都不开），3 人、4 人 × 三种开局方式（开关全开）。
+// 彻底版（npm run test:full）每个派系打 36 局：2~5 人 × 三种开局方式打两遍（不开、全开），再换一批种子打 12 局。
+// 开局配对（和每个别的派系各打一个 2 人局的开局）两种都做，它很快。
 describe("包里的每个派系都通过准入测试", () => {
+    const allOn = { expansion: true, diyBalance: true, diyTiles: true, enhanced: true };
+    const kinds = (counts: number[]): string[] => counts.flatMap((n) => [`${n} 固定组合`, `${n} 轮抽`, `${n} 全摆轮抽`]);
     for (const module of COMMUNITY_FACTIONS) {
         const id = module.def.id;
-        it(`${module.text.name}：2~5 人 × 三种开局方式，12 局都打到终局`, () => {
-            const report = acceptFaction(id);
+        const plain = FULL ? [2, 3, 4, 5] : [2, 5];
+        const loaded = FULL ? [2, 3, 4, 5] : [3, 4];
+        it(`${module.text.name}：${plain.join("、")} 人 × 三种开局方式，${plain.length * 3} 局都打到终局；开局配对`, () => {
+            const report = acceptFaction(id, { playerCounts: plain });
             expect(report.errors).toEqual([]);
             expect(report.ok).toBe(true);
-            expect(report.games).toHaveLength(12);
-            expect(report.games.map((g) => `${g.playerCount} ${g.mode}`)).toEqual([2, 3, 4, 5].flatMap((n) => [`${n} 固定组合`, `${n} 轮抽`, `${n} 全摆轮抽`]));
+            expect(report.games.map((g) => `${g.playerCount} ${g.mode}`)).toEqual(kinds(plain));
             // 开局配对：官方 18 个派系，加上包里别的民间派系，每个对手一局
             expect(report.openings).toBe(ALL_FACTION_IDS.length + COMMUNITY_FACTIONS.length - 1);
         }, 120_000);
-        it(`${module.text.name}：和过去与未来扩展、DIY 平衡、派系强化包一起开`, () => {
-            const report = acceptFaction(id, { options: { expansion: true, diyBalance: true, diyTiles: true, enhanced: true }, seed: "all-on" });
+        it(`${module.text.name}：和过去与未来扩展、DIY 平衡、派系强化包一起开，${loaded.join("、")} 人 × 三种开局方式`, () => {
+            const report = acceptFaction(id, { playerCounts: loaded, options: allOn, seed: "all-on", openings: false });
             expect(report.errors).toEqual([]);
-            expect(report.games).toHaveLength(12);
+            expect(report.games.map((g) => `${g.playerCount} ${g.mode}`)).toEqual(kinds(loaded));
         }, 120_000);
-        it(`${module.text.name}：换一批种子再打 12 局`, () => {
-            const report = acceptFaction(id, { playerCounts: [3, 4], rounds: 2, options: { expansion: true }, seed: "more" });
+        it.runIf(FULL)(`${module.text.name}：换一批种子再打 12 局`, () => {
+            const report = acceptFaction(id, { playerCounts: [3, 4], rounds: 2, options: { expansion: true }, seed: "more", openings: false });
             expect(report.errors).toEqual([]);
             expect(report.games).toHaveLength(12);
         }, 120_000);

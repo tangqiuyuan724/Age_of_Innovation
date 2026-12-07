@@ -227,12 +227,9 @@ export const CATALOG: readonly CatalogItem[] = [
             { key: "gain", label: "得到", kind: "bundle", max: GAIN_MAX },
             { key: "spades", label: "再来一次带几把免费铲子的改造并建造", kind: "byCount", min: 0, max: 4, default: 0 },
         ],
-        check: (p, record) => {
-            const spades = (p.spades as ByCountValue).some((n) => n > 0);
-            // 开局放的那座大学也算"建成一座大学"，可那时不是任何人的回合，引擎没法"改造并建造"（随机拼派系的测试查出来的）
-            if (spades && record.setup === "university") return "开局变体是“只放一座大学”时，这一项不能带免费铲子（开局放大学时还没有人的回合，建不了）";
-            return Object.keys(p.gain as RecordBundle).length > 0 || spades ? null : "至少要有一样效果";
-        },
+        // 开局变体是"只放一座大学"时，开局放的那座也算"建成一座大学"，铲子照给，但只能改造：
+        // 不在自己回合里拿到的铲子，引擎统一不让顺带建工坊（move.ts 的 terraformOnly）
+        check: (p) => (Object.keys(p.gain as RecordBundle).length > 0 || (p.spades as ByCountValue).some((n) => n > 0) ? null : "至少要有一样效果"),
         toDef: (p): BigBuilding => ({ gain: toEngineBundle(p.gain as RecordBundle), spades: toByCount(p.spades as ByCountValue) }),
         fromDef: (v) => {
             const b = v as BigBuilding;

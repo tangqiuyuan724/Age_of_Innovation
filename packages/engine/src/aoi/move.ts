@@ -26,7 +26,7 @@ import { applyAdvanceTrack, validateAdvanceTrack } from "./tracks.js";
 import { checkFreeAction, type Applied } from "./turn.js";
 import { applyUnlock, limitUnlocks, validateUnlock } from "./unlock.js";
 import { applyUpgrade, validateUpgrade } from "./upgrade.js";
-import type { GameEvent, GameState, Move, RuleError, Seat } from "./types.js";
+import type { Decision, GameEvent, GameState, Move, RuleError, Seat } from "./types.js";
 
 /**
  * 老存档兼容：以前奥马尔的中立塔在所有初始工坊放完以后单独放（决策 setup-tower-座位，回应 placeBuilding）。
@@ -101,13 +101,24 @@ export function applyMove(before: GameState, seat: Seat, original: Move): Applie
     const next = { state: profitAfter.state, events: [...profit.events, ...advanced.events, ...profitAfter.events] };
     const supply = limitUnlocks(state, next.state);
     // 这一份（宫殿板块 15）、这一批（几次学科前进）还没做完：剩下的标成已经开始，做完之前别的决策不能动
-    const packed = startBatch(startPack(supply.state, decided?.pack), state.phase === "setup" ? undefined : decided);
+    const packed = terraformOnly(startBatch(startPack(supply.state, decided?.pack), state.phase === "setup" ? undefined : decided));
     const events = [...result.events, ...cities.events, ...faction.events, ...hooks.events, ...points.events, ...next.events, ...supply.events];
     return {
         state: { ...packed, version: state.version + 1 },
         // 开了"无视资源"的电脑没真的付的费用，不写进事件（日志里不出现"-2 金币"）
         events: dropFreeCosts(packed.players, events),
     };
+}
+
+/**
+ * 不在自己回合里的免费铲子只能改造：不能顺带建工坊、不能另外买铲子（开局、收入、轮末拿到的铲子都是这样）。
+ * 排铲子决策的地方很多（宫殿板块、城市片、派系能力……），不用各自判断是不是在回合里，统一在这里把 canBuild 关掉。
+ * 建工坊要记进这个回合的 builtHexes（回合结束时邻居吸能），没有回合就没地方记
+ */
+function terraformOnly(state: GameState): GameState {
+    const off = (d: Decision): boolean => d.kind === "spades" && d.canBuild && state.turn?.seat !== d.seat;
+    if (!state.pending.some(off)) return state;
+    return { ...state, pending: state.pending.map((d) => (off(d) ? { ...d, canBuild: false } : d)) };
 }
 
 /**

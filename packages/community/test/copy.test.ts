@@ -8,7 +8,7 @@ import {
     type Applied, type FactionId, type GameState, type OfficialFactionId, type SetupOptions,
 } from "@aoi/engine/aoi";
 import { CATALOG, canonicalJson, defToRecord, recordId, recordToModule, registerRecord, validateRecord } from "../src/index.ts";
-import { answerAll, placeAll, randomFrom, seatOf, setsGame, turnOf, withPlayer, withStructure, withoutStructure } from "./helpers.ts";
+import { FULL, answerAll, placeAll, randomFrom, seatOf, setsGame, turnOf, withPlayer, withStructure, withoutStructure } from "./helpers.ts";
 
 /** 清单写不了的两个（专属板块和自己的板块图绑在一起） */
 const NOT_COPYABLE: OfficialFactionId[] = ["libellas", "futurists"];
@@ -74,12 +74,18 @@ function startWith(options: SetupOptions, seed: string, official: FactionId, fac
     return applyMove(state, d.seat, { t: "decide", id: d.id, choice: { kind: "pickSet", set: 0 } }).state;
 }
 
+// 很多派系在三个版本里的数值表是一样的（16 个派系 × 3 个版本，不同的数值表只有 31 份）。
+// 平常（npm test）一样的数值表只打一局；彻底版（npm run test:full）48 局都打
 describe("对照测试：复制品和原版照同样的指令打一局，每一步都一样", () => {
     let n = 0;
     for (const id of COPYABLE) {
+        const seen = new Set<string>();
         for (const { name, rules } of VERSIONS) {
             const playerCount = 2 + (n++ % 4);
-            it(`${id}（${name}）${playerCount} 人`, () => {
+            const def = canonicalJson(factionDef(id, rules));
+            const repeated = seen.has(def);
+            seen.add(def);
+            it.skipIf(repeated && !FULL)(`${id}（${name}）${playerCount} 人`, () => {
                 const copyId = registerRecord(defToRecord(factionDef(id, rules), "复制品")!);
                 // 扩展一直开着：解锁、书本行动的新格子、中立建筑这些都在，扩展派系的能力才用得上
                 const options: SetupOptions = { playerCount, mapId: "aoi-base", setupMode: { kind: "sets" }, expansion: true, ...rules };

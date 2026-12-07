@@ -477,6 +477,91 @@ describe("afterMove：任何人走完一步都会叫到", () => {
     });
 });
 
+// ---------- 不在自己回合里拿到的免费铲子 ----------
+
+describe("不在自己回合里的免费铲子只能改造（move.ts 统一关掉 canBuild）", () => {
+    /** 每走完一步，when 说可以，就给这个派系的人排一个"能建"的免费铲子（只排一次） */
+    const giver = (id: FactionId, when: (state: GameState, moveT: string) => boolean): FactionModule => mod(id, {
+        afterMove(state, seat, { move }) {
+            if (extOf(state, seat, "given") === true || !when(state, move.t)) return { state, events: [] };
+            const d: Decision = { id: `gift-${state.version}`, seat, kind: "spades", spades: 1, canBuild: true };
+            return { state: { ...withExt(state, seat, "given", true), pending: [...state.pending, d] }, events: [] };
+        },
+    });
+    /** 现在这把免费铲子能用的一格 */
+    function spadeHex(state: GameState, seat: Seat): HexId {
+        const moves = getLegalMoves(state, seat).filter((m) => m.t === "decide" && m.choice.kind === "spades" && "hex" in m.choice);
+        expect(moves.length).toBeGreaterThan(0);
+        const m = moves[0];
+        return (m.t === "decide" && m.choice.kind === "spades" && "hex" in m.choice ? m.choice.hex : "") as HexId;
+    }
+
+    it("开局刚放完、第 1 轮还没开始时拿到的：canBuild 关掉，建工坊、买铲子都不行，只改造可以，用完照常进第 1 轮", () => {
+        registerFaction("c-gift", giver("c-gift", (state) => state.phase !== "setup"));
+        const { state } = placeAll(picked(["c-gift", "blessed", "felines"]));
+        const seat = seatWith(state, "c-gift");
+        expect(state.turn).toBeNull();
+        expect(state.pending).toMatchObject([{ seat, kind: "spades", spades: 1, canBuild: false }]);
+        const id = state.pending[0].id;
+        const hex = spadeHex(state, seat);
+        expect(validateMove(state, seat, { t: "decide", id, choice: { kind: "spades", hex, build: true } })).toBe("invalid-choice");
+        expect(validateMove(state, seat, { t: "decide", id, choice: { kind: "spades", hex, build: false, toHome: true } })).toBe("invalid-choice");
+        // 能做的走法里也没有"建"的
+        expect(getLegalMoves(state, seat).some((m) => m.t === "decide" && m.choice.kind === "spades" && "build" in m.choice && m.choice.build)).toBe(false);
+        let after = applyMove(state, seat, { t: "decide", id, choice: { kind: "spades", hex, build: false } }).state;
+        expect(after.hexes[hex].terrain).not.toBe(state.hexes[hex].terrain);
+        expect(after.hexes[hex].structure).toBeNull();
+        // 收入里别人要选的东西（比如选书的颜色）随便选掉
+        while (after.pending.length > 0) after = applyMove(after, after.pending[0].seat, getLegalMoves(after, after.pending[0].seat)[0]).state;
+        expect(after).toMatchObject({ phase: "actions", round: 1, pending: [] });
+        expect(invariantErrors(after)).toEqual([]);
+    });
+    it("开局放的大学也算“建成大学”：这时给的免费铲子（贵族那种能力）只能改造，不会让引擎出错", () => {
+        registerFaction("c-uni", mod("c-uni", {}, { setup: "university", bigBuilding: { gain: {}, spades: { 2: 2, 3: 2, 4: 2, 5: 2 } } }));
+        let state = picked(["c-uni", "blessed", "felines"]);
+        const seat = seatWith(state, "c-uni");
+        let asked = 0;
+        for (let i = 0; i < 40 && (state.phase === "setup" || state.pending.length > 0); i++) {
+            const d = state.pending[0];
+            if (d.kind === "initialWorkshop" || d.kind === "placeBuilding") { state = placeNext(state).state; continue; }
+            if (d.kind !== "spades") { state = applyMove(state, d.seat, getLegalMoves(state, d.seat)[0]).state; continue; }
+            asked++;
+            expect(d).toMatchObject({ seat, canBuild: false });
+            expect(state.turn?.seat).not.toBe(seat);
+            const hex = spadeHex(state, seat);
+            expect(validateMove(state, seat, { t: "decide", id: d.id, choice: { kind: "spades", hex, build: true } })).toBe("invalid-choice");
+            state = applyMove(state, seat, { t: "decide", id: d.id, choice: { kind: "spades", hex, build: false } }).state;
+        }
+        expect(asked).toBeGreaterThan(0);
+        expect(state).toMatchObject({ phase: "actions", round: 1, pending: [] });
+        expect(invariantErrors(state)).toEqual([]);
+    });
+    it("别人的回合里拿到的：也只能改造（建了没法记进自己的回合）", () => {
+        registerFaction("c-gift", giver("c-gift", (_state, t) => t === "advanceTrack"));
+        const s = turnOf(withPlayer(base, plains, { faction: "c-gift", coins: 30, tools: 20 }), swamp);
+        const { state } = applyMove(s, swamp, { t: "advanceTrack", track: "sailing" });
+        expect(state.turn!.seat).toBe(swamp);
+        expect(state.pending).toMatchObject([{ seat: plains, kind: "spades", canBuild: false }]);
+        const id = state.pending[0].id;
+        expect(validateMove(state, plains, { t: "decide", id, choice: { kind: "spades", hex: "D5", build: true } })).toBe("invalid-choice");
+        const after = applyMove(state, plains, { t: "decide", id, choice: { kind: "spades", hex: "D5", build: false } }).state;
+        expect(after.hexes.D5).toEqual({ terrain: "plains", structure: null });
+        expect(after.turn).toEqual(state.turn);
+    });
+    it("自己回合里拿到的不受影响：照样能建，建了记进这个回合", () => {
+        registerFaction("c-gift", giver("c-gift", (_state, t) => t === "advanceTrack"));
+        const s = as("c-gift");
+        const { state } = applyMove(s, plains, { t: "advanceTrack", track: "sailing" });
+        expect(state.pending).toMatchObject([{ seat: plains, kind: "spades", canBuild: true }]);
+        const built = applyMove(state, plains, { t: "decide", id: state.pending[0].id, choice: { kind: "spades", hex: "D5", build: true } }).state;
+        expect(built.hexes.D5.structure).toMatchObject({ owner: plains, type: "workshop" });
+        expect(built.turn!.builtHexes).toEqual(["D5"]);
+        // 官方的能量行动"1 铲"也一样
+        const power = applyMove(as("blessed"), plains, { t: "powerAction", id: "spade1" }).state;
+        expect(power.pending).toMatchObject([{ kind: "spades", canBuild: true }]);
+    });
+});
+
 describe("roundStart：每轮开始、发收入之前", () => {
     it("每轮叫一次；这时这一轮的收入还没发；返回的事件排在收入的事件前面", () => {
         const calls: { round: number; coins: number }[] = [];
