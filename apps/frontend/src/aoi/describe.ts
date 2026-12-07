@@ -254,7 +254,7 @@ export function describeMove(m: Move, n: Namer, noPay = false): string {
                 case "competency": return `拿能力板块「${competencyLabel(c.tile, { diyTiles: n.tiles }).short}」`;
                 case "palaceTile": return `拿宫殿板块 #${c.tile}`;
                 case "cityTile": return `拿城市板块「${CITY_TILE_LABEL[c.tile] ?? c.tile}」`;
-                case "neutralBuilding": return "skip" in c ? "不放中立建筑" : `在 ${n.hex(c.hex)} 放中立建筑`;
+                case "neutralBuilding": return "skip" in c ? "不放中立建筑" : `${c.flight ? "飞过去，" : c.tunnel ? "挖隧道过去，" : ""}在 ${n.hex(c.hex)} 放中立建筑`;
                 case "placeBuilding": return "skip" in c ? "不放建筑" : `在 ${n.hex(c.hex)} 放下建筑`;
                 case "swapTower": return "skip" in c ? "不对调" : `把 ${n.hex(c.tower)} 的塔和 ${n.hex(c.guild)} 的行会对调`;
                 case "futuristSetup": return `摆板块：${futuristSetupText(c.income, c.profit30, c.profit40)}`;

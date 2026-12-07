@@ -53,7 +53,7 @@ const DecisionChoice = z.union([
     z.object({ kind: z.literal("competency"), tile: z.enum(ALL_COMPETENCY_IDS) }),
     z.object({ kind: z.literal("palaceTile"), tile: z.number().int() }),
     z.object({ kind: z.literal("cityTile"), tile: z.enum(ALL_CITY_TILE_IDS) }),
-    z.object({ kind: z.literal("neutralBuilding"), hex: HexId }),
+    z.object({ kind: z.literal("neutralBuilding"), hex: HexId, flight: z.boolean().optional(), tunnel: z.boolean().optional() }),
     z.object({ kind: z.literal("neutralBuilding"), skip: z.literal(true) }),
     z.object({ kind: z.literal("placeBuilding"), hex: HexId }),
     z.object({ kind: z.literal("placeBuilding"), skip: z.literal(true) }),

@@ -5,7 +5,7 @@
 // 所有类型都必须能直接 JSON 序列化：不用 class、Map、Set、Date。
 // ============================================================
 
-export const CONTRACT_VERSION = 37; // 27、28 在分支 feat/bot-handicap 上（电脑的开关和强度）
+export const CONTRACT_VERSION = 38; // 27、28 在分支 feat/bot-handicap 上（电脑的开关和强度）
 
 // ---------- 基础 ----------
 
@@ -668,7 +668,8 @@ export type DecisionChoice =
     | { kind: "competency"; tile: CompetencyId }
     | { kind: "palaceTile"; tile: PalaceTileId }
     | { kind: "cityTile"; tile: CityTileId }
-    | { kind: "neutralBuilding"; hex: HexId }
+    // flight：飞过去（宫殿板块 9）；tunnel：挖隧道过去（鼹鼠）。只有行动阶段能用，代价和奖励跟改造并建造时一样
+    | { kind: "neutralBuilding"; hex: HexId; flight?: boolean; tunnel?: boolean }
     | { kind: "neutralBuilding"; skip: true } // 不放（之后也不能再放）
     | { kind: "placeBuilding"; hex: HexId }
     | { kind: "placeBuilding"; skip: true }

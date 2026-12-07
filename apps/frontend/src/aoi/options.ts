@@ -63,10 +63,13 @@ export function hexChoices(state: GameState, seat: Seat, hex: HexId, hexName: (i
         if (d.kind === "neutralBuilding") {
             const distance = terrainDistance(h.terrain, p.homeTerrain);
             const what = `中立${STRUCTURE_NAME[d.structure]}`;
-            return [choice(state, seat,
+            const base = [choice(state, seat,
                 distance === 0 ? `在这里放${what}` : `改成${TERRAIN_NAME[p.homeTerrain]}（买 ${distance} 铲），放${what}`,
                 { t: "decide", id: d.id, choice: { kind: "neutralBuilding", hex } },
                 h.structure === null ? neutralBuildingCost(state, seat, hex) : {})];
+            // 行动阶段：够不着的格子可以飞过去（宫殿板块 9）、挖隧道过去（鼹鼠）
+            if (state.phase !== "actions" || h.structure !== null) return base;
+            return [...base, ...flightChoices(state, seat, hex, base), ...tunnelChoices(state, seat, hex, base)];
         }
         if (d.kind === "upgradeWorkshop") {
             // 城市规划师组成城市：免费把一座工坊升成行会。只在自己的工坊上给按钮；DIY 版自己的学校也给（降成行会并得分）
@@ -143,6 +146,7 @@ function tunnelChoices(state: GameState, seat: Seat, hex: HexId, base: Choice[])
     const dig = (m: Move): Move => {
         if (m.t === "terraformAndBuild") return { ...m, tunnel: true };
         if (m.t === "decide" && m.choice.kind === "spades" && !("skip" in m.choice)) return { ...m, choice: { ...m.choice, tunnel: true } };
+        if (m.t === "decide" && m.choice.kind === "neutralBuilding" && !("skip" in m.choice)) return { ...m, choice: { ...m.choice, tunnel: true } };
         return m;
     };
     return base.map((c) => choice(state, seat, `挖隧道过去，${c.label}（付 ${tunnelTools(state, seat)} 工具，得 ${vp} 分${levels}）`,
@@ -169,6 +173,7 @@ function flightChoices(state: GameState, seat: Seat, hex: HexId, base: Choice[])
     const fly = (m: Move): Move => {
         if (m.t === "terraformAndBuild") return { ...m, flight: true };
         if (m.t === "decide" && m.choice.kind === "spades" && !("skip" in m.choice)) return { ...m, choice: { ...m.choice, flight: true } };
+        if (m.t === "decide" && m.choice.kind === "neutralBuilding" && !("skip" in m.choice)) return { ...m, choice: { ...m.choice, flight: true } };
         return m;
     };
     return base.map((c) => choice(state, seat, `飞过去，${c.label}（付 1 学者，${gain}）`, fly(c.move), addBundles(c.cost, { scholars: 1 })));

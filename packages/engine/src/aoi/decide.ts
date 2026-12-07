@@ -141,7 +141,7 @@ export function validateDecide(original: GameState, seat: Seat, id: string, choi
         case "cityTile": return validateCityTile(state, seat, choice.tile);
         case "neutralBuilding":
             if ("skip" in choice) return d.seat === seat ? null : "not-your-decision";
-            return validateNeutralBuilding(state, seat, choice.hex);
+            return validateNeutralBuilding(state, seat, choice.hex, choice.flight, choice.tunnel);
         case "placeBuilding":
             if ("skip" in choice) {
                 if (state.phase === "setup") return "invalid-choice"; // 开局放的建筑不能放弃
@@ -185,7 +185,7 @@ export function applyDecide(state: GameState, seat: Seat, choice: DecisionChoice
         case "spades": return "skip" in choice ? applySkipSpades(state) : applySpades(state, seat, choice.hex, choice.build, choice.flight, choice.tunnel, spadesHow(choice))
         case "bridge": return "skip" in choice ? applySkip(state) : applyBridge(state, seat, choice.a, choice.b);
         case "cityTile": return applyCityTile(state, seat, choice.tile);
-        case "neutralBuilding": return "skip" in choice ? applySkip(state) : applyNeutralBuilding(state, seat, choice.hex);
+        case "neutralBuilding": return "skip" in choice ? applySkip(state) : applyNeutralBuilding(state, seat, choice.hex, choice.flight, choice.tunnel);
         case "placeBuilding": {
             if ("skip" in choice) return applySkip(state);
             const placed = applyPlaceBuilding(state, seat, choice.hex);

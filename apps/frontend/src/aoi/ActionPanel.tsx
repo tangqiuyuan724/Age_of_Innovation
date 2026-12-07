@@ -210,7 +210,7 @@ function DecisionControls({ state, d, hexName, send }: {
             );
         }
         case "neutralBuilding":
-            return <span className="prompt-buttons">{hint("在地图上点一个亮框格子；不是家园地形的话要用工具买铲子")}{option("skip", { kind: "neutralBuilding", skip: true }, "不放")}</span>;
+            return <span className="prompt-buttons">{hint(`在地图上点一个亮框格子；不是家园地形的话要用工具买铲子${state.phase === "actions" ? "；有飞行（宫殿板块 9）、能挖隧道（鼹鼠）的话，够不着的格子也可以飞过去、挖过去" : ""}`)}{option("skip", { kind: "neutralBuilding", skip: true }, "不放")}</span>;
         case "placeBuilding":
             // 开局放的塔（奥马尔）、大学（僧侣）不能不放
             return (

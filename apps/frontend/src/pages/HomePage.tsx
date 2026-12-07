@@ -104,7 +104,8 @@ export function HomePage() {
                 <aside className="home-side">
                     <section className="ui-panel ui-pad">
                         <h2 className="ui-kicker">更新</h2>
-                        <ul className="updates">
+                        {/* 条目多了以后限高、在框里上下滑（tabIndex：键盘也能滚） */}
+                        <ul className="updates" tabIndex={0} aria-label="更新记录，可以上下滑动">
                             {UPDATES.map((u) => <li key={u.text}><time>{u.date}</time>{u.text}</li>)}
                         </ul>
                     </section>

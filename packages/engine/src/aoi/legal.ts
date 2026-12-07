@@ -117,7 +117,12 @@ function decisionMoves(state: GameState, d: Decision): Move[] {
             return d.options.map((tile) => decide({ kind: "cityTile", tile }));
         case "neutralBuilding":
             return [
-                ...landHexes(state).map((hex) => decide({ kind: "neutralBuilding", hex })),
+                // 每一格：走过去、飞过去（宫殿板块 9）、挖隧道过去（鼹鼠）
+                ...landHexes(state).flatMap((hex) => [
+                    decide({ kind: "neutralBuilding", hex }),
+                    decide({ kind: "neutralBuilding", hex, flight: true }),
+                    decide({ kind: "neutralBuilding", hex, tunnel: true }),
+                ]),
                 decide({ kind: "neutralBuilding", skip: true }),
             ];
         case "placeBuilding":
