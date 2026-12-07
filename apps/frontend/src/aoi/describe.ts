@@ -179,7 +179,7 @@ export function describeDecision(d: Decision, name: (seat: Seat) => string): str
         case "competency": return "选择一个能力板块";
         case "palaceTile": return "选择一个宫殿板块";
         case "cityTile": return "选择一个城市板块";
-        case "bookColor": return `获得 ${d.count} 本书，选择颜色${d.distinct === true ? "（不能是同一学科的）" : ""}`;
+        case "bookColor": return `获得 ${d.count} 本书，选择颜色`;
         case "draftPick": return "轮抽：从规划板、派系、回合奖励板块、宫殿板块里拿一样";
         case "neutralBuilding": return `放一座中立${STRUCTURE_NAME[d.structure]}（可以不放，不放的话以后也不能再放）`;
         case "placeBuilding": {

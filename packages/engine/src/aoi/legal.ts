@@ -108,9 +108,7 @@ function decisionMoves(state: GameState, d: Decision): Move[] {
                 decide({ kind: "scienceLevels", skip: true }),
             ];
         case "bookColor":
-            // distinct（宫殿板块 15）：每门学科最多 1 本
-            return bookSplits(d.count, d.distinct === true ? { banking: 1, law: 1, engineering: 1, medicine: 1 } : undefined)
-                .map((books) => decide({ kind: "bookColor", books }));
+            return bookSplits(d.count).map((books) => decide({ kind: "bookColor", books }));
         case "competency":
             return d.options.map((tile) => decide({ kind: "competency", tile }));
         case "palaceTile":

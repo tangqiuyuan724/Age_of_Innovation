@@ -5,7 +5,7 @@
 // 所有类型都必须能直接 JSON 序列化：不用 class、Map、Set、Date。
 // ============================================================
 
-export const CONTRACT_VERSION = 33; // 27、28 在分支 feat/bot-handicap 上（电脑的开关和强度）
+export const CONTRACT_VERSION = 35; // 27、28 在分支 feat/bot-handicap 上（电脑的开关和强度）
 
 // ---------- 基础 ----------
 
@@ -599,8 +599,7 @@ export type Decision =
     | (DecisionBase & { kind: "palaceTile"; options: PalaceTileId[] })  // 选宫殿板块
     /** 选城市板块。cityId 是地图上哪座城市；-1 表示不在地图上（宫殿板块 11 直接给一个城市板块） */
     | (DecisionBase & { kind: "cityTile"; cityId: number; options: CityTileId[] }) // 选城市板块
-    // 获得 count 本任选颜色的书，选颜色。distinct：每门学科最多 1 本（宫殿板块 15 的 2 本书不能同一学科）
-    | (DecisionBase & { kind: "bookColor"; count: number; distinct?: boolean })
+    | (DecisionBase & { kind: "bookColor"; count: number })   // 获得 count 本任选颜色的书，选颜色
     | (DecisionBase & { kind: "draftPick"; options: DraftItem[] }) // 轮抽开局：从还能拿的东西里拿一样
     | (DecisionBase & { kind: "neutralBuilding"; structure: StructureType }) // 放一座中立建筑（能力板块"塔楼"等）
     /**
@@ -616,7 +615,7 @@ export type Decision =
     | (DecisionBase & { kind: "chrono" }) // 放一个时间旅行板块（过去与未来扩展）：没有能放的格子时可以跳过
     | (DecisionBase & { kind: "swapTower" }) // 奥马尔（DIY）建大学时：要不要把自己的一座塔和一座行会对调位置
 
-/** 宫殿板块 15 的三份奖励：一次带 2 把免费铲子的改造并建造、免费建 2 座桥、2 本不同学科的书 */
+/** 宫殿板块 15 的三份奖励：一次带 2 把免费铲子的改造并建造、免费建 2 座桥、2 本任选颜色的书 */
 export type RewardPackage = "spades" | "bridges" | "books";
 
 export type DecisionChoice =

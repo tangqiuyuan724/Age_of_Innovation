@@ -169,7 +169,7 @@ export const PALACE_TILE_EFFECT: Record<PalaceTileId, string> = {
     12: "每建一座工坊 2 分",
     13: "特殊行动：3 金币、1 本任选颜色的书；每建一座行会 3 分",
     14: "组成城市时可以无视一格河（城市板块放在这格河上）；建宫殿时航行轨免费前进 2 格",
-    15: "建宫殿时：一次带 2 把免费铲子的改造并建造、免费建 2 座桥、2 本不同学科的书；顺序自己定，一份做完才能开始下一份",
+    15: "建宫殿时：一次带 2 把免费铲子的改造并建造、免费建 2 座桥、2 本任选颜色的书（可以同一学科）；顺序自己定，一份做完才能开始下一份",
     16: "建宫殿时：一座行会放到任意一个空的家园地形格上（不用在范围内，不能改造）",
     17: "建宫殿时：10 分",
     // 过去与未来扩展
@@ -231,7 +231,7 @@ export function innovationLabel(id: InnovationId, options: Pick<SetupOptions, "d
 export const REWARD_PACKAGE_LABEL: Record<RewardPackage, string> = {
     spades: "2 把免费铲子改造并建造",
     bridges: "免费建 2 座桥",
-    books: "2 本不同学科的书",
+    books: "2 本任选颜色的书",
 };
 
 /** 10 个回合奖励板块：short 是短名字（自己起的），text 是板块上印的内容 */

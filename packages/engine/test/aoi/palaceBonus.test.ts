@@ -130,7 +130,7 @@ describe("15 号：三份奖励直接并列，顺序自己定，但不能混着�
             ["spades", "spades"], ["bridge", "bridges"], ["bridge", "bridges"], ["bookColor", "books"],
         ]);
         expect(s.pending[0]).toMatchObject({ spades: 2, canBuild: true });
-        expect(s.pending[3]).toMatchObject({ count: 2, distinct: true });
+        expect(s.pending[3]).toEqual({ id: books, seat: plains, kind: "bookColor", count: 2, pack: s.pending[3].pack });
         expect(s.players[plains].books).toEqual(buildPalace(null).players[plains].books); // 书要先选颜色
         expect(ids(s)).toEqual([spades, bridge1, bridge2, books]);
         const kinds = new Set(getLegalMoves(s, plains).map((m) => (m.t === "decide" ? m.choice.kind : m.t)));
@@ -186,11 +186,15 @@ describe("15 号：三份奖励直接并列，顺序自己定，但不能混着�
         expect(one.hexes.D6.terrain).toBe("plains");
         expect(ids(one)).toEqual([bridge1, bridge2, books]);
     });
-    it("2 本书不能是同一学科的；选完这一份就做完了", () => {
-        expect(check(s, books, { kind: "bookColor", books: { law: 2 } })).toBe("invalid-choice");
+    it("2 本书任选颜色：同一学科、不同学科都行；选完这一份就做完了", () => {
+        expect(check(s, books, { kind: "bookColor", books: { law: 2 } })).toBeNull();
         expect(check(s, books, { kind: "bookColor", books: { law: 1, medicine: 1 } })).toBeNull();
+        expect(check(s, books, { kind: "bookColor", books: { law: 2, medicine: 1 } })).toBe("invalid-choice"); // 一共只有 2 本
         const splits = getLegalMoves(s, plains).filter((m) => m.t === "decide" && m.id === books);
-        expect(splits).toHaveLength(6); // 4 门学科里挑 2 门
+        expect(splits).toHaveLength(10); // 2 本同一学科 4 种，不同学科 6 种
+        const same = answer(s, books, { kind: "bookColor", books: { law: 2 } });
+        expect(same.players[plains].books.law).toBe(s.players[plains].books.law + 2);
+        expect(ids(same)).toEqual([spades, bridge1, bridge2]);
         const one = answer(s, books, { kind: "bookColor", books: { law: 1, medicine: 1 } });
         expect(one.players[plains].books.law).toBe(s.players[plains].books.law + 1);
         expect(ids(one)).toEqual([spades, bridge1, bridge2]);

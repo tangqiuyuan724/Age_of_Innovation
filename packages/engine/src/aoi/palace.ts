@@ -123,7 +123,7 @@ export function applyPlaceBuilding(state: GameState, seat: Seat, hex: HexId): Ap
 /** 三份奖励，按排进队列的顺序 */
 const REWARD_PACKAGES: readonly RewardPackage[] = ["spades", "bridges", "books"];
 
-/** 一份奖励：要排的决策；书直接拿，颜色另外选（2 本不能是同一学科的） */
+/** 一份奖励：要排的决策；书直接拿，颜色另外选（2 本任选，可以同一学科） */
 function rewardPackage(player: PlayerState, seat: Seat, id: string, reward: RewardPackage) {
     if (reward === "spades") {
         return { player, decisions: [{ id, seat, kind: "spades", spades: 2, canBuild: true }] as Decision[], events: [] as GameEvent[] };
@@ -134,7 +134,7 @@ function rewardPackage(player: PlayerState, seat: Seat, id: string, reward: Rewa
     const books = { books: { gray: 2 } };
     return {
         player: gainResources(player, books).player,
-        decisions: [{ id, seat, kind: "bookColor", count: 2, distinct: true }] as Decision[],
+        decisions: [{ id, seat, kind: "bookColor", count: 2 }] as Decision[],
         events: [{ type: "resources", seat, delta: books, reason: "palaceBonus" }] as GameEvent[],
     };
 }

@@ -37,7 +37,7 @@ function what(d: Decision): string {
         case "competency": return "选能力板块";
         case "palaceTile": return "选宫殿板块";
         case "cityTile": return "选城市板块";
-        case "bookColor": return d.distinct === true ? `${d.count} 本不同学科的书` : `${d.count} 本书选颜色`;
+        case "bookColor": return `${d.count} 本书选颜色`;
         case "neutralBuilding": return `放中立${STRUCTURE_NAME[d.structure]}`;
         case "placeBuilding": return `放${d.neutral === true ? "中立" : ""}${STRUCTURE_NAME[d.structure]}`;
         case "swapTower": return "塔和行会对调";

@@ -224,8 +224,6 @@ export function validateBookColor(
         total += n!;
     }
     if (total !== d.count) return "invalid-choice";
-    // 宫殿板块 15 的 2 本书：不能是同一学科的
-    if (d.distinct === true && Object.values(books).some((n) => n! > 1)) return "invalid-choice";
     return null;
 }
 /** 按选的颜色把书加给玩家。调用前先用 validateBookColor 检查 */

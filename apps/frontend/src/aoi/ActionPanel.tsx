@@ -154,7 +154,7 @@ function DecisionControls({ state, d, hexName, send }: {
         case "scienceLevels":
             return <span className="prompt-buttons">{hint("在学科板上点一条轨道")}{option("skip", { kind: "scienceLevels", skip: true }, "放弃")}</span>;
         case "bookColor":
-            return <BookColorPicker key={d.id} count={d.count} distinct={d.distinct === true} onDone={(books) => send({ t: "decide", id: d.id, choice: { kind: "bookColor", books } })} />;
+            return <BookColorPicker key={d.id} count={d.count} onDone={(books) => send({ t: "decide", id: d.id, choice: { kind: "bookColor", books } })} />;
         case "competency":
             return <span className="prompt-buttons">{hint("在右边的能力板块里点一张亮起来的")}</span>;
         case "palaceTile":
@@ -342,13 +342,13 @@ function DecisionTabs({ run, open, current, onFocus }: { run: Decision[]; open: 
     );
 }
 
-/** 选书的颜色：每种颜色加减，加起来等于 count 本才能确定。distinct：每种颜色最多 1 本（宫殿板块 15 的 2 本书不能同一学科） */
-function BookColorPicker({ count, distinct = false, onDone }: { count: number; distinct?: boolean; onDone: (books: Partial<Record<Discipline, number>>) => void }) {
+/** 选书的颜色：每种颜色加减，加起来等于 count 本才能确定 */
+function BookColorPicker({ count, onDone }: { count: number; onDone: (books: Partial<Record<Discipline, number>>) => void }) {
     const [books, setBooks] = useState<Record<Discipline, number>>({ banking: 0, law: 0, engineering: 0, medicine: 0 });
     const total = DISCIPLINES.reduce((sum, x) => sum + books[x], 0);
     return (
         <span className="prompt-buttons">
-            <BookStepper books={books} max={(x) => Math.min(books[x] + count - total, distinct ? 1 : count)} onChange={(x, by) => setBooks({ ...books, [x]: books[x] + by })} />
+            <BookStepper books={books} max={(x) => books[x] + count - total} onChange={(x, by) => setBooks({ ...books, [x]: books[x] + by })} />
             {/* 只把选了的颜色发出去，日志里就不会出现"0 本银行书" */}
             <button type="button" className="btn btn-primary" disabled={total !== count}
                 onClick={() => onDone(Object.fromEntries(DISCIPLINES.filter((x) => books[x] > 0).map((x) => [x, books[x]])))}>
