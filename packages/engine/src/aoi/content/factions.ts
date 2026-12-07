@@ -4,8 +4,9 @@
 //  - "DIY 平衡"（SetupOptions.diyBalance）：DIY_FACTIONS 里写了的项再盖一层（照开局工具里的派系板）；
 //    过去与未来扩展的机械人、城市规划师另看 SetupOptions.diyTiles（DIY_EXPANSION_FACTIONS，"DIY 平衡"补全第 3 步）。
 // 引擎里用 factionOf（faction.ts）拿到这局实际用的那一份。
+import { factionModule } from "../extension.js";
 import type {
-    Discipline, FactionId, FuturistIncomeId, FuturistProfit30, FuturistProfit40, LibellasTileId, ResourceBundle, SetupOptions,
+    Discipline, FactionId, FuturistIncomeId, FuturistProfit30, FuturistProfit40, LibellasTileId, OfficialFactionId, ResourceBundle, SetupOptions,
 } from "../types.js";
 
 /** 按人数给的数值：下标是人数 2~5 */
@@ -82,7 +83,7 @@ function faction(id: FactionId, def: Partial<FactionDef> = {}): FactionDef {
 }
 
 /** 官方规则书 */
-export const FACTIONS: Record<FactionId, FactionDef> = {
+export const FACTIONS: Record<OfficialFactionId, FactionDef> = {
     blessed: faction("blessed", {
         startScience: { banking: 1, law: 1, engineering: 1, medicine: 1 },
         scienceBonusLevels: 3,
@@ -212,9 +213,15 @@ export const DIY_EXPANSION_FACTIONS: Partial<Record<FactionId, Partial<FactionDe
 /** 开局的开关：派系强化包、DIY 平衡（diyTiles 管机械人、城市规划师） */
 export type FactionRules = Pick<SetupOptions, "enhanced" | "diyBalance" | "diyTiles">;
 
-/** 这个派系在这局实际用的那一份：官方版 → 开了强化包盖一层 → 开了 DIY 再盖一层 */
+/**
+ * 这个派系在这局实际用的那一份：官方版 → 开了强化包盖一层 → 开了 DIY 再盖一层。
+ * 登记进来的派系（extension.ts）直接用它自己的那一份，不看这几个开关
+ */
 export function factionDef(id: FactionId, rules: FactionRules = {}): FactionDef {
-    let def = FACTIONS[id];
+    const registered = factionModule(id)?.def;
+    if (registered !== undefined) return registered;
+    let def: FactionDef | undefined = FACTIONS[id as OfficialFactionId];
+    if (def === undefined) throw new Error(`没有登记这个派系：${id}`);
     if (rules.enhanced === true) def = { ...def, ...ENHANCED_FACTIONS[id] };
     if (rules.diyBalance === true) def = { ...def, ...DIY_FACTIONS[id] };
     if (rules.diyTiles === true) def = { ...def, ...DIY_EXPANSION_FACTIONS[id] };
@@ -222,7 +229,7 @@ export function factionDef(id: FactionId, rules: FactionRules = {}): FactionDef 
 }
 
 /** 基础游戏的 12 个派系（顺序不能变：同一个种子开出来的局要和以前一样） */
-export const FACTION_IDS: readonly FactionId[] = [
+export const FACTION_IDS: readonly OfficialFactionId[] = [
     "blessed", "felines", "goblins", "illusionists", "inventors", "lizards",
     "moles", "monks", "navigators", "omar", "philosophers", "psychics",
 ];
@@ -231,7 +238,7 @@ export const FACTION_IDS: readonly FactionId[] = [
  * 过去与未来扩展的派系。开了扩展才和基础的一起洗。
  * 6 个都做好了（M6-5 四个，M6-6 蜻蜓人、未来人）
  */
-export const EXPANSION_FACTION_IDS: readonly FactionId[] = ["aristocrats", "mechas", "urbaneers", "riverguards", "libellas", "futurists"];
+export const EXPANSION_FACTION_IDS: readonly OfficialFactionId[] = ["aristocrats", "mechas", "urbaneers", "riverguards", "libellas", "futurists"];
 
 /** 所有派系（基础 + 扩展），给格式检查用 */
-export const ALL_FACTION_IDS: readonly FactionId[] = [...FACTION_IDS, ...EXPANSION_FACTION_IDS];
+export const ALL_FACTION_IDS: readonly OfficialFactionId[] = [...FACTION_IDS, ...EXPANSION_FACTION_IDS];

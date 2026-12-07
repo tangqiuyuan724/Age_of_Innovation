@@ -1,0 +1,57 @@
+// 不变量：不管怎么走，每一步之后都必须成立的事（M7-1 从 test/aoi/random.test.ts 挪过来）。
+// 用处：随机对局测试；登记的派系的准入测试（packages/community）。引擎自己打牌的时候不调用它。
+import { BRIDGES_TOTAL, BUILDINGS_TOTAL, CHRONO_TOTAL, DISCIPLINES, SCHOLARS_TOTAL, SCIENCE_MAX, UNLOCKS_TOTAL } from "./constants.js";
+import { chronoLeft } from "./chrono.js";
+import { unlocksLeft } from "./unlock.js";
+import type { BuildingType, GameState } from "./types.js";
+
+const BUILDINGS = Object.keys(BUILDINGS_TOTAL) as BuildingType[];
+
+/** 检查这个局面；返回不成立的那几条，一条一句话。都成立返回空数组 */
+export function invariantErrors(state: GameState): string[] {
+    const errors: string[] = [];
+    const check = (ok: boolean, text: string) => {
+        if (!ok) errors.push(text);
+    };
+    // 回应决策是按编号找的（同一个人的几个决策并列，可以挑着做），队列里不能有两个编号一样的
+    const pendingIds = state.pending.map((d) => d.id);
+    check(new Set(pendingIds).size === pendingIds.length, `队列里有编号一样的决策：${pendingIds.join("、")}`);
+    for (const p of state.players) {
+        const who = `座位 ${p.seat}`;
+        for (const [name, n] of Object.entries({ coins: p.coins, tools: p.tools, scholars: p.scholars, keys: p.keys, vp: p.vp })) {
+            check(n >= 0, `${who} 的 ${name} 是负数`);
+        }
+        for (const d of DISCIPLINES) {
+            check(p.books[d] >= 0, `${who} 的书是负数`);
+            check(p.science[d] >= 0 && p.science[d] <= SCIENCE_MAX, `${who} 的学科等级超出范围`);
+        }
+        check(p.power.every((n) => n >= 0), `${who} 的能量碗是负数`);
+
+        // 建筑：规划板上剩下的 + 地图上的 = 总数
+        for (const b of BUILDINGS) {
+            const onMap = Object.values(state.hexes)
+                .filter((h) => h.structure?.owner === p.seat && h.structure.type === b && !h.structure.neutral).length;
+            check(p.buildingsLeft[b] + onMap === BUILDINGS_TOTAL[b], `${who} 的${b}数不对`);
+        }
+        // 学者：手上 + 供应区 + 学科板上 + 时间旅行板块上 = 7
+        const onBoard = DISCIPLINES.reduce((n, d) => n + state.board.scholarSpaces[d].filter((s) => s === p.seat).length, 0);
+        const onChrono = Object.values(state.hexes).filter((h) => h.chrono === p.seat).length;
+        check(p.scholars + p.scholarsInSupply + onBoard + onChrono === SCHOLARS_TOTAL, `${who} 的学者数不对`);
+        // 桥：手上 + 地图上的木桥 = 3（白桥不占名额）
+        const bridges = state.bridges.filter((b) => b.owner === p.seat && b.neutral !== true).length;
+        check(p.bridges + bridges === BRIDGES_TOTAL, `${who} 的桥数不对`);
+    }
+    // 解锁（扩展）：大家手上的加起来不超过 9 个，谁手上都不是负数
+    check(unlocksLeft(state) >= 0, `解锁超过 ${UNLOCKS_TOTAL} 个`);
+    for (const p of state.players) check(p.unlocks >= 0, `座位 ${p.seat} 的解锁是负数`);
+    // 时间旅行（扩展）：版图上不超过 9 个；放着时间旅行板块的格子上没有建筑
+    check(chronoLeft(state) >= 0, `时间旅行板块超过 ${CHRONO_TOTAL} 个`);
+    for (const [id, h] of Object.entries(state.hexes)) {
+        if (h.chrono !== undefined) check(h.structure === null, `${id} 上同时有时间旅行板块和建筑`);
+    }
+    // 每门学科 12 级最多一个人
+    for (const d of DISCIPLINES) {
+        check(state.players.filter((p) => p.science[d] === SCIENCE_MAX).length <= 1, `${d} 有两个人 12 级`);
+    }
+    return errors;
+}

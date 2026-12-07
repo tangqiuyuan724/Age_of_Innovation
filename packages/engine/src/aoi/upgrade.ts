@@ -1,5 +1,6 @@
 // 主行动"升级建筑"，以及升级成宫殿后的决策"选宫殿板块"。
 import { competencyOptions } from "./competency.js";
+import { modified } from "./extension.js";
 import { factionOf, swapTowerOptions } from "./faction.js";
 import { UPGRADE_COST, UPGRADE_FROM } from "./constants.js";
 import { isAdjacent } from "./map.js";
@@ -14,8 +15,14 @@ import type {
 /** 可以升级成的建筑：UPGRADE_FROM 的键，也就是 "guild" | "school" | "palace" | "university" */
 export type UpgradeTarget = keyof typeof UPGRADE_FROM;
 
-/** 升级的费用。工坊升行会时，旁边有别人的建筑就便宜一些 */
+/** 升级的费用。工坊升行会时，旁边有别人的建筑就便宜一些；登记的派系（M7-1）可以改 */
 export function upgradeCost(state: GameState, seat: Seat, hex: HexId, to: UpgradeTarget): ResourceBundle {
+    const player = state.players[seat];
+    return modified("upgradeCost", player, standardUpgradeCost(state, seat, hex, to), { state, player, hex, to });
+}
+
+/** 规划板上印的升级费用 */
+function standardUpgradeCost(state: GameState, seat: Seat, hex: HexId, to: UpgradeTarget): ResourceBundle {
     if (to !== "guild") return UPGRADE_COST[to];
     const geo = geometryOf(state);
     const neighbor = Object.entries(state.hexes).some(
@@ -29,8 +36,10 @@ export function validateUpgrade(state: GameState, seat: Seat, hex: HexId, to: Up
     if (error !== null) return error;
     const s = state.hexes[hex]?.structure;
     if (s === undefined || s === null || s.owner !== seat) return "no-own-building";
-    if (s.neutral || s.type !== UPGRADE_FROM[to]) return "cannot-upgrade";
     const p = state.players[seat];
+    // 能不能这样升：中立建筑不能升，只能沿着升级路线升；登记的派系（M7-1）可以改
+    const allowed = modified("canUpgrade", p, !s.neutral && s.type === UPGRADE_FROM[to], { state, player: p, from: s.type, to });
+    if (!allowed) return "cannot-upgrade";
     if (p.buildingsLeft[to] === 0) return "limit-reached";
     if (payResources(p, upgradeCost(state, seat, hex, to)) === null) return "insufficient-resources";
     return null;

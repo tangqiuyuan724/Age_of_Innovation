@@ -11,6 +11,7 @@ import { dropFreeCosts } from "./resources.js";
 import { convert } from "./convert.js";
 import { applyDecide, focusDecision, startBatch, startPack, validateDecide } from "./decide.js";
 import { applyEndTurn, validateEndTurn } from "./endturn.js";
+import { afterMoveHooks, applyFactionAction, validateFactionAction } from "./extension.js";
 import { factionTriggers } from "./faction.js";
 import { futuristProfits } from "./futurist.js";
 import { applyDevelopInnovation, validateDevelopInnovation } from "./innovation.js";
@@ -60,6 +61,7 @@ export function validateMove(state: GameState, seat: Seat, original: Move): Rule
         case "toolBridge": return validateToolBridge(state, seat, move.a, move.b);
         case "pass": return validatePass(state, seat, move.bonusTile);
         case "developInnovation": return validateDevelopInnovation(state, seat, move.tile, move.books);
+        case "factionAction": return validateFactionAction(state, seat, move.action, move.args);
         default: {
             const unhandled: never = move;
             return unhandled;
@@ -88,7 +90,9 @@ export function applyMove(before: GameState, seat: Seat, original: Move): Applie
     const result = { state: chrono.state, events: [...dispatched.events, ...chrono.events] };
     const cities = settleCities(result.state, result.events);
     const faction = factionTriggers(cities.state, [...result.events, ...cities.events]);
-    const points = actionPoints(faction.state, [...result.events, ...cities.events]);
+    // 登记进来的派系（extension.ts）：看这一步的指令和事件，给奖励、排决策。没登记时什么都不做
+    const hooks = afterMoveHooks(faction.state, seat, move, [...result.events, ...cities.events, ...faction.events]);
+    const points = actionPoints(hooks.state, [...result.events, ...cities.events]);
     // 未来人的利润板块：这一步里分数到了 30 / 40 分。先于自动推进检查（排出来的决策要在一轮结束、游戏结束之前做）；
     // 自动推进里也可能得分（收入给的分），推进完再查一次
     const profit = futuristProfits(points.state);
@@ -98,7 +102,7 @@ export function applyMove(before: GameState, seat: Seat, original: Move): Applie
     const supply = limitUnlocks(state, next.state);
     // 这一份（宫殿板块 15）、这一批（几次学科前进）还没做完：剩下的标成已经开始，做完之前别的决策不能动
     const packed = startBatch(startPack(supply.state, decided?.pack), state.phase === "setup" ? undefined : decided);
-    const events = [...result.events, ...cities.events, ...faction.events, ...points.events, ...next.events, ...supply.events];
+    const events = [...result.events, ...cities.events, ...faction.events, ...hooks.events, ...points.events, ...next.events, ...supply.events];
     return {
         state: { ...packed, version: state.version + 1 },
         // 开了"无视资源"的电脑没真的付的费用，不写进事件（日志里不出现"-2 金币"）
@@ -155,6 +159,7 @@ function dispatch(state: GameState, seat: Seat, move: Move): Applied {
         case "toolBridge": return applyToolBridge(state, seat, move.a, move.b);
         case "pass": return applyPass(state, seat, move.bonusTile);
         case "developInnovation": return applyDevelopInnovation(state, seat, move.tile, move.books);
+        case "factionAction": return applyFactionAction(state, seat, move.action, move.args);
         default: {
             const unhandled: never = move;
             throw new Error(`不认识的指令：${JSON.stringify(unhandled)}`);

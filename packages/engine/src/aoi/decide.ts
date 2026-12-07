@@ -9,6 +9,7 @@ import { BUILD_WORKSHOP_COST, DISCIPLINES } from "./constants.js";
 import {
     applyLibellasTile, applySwapTower, applyUpgradeWorkshop, validateLibellasTile, validateSwapTower, validateUpgradeWorkshop,
 } from "./faction.js";
+import { applyFactionChoice, validateFactionChoice } from "./extension.js";
 import { applyLeech, validateLeech } from "./leech.js";
 import { payFlight, validateFlight } from "./flight.js";
 import { payTunnel, tunnelTools, validateTunnel } from "./tunnel.js";
@@ -18,7 +19,7 @@ import { isInReach } from "./reach.js";
 import { addBundles, negateBundle, payResources } from "./resources.js";
 import { applyScienceLevels, validateScienceLevels } from "./science.js";
 import {
-    applyDraftPick, applyFuturistSetup, applyInitialWorkshop, applySetupTower, applyPickSet, continueSetup,
+    applyDraftPick, applyFuturistSetup, applyInitialWorkshop, applySetupTower, applyPickSet, continueSetup, nextSetupPiece,
     validateDraftPick, validateFuturistSetup, validateInitialWorkshop, validatePickSet,
 } from "./setup.js";
 import { terrainDistance, terraformToward } from "./terrain.js";
@@ -157,6 +158,7 @@ export function validateDecide(original: GameState, seat: Seat, id: string, choi
             return validateUpgradeWorkshop(state, seat, choice.hex);
         case "libellasTile": return validateLibellasTile(state, seat, choice.tile);
         case "futuristSetup": return validateFuturistSetup(state, seat, choice.income, choice.profit30, choice.profit40);
+        case "faction": return validateFactionChoice(state, seat, choice.value);
         default: {
             const unhandled: never = choice;
             return unhandled;
@@ -175,7 +177,7 @@ export function applyDecide(state: GameState, seat: Seat, choice: DecisionChoice
             }
             return {
                 state: applyInitialWorkshop(state, seat, choice.hex),
-                events: [{ type: "built", seat, hex: choice.hex, structure: "workshop" }],
+                events: [{ type: "built", seat, hex: choice.hex, structure: nextSetupPiece(state, seat) }],
             };
         case "bookColor": return applyBookColor(state, seat, choice.books);
         case "leech": return applyLeech(state, seat, choice.accept);
@@ -202,6 +204,7 @@ export function applyDecide(state: GameState, seat: Seat, choice: DecisionChoice
                 state: applyFuturistSetup(state, seat, choice.income, choice.profit30, choice.profit40),
                 events: [{ type: "futuristSetup", seat, income: choice.income, profit30: choice.profit30, profit40: choice.profit40 }],
             };
+        case "faction": return applyFactionChoice(state, seat, choice.value);
         default: {
             const unhandled: never = choice;
             throw new Error(`不认识的决策：${JSON.stringify(unhandled)}`);

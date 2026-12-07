@@ -15,6 +15,7 @@ import { riverCityOptions } from "./city.js";
 import { competencyHasSpecial } from "./specialActions.js";
 import { chronoOptions, occupiedError } from "./chrono.js";
 import { decisionGroup, focusDecision } from "./decide.js";
+import { factionActions, factionChoices } from "./extension.js";
 import { canPlaceSetupTower, canPlaceSetupWorkshop } from "./setup.js";
 import { innovationCost } from "./innovation.js";
 import { validateMove } from "./move.js";
@@ -149,6 +150,8 @@ function decisionMoves(state: GameState, d: Decision): Move[] {
                 ...chronoOptions(state, d.seat).map((hex) => decide({ kind: "chrono", hex })),
                 decide({ kind: "chrono", skip: true }), // 有能放的格子时 validateMove 会把它筛掉
             ];
+        case "faction":
+            return factionChoices(state, d).map((c) => decide({ kind: "faction", value: c.value }));
         default: {
             const unhandled: never = d;
             throw new Error(`没处理的决定：${JSON.stringify(unhandled)}`);
@@ -269,6 +272,11 @@ function turnMoves(state: GameState, seat: Seat): Move[] {
         for (const id of state.board.powerActionsUsed) moves.push({ t: "unlock", space: { kind: "power", id } });
         for (const id of state.board.bookActionsUsed) moves.push({ t: "unlock", space: { kind: "book", id } });
         for (const source of p.specialsUsed) moves.push({ t: "unlock", space: { kind: "special", source } });
+    }
+    // 登记的派系（M7-1）的专属行动：模块列出来的每一种选法
+    for (const a of factionActions(state, seat)) {
+        if (a.options === undefined) moves.push({ t: "factionAction", action: a.action });
+        else for (const o of a.options) moves.push({ t: "factionAction", action: a.action, args: o.args });
     }
     return moves;
 }

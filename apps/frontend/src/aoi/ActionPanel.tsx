@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
-    DISCIPLINES, FUTURIST_INCOME_IDS, FUTURIST_INCOME_ROUNDS, FUTURIST_PROFIT30, FUTURIST_PROFIT40, bridgeOptions, canPlaceSetupTower, chronoLeft, chronoOptions, canPlaceSetupWorkshop, decisionGroup, decisionRun, swapTowerOptions, upgradeWorkshopOptions, validateMove,
+    DISCIPLINES, FUTURIST_INCOME_IDS, FUTURIST_INCOME_ROUNDS, FUTURIST_PROFIT30, FUTURIST_PROFIT40, bridgeOptions, canPlaceSetupTower, chronoLeft, chronoOptions, canPlaceSetupWorkshop, decisionGroup, decisionRun, factionChoices, swapTowerOptions, upgradeWorkshopOptions, validateMove,
     type Decision, type DecisionChoice, type Discipline, type FuturistIncomeId, type FuturistProfit30, type FuturistProfit40,
     type GameState, type HexId, type Move, type Seat,
 } from "@aoi/engine/aoi";
@@ -269,6 +269,9 @@ function DecisionControls({ state, d, hexName, send }: {
         case "pickSet":
         case "draftPick":
             return <span className="prompt-buttons">{hint("在左边选")}</span>;
+        case "faction":
+            // 登记的派系（M7-1）的专属决策：模块列出来的每个选项一个按钮
+            return <span className="prompt-buttons">{factionChoices(state, d).map((c, i) => option(String(i), { kind: "faction", value: c.value }, c.label))}</span>;
         default: {
             const unhandled: never = d;
             return unhandled;

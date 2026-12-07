@@ -3,6 +3,7 @@
 // 每执行完一条指令，applyMove 都调用 autoAdvance：没有人需要做决定的时候，游戏自己往下走。
 import { LAST_ROUND } from "./constants.js";
 import { ROUND_SCORE_TILES } from "./content/roundScores.js";
+import { roundStartHooks } from "./extension.js";
 import { factionOf } from "./faction.js";
 import { endGame } from "./final.js";
 import { futuristIncome } from "./futurist.js";
@@ -17,8 +18,11 @@ import type { Decision, GameEvent, GameState, PlayerState, ResourceBundle, Seat 
  * 这些选择属于第 I 阶段，学科前进不算回合计分板块的行动分。
  * 停下来的时候 turn 已经填好了，autoAdvance 靠这个知道"收入已经拿过了"。
  */
-export function startRound(state: GameState): Applied {
-    const events: GameEvent[] = [{ type: "phase", round: state.round, phase: "income" }];
+export function startRound(original: GameState): Applied {
+    // 登记的派系（M7-1）：每轮开始、发收入之前先叫模块；一个都没登记时 hooked.state 就是 original
+    const hooked = roundStartHooks(original);
+    const state = hooked.state;
+    const events: GameEvent[] = [{ type: "phase", round: state.round, phase: "income" }, ...hooked.events];
     // 双人局：第 6 轮开始时翻开区域计分板块
     const neutral = state.board.neutral;
     if (neutral !== null && state.round === LAST_ROUND) events.push({ type: "areaTileRevealed", area: neutral.area! });

@@ -2,9 +2,8 @@
 // 每一步之后检查"不变量"——不管怎么走都必须成立的事。哪一步出了问题，测试会说是第几局第几步。
 import { describe, it, expect } from "vitest";
 import {
-    BRIDGES_TOTAL, BUILDINGS_TOTAL, DISCIPLINES, SCHOLARS_TOTAL, SCIENCE_MAX, UNLOCKS_TOTAL,
-    applyMove, chronoLeft, createGame, getLegalMoves, unlocksLeft, CHRONO_TOTAL,
-    type BuildingType, type GameState, type Move, type PlayerState, type SetupMode,
+    applyMove, createGame, getLegalMoves, invariantErrors,
+    type GameState, type Move, type PlayerState, type SetupMode,
 } from "../../src/aoi/index.ts";
 
 /** 测试自己用的随机数（和引擎的分开）：同一个种子每次挑的都一样，出了错能重现 */
@@ -20,7 +19,6 @@ function randomFrom(seed: number): () => number {
 }
 
 const FREE: Move["t"][] = ["convert", "sacrificePower"];
-const BUILDINGS: BuildingType[] = ["workshop", "guild", "school", "university", "palace"];
 
 /**
  * 机器人挑一条指令：
@@ -47,49 +45,9 @@ function tokens(p: PlayerState, diy: boolean): number {
     return p.power[0] + p.power[1] + p.power[2] - (p.innovations.includes("palace") ? (diy ? 3 : 2) : 0);
 }
 
-/** 每一步之后都要成立的事。出错时抛出的信息里写着是哪一条 */
+/** 每一步之后都要成立的事（M7-1 起挪进了引擎的 invariants.ts）。出错时的信息里写着是哪几条 */
 function checkInvariants(state: GameState, label: string) {
-    // 回应决策是按编号找的（同一个人的几个决策并列，可以挑着做），队列里不能有两个编号一样的
-    const pendingIds = state.pending.map((d) => d.id);
-    expect(new Set(pendingIds).size, `${label}：队列里有编号一样的决策：${pendingIds.join("、")}`).toBe(pendingIds.length);
-    for (const p of state.players) {
-        const who = `${label} 座位 ${p.seat}`;
-        for (const [name, n] of Object.entries({ coins: p.coins, tools: p.tools, scholars: p.scholars, keys: p.keys, vp: p.vp })) {
-            expect(n, `${who} 的 ${name} 是负数`).toBeGreaterThanOrEqual(0);
-        }
-        for (const d of DISCIPLINES) {
-            expect(p.books[d], `${who} 的书是负数`).toBeGreaterThanOrEqual(0);
-            expect(p.science[d], `${who} 的学科等级超出范围`).toBeGreaterThanOrEqual(0);
-            expect(p.science[d], `${who} 的学科等级超出范围`).toBeLessThanOrEqual(SCIENCE_MAX);
-        }
-        for (const n of p.power) expect(n, `${who} 的能量碗是负数`).toBeGreaterThanOrEqual(0);
-
-        // 建筑：规划板上剩下的 + 地图上的 = 总数
-        for (const b of BUILDINGS) {
-            const onMap = Object.values(state.hexes)
-                .filter((h) => h.structure?.owner === p.seat && h.structure.type === b && !h.structure.neutral).length;
-            expect(p.buildingsLeft[b] + onMap, `${who} 的${b}数不对`).toBe(BUILDINGS_TOTAL[b]);
-        }
-        // 学者：手上 + 供应区 + 学科板上 + 时间旅行板块上 = 7
-        const onBoard = DISCIPLINES.reduce((n, d) => n + state.board.scholarSpaces[d].filter((s) => s === p.seat).length, 0);
-        const onChrono = Object.values(state.hexes).filter((h) => h.chrono === p.seat).length;
-        expect(p.scholars + p.scholarsInSupply + onBoard + onChrono, `${who} 的学者数不对`).toBe(SCHOLARS_TOTAL);
-        // 桥：手上 + 地图上的木桥 = 3（白桥不占名额）
-        const bridges = state.bridges.filter((b) => b.owner === p.seat && b.neutral !== true).length;
-        expect(p.bridges + bridges, `${who} 的桥数不对`).toBe(BRIDGES_TOTAL);
-    }
-    // 解锁（扩展）：大家手上的加起来不超过 9 个，谁手上都不是负数
-    expect(unlocksLeft(state), `${label} 解锁超过 ${UNLOCKS_TOTAL} 个`).toBeGreaterThanOrEqual(0);
-    for (const p of state.players) expect(p.unlocks, `${label} 座位 ${p.seat} 的解锁是负数`).toBeGreaterThanOrEqual(0);
-    // 时间旅行（扩展）：版图上不超过 9 个；放着时间旅行板块的格子上没有建筑
-    expect(chronoLeft(state), `${label} 时间旅行板块超过 ${CHRONO_TOTAL} 个`).toBeGreaterThanOrEqual(0);
-    for (const [id, h] of Object.entries(state.hexes)) {
-        if (h.chrono !== undefined) expect(h.structure, `${label} ${id} 上同时有时间旅行板块和建筑`).toBeNull();
-    }
-    // 每门学科 12 级最多一个人
-    for (const d of DISCIPLINES) {
-        expect(state.players.filter((p) => p.science[d] === SCIENCE_MAX).length, `${label} ${d} 有两个人 12 级`).toBeLessThanOrEqual(1);
-    }
+    expect(invariantErrors(state), label).toEqual([]);
 }
 
 /** 打一整局，返回最后的状态和走了几步 */

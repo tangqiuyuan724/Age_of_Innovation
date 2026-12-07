@@ -5,7 +5,7 @@
 // 所有类型都必须能直接 JSON 序列化：不用 class、Map、Set、Date。
 // ============================================================
 
-export const CONTRACT_VERSION = 38; // 27、28 在分支 feat/bot-handicap 上（电脑的开关和强度）
+export const CONTRACT_VERSION = 39; // 27、28 在分支 feat/bot-handicap 上（电脑的开关和强度）
 
 // ---------- 基础 ----------
 
@@ -37,6 +37,9 @@ export type StructureType = BuildingType | "tower" | "monument";
 /** 格子编号：行字母 + 列号（从 1 开始，河流格也计数），例如 "E7" */
 export type HexId = string;
 
+/** 能直接存进存档的普通数据。登记进来的派系（extension.ts）用它放自己的东西 */
+export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+
 /** 一组资源，用于费用、收益、事件 */
 export interface ResourceBundle {
     coins?: number;  // 钱币
@@ -53,8 +56,8 @@ export interface ResourceBundle {
 
 // ---------- 内容 ID ----------
 
-/** 12 个派系 */
-export type FactionId =
+/** 官方的派系：基础游戏 12 个，过去与未来扩展 6 个 */
+export type OfficialFactionId =
     | "blessed"      // 圣者
     | "felines"      // 猫人族
     | "goblins"      // 哥布林
@@ -74,6 +77,12 @@ export type FactionId =
     | "riverguards"  // 河流守卫
     | "libellas"     // 蜻蜓人
     | "futurists";   // 未来人
+
+/**
+ * 派系编号：官方的，加上登记进来的派系（extension.ts）。
+ * "c-…" 是内置的民间派系，"u-…" 是玩家自己做的派系
+ */
+export type FactionId = OfficialFactionId | `c-${string}` | `u-${string}`;
 
 /**
  * 蜻蜓人的 4 块专属能力板块（过去与未来扩展）：前 4 次拿普通能力板块时，各再拿 1 块。
@@ -285,6 +294,8 @@ export interface HexState {
      * 放着时别人不能在这格改造、建造；放的人以后在这格建了建筑，板块拿走、学者回到他手上
      */
     chrono?: Seat;
+    /** 登记进来的派系放在这一格上的东西（extension.ts）。没有时不写这一项 */
+    ext?: Record<string, Json>;
 }
 
 export interface Bridge {
@@ -361,6 +372,8 @@ export interface PlayerState {
     botActions?: number;
     /** 派系"一局一次"的奖励已经拿过了（僧侣 DIY：工坊第一次都建出去时拿一块能力板块）。不写就是还没拿 */
     factionBonusUsed?: boolean;
+    /** 登记进来的派系自己的数据（extension.ts）。没有时不写这一项 */
+    ext?: Record<string, Json>;
     passed: boolean;
 }
 
@@ -527,6 +540,10 @@ export interface SetupOptions {
     expansion?: boolean;
     /** 人机对战里开了开关的电脑（见 BotOption）。一个开关都没开的电脑不写在这里；都没有时不写这一项 */
     bots?: BotOption[];
+    /** 这局和官方派系一起洗进随机池的派系（都要先登记，extension.ts）。不写或空的就是只用官方派系 */
+    communityFactions?: FactionId[];
+    /** 玩家自己做的派系的完整记录，开局时抄进来。引擎只存着，不读它 */
+    customFactions?: Json[];
 }
 
 /** 电脑的强度：只在开了"无视资源"时有用，决定它每轮做几个主行动（bot.ts 的 BOT_ACTIONS_PER_ROUND） */
@@ -646,6 +663,8 @@ export type Decision =
     | (DecisionBase & { kind: "upgradeWorkshop"; schoolVp?: number })
     | (DecisionBase & { kind: "chrono" }) // 放一个时间旅行板块（过去与未来扩展）：没有能放的格子时可以跳过
     | (DecisionBase & { kind: "swapTower" }) // 奥马尔（DIY）建大学时：要不要把自己的一座塔和一座行会对调位置
+    /** 登记进来的派系自己的决策（extension.ts）。key：是哪一种；data：这次决策带的数据。能选什么由派系列出来 */
+    | (DecisionBase & { kind: "faction"; key: string; data?: Json })
 
 /** 宫殿板块 15 的三份奖励：一次带 2 把免费铲子的改造并建造、免费建 2 座桥、2 本任选颜色的书 */
 export type RewardPackage = "spades" | "bridges" | "books";
@@ -681,7 +700,8 @@ export type DecisionChoice =
     | { kind: "upgradeWorkshop"; hex: HexId }
     | { kind: "upgradeWorkshop"; skip: true }
     | { kind: "chrono"; hex: HexId }
-    | { kind: "chrono"; skip: true }; // 版图上没有能放的格子（或者没有学者、板块用完了）时才能跳过
+    | { kind: "chrono"; skip: true } // 版图上没有能放的格子（或者没有学者、板块用完了）时才能跳过
+    | { kind: "faction"; value: Json }; // 登记进来的派系自己的决策：选了派系列出来的哪一项
 
 // ---------- 指令（客户端发给服务器的 move） ----------
 
@@ -734,6 +754,8 @@ export type Move =
     /** 鼹鼠：付 1 工具，在 a 和 b 之间建一座桥（可以跨过陆地格） */
     | { t: "toolBridge"; a: HexId; b: HexId }
     | { t: "pass"; bonusTile: BonusTileId | null } // 过轮，第 6 轮传 null
+    /** 登记进来的派系自己的行动（extension.ts）：action 是哪一个，args 是选的参数。是不是主行动由派系说了算 */
+    | { t: "factionAction"; action: string; args?: Json }
     // 回合控制与决策
     | { t: "endTurn" }
     | { t: "decide"; id: string; choice: DecisionChoice };
@@ -764,6 +786,7 @@ export type GameEvent =
     | { type: "futuristProfit"; seat: Seat; vp: 30 | 40; side: FuturistProfit30 | FuturistProfit40 }  // 未来人第一次到达或越过 30 / 40 分，拿利润板块
     | { type: "chronoPlaced"; seat: Seat; hex: HexId }  // 放了时间旅行板块（从供应区拿 1 个学者放在上面）
     | { type: "chronoResolved"; seat: Seat; hex: HexId }  // 在自己的时间旅行板块上建了建筑：板块拿走，学者回到手上
+    | { type: "faction"; seat: Seat; text: string }  // 登记进来的派系写进日志的一句话
     | { type: "gameEnded"; scores: FinalScore[] };  // 游戏结束
 
 // ---------- 违规原因（服务器 ctx.reject 的 reason） ----------

@@ -7,6 +7,7 @@ import { DISCIPLINES, INNOVATION_COINS_WITHOUT_PALACE, MAX_INNOVATIONS } from ".
 import { innovationDef, type InnovationCount, type InnovationDef } from "./content/innovations.js";
 import { PLANNING_DISPLAYS } from "./content/planning.js";
 import { structurePower } from "./city.js";
+import { modified } from "./extension.js";
 import { groupHexes, isAdjacent } from "./map.js";
 import { geometryOf, structuresOf } from "./reach.js";
 import { addBundles, gainResources, negateBundle, payResources } from "./resources.js";
@@ -32,7 +33,7 @@ export function innovationCost(p: PlayerState, space: InnovationSpace): { books:
     const extra = PLANNING_DISPLAYS[p.planning].innovationBooks[p.innovations.length] ?? 0;
     const books = { ...space.books, gray: (space.books.gray ?? 0) + extra };
     const coins = p.buildingsLeft.palace > 0 ? INNOVATION_COINS_WITHOUT_PALACE : 0;
-    return { books, coins };
+    return modified("innovationCost", p, { books, coins }, { player: p, space }); // 登记的派系（M7-1）可以改
 }
 
 /**
@@ -120,7 +121,7 @@ export function innovationCount(state: GameState, seat: Seat, count: InnovationC
             return Math.max(0, ...groupHexes(own, (a, b) => isAdjacent(geo, bridges, a, b)).map((g) => g.length));
         }
         case "power":
-            return own.reduce((sum, h) => sum + structurePower(state.hexes[h].structure!), 0);
+            return own.reduce((sum, h) => sum + structurePower(state.hexes[h].structure!, state), 0);
     }
 }
 

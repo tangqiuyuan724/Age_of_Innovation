@@ -6,10 +6,10 @@
 // 先用 zod 把形状不对的挡在外面，引擎就只会看到真正的 Move。
 import z from "zod";
 import {
-    ALL_BONUS_TILE_IDS, ALL_BOOK_ACTION_IDS, ALL_CITY_TILE_IDS, ALL_COMPETENCY_IDS, ALL_FACTION_IDS, CONVERSIONS, DISCIPLINES,
+    ALL_BONUS_TILE_IDS, ALL_BOOK_ACTION_IDS, ALL_CITY_TILE_IDS, ALL_COMPETENCY_IDS, ALL_FACTION_IDS, COMMUNITY_FACTION_ID, CONVERSIONS, DISCIPLINES,
     FUTURIST_INCOME_IDS, FUTURIST_PROFIT30, FUTURIST_PROFIT40, LIBELLAS_TILE_IDS,
     ALL_INNOVATION_IDS, POWER_ACTION_COST, TERRAIN_WHEEL, UPGRADE_FROM,
-    type ConversionId, type Move, type PowerActionId,
+    type ConversionId, type FactionId, type Json, type Move, type PowerActionId,
 } from "@aoi/engine/aoi";
 
 const CONVERSION_IDS = Object.keys(CONVERSIONS) as ConversionId[];
@@ -24,9 +24,17 @@ const Times = z.number().int().min(1).max(100);
 /** 付书 / 选书：每种颜色几本 */
 const Books = z.partialRecord(Discipline, z.number().int().min(0).max(100));
 
+/** 登记的派系（M7-1）的编号：c-（内置的民间派系）或 u-（玩家自己做的）开头，写法和引擎登记时检查的一样 */
+const CommunityFactionId = z.custom<Exclude<FactionId, (typeof ALL_FACTION_IDS)[number]>>(
+    (v) => typeof v === "string" && COMMUNITY_FACTION_ID.test(v),
+);
+/** 登记的派系的专属行动、专属决策带的数据：普通的 JSON，写成文本不超过 2000 个字符。合不合规则由引擎拿模块列出来的选项去比 */
+const JsonValue: z.ZodType<Json> = z.lazy(() => z.union([z.null(), z.boolean(), z.number(), z.string(), z.array(JsonValue), z.record(z.string(), JsonValue)]));
+const SmallJson = JsonValue.refine((v) => JSON.stringify(v).length <= 2000);
+
 const DraftItem = z.discriminatedUnion("category", [
     z.object({ category: z.literal("planning"), id: z.enum(TERRAIN_WHEEL) }),
-    z.object({ category: z.literal("faction"), id: z.enum(ALL_FACTION_IDS) }),
+    z.object({ category: z.literal("faction"), id: z.union([z.enum(ALL_FACTION_IDS), CommunityFactionId]) }),
     z.object({ category: z.literal("bonusTile"), id: z.enum(ALL_BONUS_TILE_IDS) }),
     z.object({ category: z.literal("palaceTile"), id: z.number().int() }),
 ]);
@@ -70,6 +78,7 @@ const DecisionChoice = z.union([
     z.object({ kind: z.literal("upgradeWorkshop"), skip: z.literal(true) }),
     z.object({ kind: z.literal("chrono"), hex: HexId }),
     z.object({ kind: z.literal("chrono"), skip: z.literal(true) }),
+    z.object({ kind: z.literal("faction"), value: SmallJson }),
 ]);
 
 /** 解锁能拿掉叉的行动格（过去与未来扩展） */
@@ -79,7 +88,7 @@ const ActionSpace = z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("special"), source: z.string().max(40) }),
 ]);
 
-/** 一条指令。按 t 分成 17 种，和接口里的 Move 一一对应 */
+/** 一条指令。按 t 分成 18 种，和接口里的 Move 一一对应 */
 export const MoveSchema = z.discriminatedUnion("t", [
     z.object({ t: z.literal("unlock"), space: ActionSpace }),
     z.object({ t: z.literal("convert"), conversion: z.enum(CONVERSION_IDS), times: Times, color: Discipline.optional() }),
@@ -100,6 +109,7 @@ export const MoveSchema = z.discriminatedUnion("t", [
     z.object({ t: z.literal("toolBridge"), a: HexId, b: HexId }),
     z.object({ t: z.literal("pass"), bonusTile: z.enum(ALL_BONUS_TILE_IDS).nullable() }),
     z.object({ t: z.literal("endTurn") }),
+    z.object({ t: z.literal("factionAction"), action: z.string().max(40), args: SmallJson.optional() }),
     z.object({ t: z.literal("decide"), id: z.string().max(80), choice: DecisionChoice }),
 ]);
 

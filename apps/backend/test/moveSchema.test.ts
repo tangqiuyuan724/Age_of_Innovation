@@ -243,6 +243,30 @@ describe("MoveSchema：指令的格式检查", () => {
         expect(MoveSchema.safeParse({ t: "toolBridge", a: "C6" }).success).toBe(false);
     });
 
+    it("登记的派系（M7-1）：专属行动、专属决策、轮抽拿登记的派系", () => {
+        const good: Move[] = [
+            { t: "factionAction", action: "cash" },
+            { t: "factionAction", action: "study", args: { discipline: "law", hexes: ["E7", "C6"], n: 2, free: true, none: null } },
+            { t: "decide", id: "gift-12", choice: { kind: "faction", value: "tools" } },
+            { t: "decide", id: "gift-12", choice: { kind: "faction", value: null } },
+            { t: "decide", id: "gift-12", choice: { kind: "faction", value: { hex: "E7", n: 2 } } },
+            { t: "decide", id: "d", choice: { kind: "draftPick", item: { category: "faction", id: "c-lava" } } },
+            { t: "decide", id: "d", choice: { kind: "draftPick", item: { category: "faction", id: "u-3fa9c1" } } },
+        ];
+        for (const move of good) expect(MoveSchema.parse(move)).toEqual(move);
+        const bad: unknown[] = [
+            { t: "factionAction" },                                                         // 少了 action
+            { t: "factionAction", action: 7 },
+            { t: "factionAction", action: "x".repeat(41) },                                 // 名字太长
+            { t: "factionAction", action: "cash", args: "x".repeat(3000) },                 // 数据太大
+            { t: "decide", id: "g", choice: { kind: "faction" } },                          // 少了 value
+            { t: "decide", id: "g", choice: { kind: "faction", value: ["x".repeat(3000)] } },
+            { t: "decide", id: "d", choice: { kind: "draftPick", item: { category: "faction", id: "dragons" } } },   // 不是官方的，也不是 c- / u- 开头
+            { t: "decide", id: "d", choice: { kind: "draftPick", item: { category: "faction", id: "c-Bad Id" } } },
+        ];
+        for (const move of bad) expect(MoveSchema.safeParse(move).success, JSON.stringify(move).slice(0, 80)).toBe(false);
+    });
+
     it("多出来的字段会被去掉", () => {
 
         expect(MoveSchema.parse({ t: "endTurn", cheat: 999 })).toEqual({ t: "endTurn" });

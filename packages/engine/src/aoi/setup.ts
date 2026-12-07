@@ -15,6 +15,7 @@ import { COMPETENCY_IDS, EXPANSION_COMPETENCY_IDS, layCompetencies } from "./con
 import { EXPANSION_INNOVATION_IDS, INNOVATION_IDS, layInnovations } from "./content/innovations.js";
 import { chronoDecision, occupiedError } from "./chrono.js";
 import { competencyOptions } from "./competency.js";
+import { factionModule, setupDoneHooks, setupLatePieces, setupMainPieces } from "./extension.js";
 import { factionOf } from "./faction.js";
 import { isFuturistSetup } from "./futurist.js";
 import { initialHexes, parseMap } from "./map.js";
@@ -23,7 +24,8 @@ import { randomInt, seedFromString, shuffle } from "./rng.js";
 import { neutralFaction, startingScholarSpaces } from "./twoPlayer.js";
 import {
     CONTRACT_VERSION,
-    type BonusTileId, type CityTileId, type CompetencyId, type Decision, type DraftCategory, type DraftItem, type DraftPicks, type DraftPool,
+    type BonusTileId, type BuildingType, type CityTileId, type CompetencyId, type Decision, type DraftCategory, type DraftItem, type DraftPicks, type DraftPool,
+    type FactionId,
     type FuturistIncomeId, type FuturistProfit30, type FuturistProfit40,
     type GameState, type HexId, type HexState, type PalaceTileId, type PlayerState, type RuleError,
     type Seat, type SetupOptions, type SetupSet, type SetupSetId,
@@ -56,7 +58,10 @@ export function createGame(options: SetupOptions, seed: string): GameState {
     // 开了过去与未来扩展：扩展的板块也混进随机池（没开时和以前一模一样）
     const expansion = options.expansion === true;
     const otherPalaces = [...PALACE_TILE_IDS, ...(expansion ? EXPANSION_PALACE_TILE_IDS : [])].filter((id) => id !== PALACE_TILE_ALWAYS);
-    const factionPool = expansion ? [...FACTION_IDS, ...EXPANSION_FACTION_IDS] : FACTION_IDS;
+    // 登记的派系（M7-1）：这局勾了的接在官方派系后面一起洗；一个都没勾时和以前一模一样
+    const community = [...new Set(options.communityFactions ?? [])];
+    for (const id of community) if (factionModule(id) === undefined) throw new Error(`这局要用的派系没有登记：${id}`);
+    const factionPool: readonly FactionId[] = [...FACTION_IDS, ...(expansion ? EXPANSION_FACTION_IDS : []), ...community];
     const bonusPool = expansion ? [...BONUS_TILE_IDS, ...EXPANSION_BONUS_TILE_IDS] : BONUS_TILE_IDS;
     let setupSets: SetupSet[] = [];
     let draft: DraftPool | null = null;
@@ -362,10 +367,15 @@ function botFree(bots: SetupOptions["bots"], seat: Seat): Pick<PlayerState, "fre
 
 // ---------- 放初始工坊 ----------
 
-/** 放初始工坊的顺序：按行动顺序每人放一个，再倒过来每人放一个。僧侣不放工坊。奥马尔的中立塔见 setupPlacementOrder */
+/**
+ * 放初始工坊的顺序：按行动顺序每人放一个，再倒过来每人放一个。僧侣不放工坊。奥马尔的中立塔见 setupPlacementOrder。
+ * 登记的派系（M7-1）看自己的摆放单（setupMainPieces）：0 件的整个跳过，只有 1 件的第二圈不放
+ */
 export function initialWorkshopOrder(state: GameState): Seat[] {
-    const order = state.turnOrder.filter((seat) => factionOf(state, seat).setup !== "university");
-    return [...order, ...[...order].reverse()];
+    const pieces = (seat: Seat) => setupMainPieces(factionOf(state, seat)).length;
+    const first = state.turnOrder.filter((seat) => pieces(seat) >= 1);
+    const second = [...state.turnOrder].reverse().filter((seat) => pieces(seat) >= 2);
+    return [...first, ...second];
 }
 
 /**
@@ -377,9 +387,20 @@ export function setupPlacementOrder(state: GameState): Seat[] {
     return [...initialWorkshopOrder(state), ...towers];
 }
 
-/** seat 已经放了几座初始工坊：从规划板上少了几座工坊算出来，不用另外记 */
+/** seat 开局已经放了几座自己的建筑：从规划板上少了几座算出来，不用另外记（官方派系在蛇形顺序里放的都是工坊） */
+function piecesPlacedBy(state: GameState, seat: Seat): number {
+    const left = state.players[seat].buildingsLeft;
+    return (Object.keys(BUILDINGS_TOTAL) as BuildingType[]).reduce((sum, type) => sum + BUILDINGS_TOTAL[type] - left[type], 0);
+}
+
+/** seat 已经放了几座初始工坊（登记的派系：摆放单 main 里已经放了几件） */
 function workshopsPlacedBy(state: GameState, seat: Seat): number {
-    return BUILDINGS_TOTAL.workshop - state.players[seat].buildingsLeft.workshop;
+    return Math.min(piecesPlacedBy(state, seat), setupMainPieces(factionOf(state, seat)).length);
+}
+
+/** seat 这次在蛇形顺序里放的是哪种建筑：官方派系都是工坊，登记的派系看摆放单 */
+export function nextSetupPiece(state: GameState, seat: Seat): BuildingType {
+    return setupMainPieces(factionOf(state, seat))[workshopsPlacedBy(state, seat)] ?? "workshop";
 }
 
 /** 已经放了几次：所有人放的初始工坊，加上奥马尔放的中立塔 */
@@ -457,17 +478,18 @@ export function validateInitialWorkshop(state: GameState, seat: Seat, hex: HexId
     return null;
 }
 
-/** 放一个初始工坊（不花钱、不吸能）。调用前先用 validateInitialWorkshop 检查 */
+/** 放一个初始工坊（不花钱、不吸能；登记的派系放的是 nextSetupPiece 那种建筑）。调用前先用 validateInitialWorkshop 检查 */
 export function applyInitialWorkshop(state: GameState, seat: Seat, hex: HexId): GameState {
+    const type = nextSetupPiece(state, seat);
     const hexes: Record<HexId, HexState> = {
         ...state.hexes,
         [hex]: {
             ...state.hexes[hex],
-            structure: { owner: seat, type: "workshop", neutral: false, annex: false, city: null },
+            structure: { owner: seat, type, neutral: false, annex: false, city: null },
         },
     };
     const players = state.players.map((p) =>
-        p.seat === seat ? { ...p, buildingsLeft: { ...p.buildingsLeft, workshop: p.buildingsLeft.workshop - 1 } } : p,
+        p.seat === seat ? { ...p, buildingsLeft: { ...p.buildingsLeft, [type]: p.buildingsLeft[type] - 1 } } : p,
     );
     const next: GameState = { ...state, hexes, players };
 
@@ -508,6 +530,14 @@ function nextSetupBuilding(state: GameState): Decision | null {
                 return { id: `setup-university-${seat}`, seat, kind: "placeBuilding", structure: "university" };
             }
         }
+    }
+    // 登记的派系（M7-1）：摆放单 late 里的建筑，按行动顺序一件一件放。放到第几件了，从规划板上少了几座算出来
+    for (const seat of state.turnOrder) {
+        const faction = factionOf(state, seat);
+        const late = setupLatePieces(faction);
+        if (late.length === 0) continue;
+        const done = piecesPlacedBy(state, seat) - setupMainPieces(faction).length - (faction.setup === "university" ? 1 : 0);
+        if (done < late.length) return { id: `setup-late-${seat}-${done}`, seat, kind: "placeBuilding", structure: late[done] };
     }
     return null;
 }
@@ -551,5 +581,5 @@ function finishSetup(state: GameState): GameState {
             pending.push({ id: `setup-spade-${seat}`, seat, kind: "spades", spades: display.startSpades, canBuild: false });
         }
     }
-    return { ...state, round: 1, phase: "income", pending };
+    return setupDoneHooks({ ...state, round: 1, phase: "income", pending });
 }

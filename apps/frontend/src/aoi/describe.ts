@@ -196,6 +196,7 @@ export function describeDecision(d: Decision, name: (seat: Seat) => string): str
         case "futuristSetup": return "未来人开局：3 块收入板块分给第 2、4、6 轮，两块利润板块各选一面朝上";
         case "libellasTile": return `蜻蜓人：选一块专属能力板块；同时${DISCIPLINE_NAME[d.discipline]}前进 1 级、拿 1 本${BOOK_NAME[d.discipline]}书`;
         case "chrono": return "放一个时间旅行板块：从供应区拿 1 个学者放上去，放在可达范围内一个空格子上";
+        case "faction": return "派系能力：选一项"; // 登记的派系（M7-1）的专属决策
         default: {
             // 穷尽检查：接口里新增了一种决策而这里没处理时，这一行会报类型错误
             const unhandled: never = d;
@@ -237,6 +238,7 @@ export function describeMove(m: Move, n: Namer, noPay = false): string {
         case "placeAnnex": return `在 ${n.hex(m.hex)} 放附楼`;
         case "pass": return m.bonusTile ? `pass，拿回合奖励板块「${BONUS_TILE_LABEL[m.bonusTile].short}」` : "pass（最后一轮，碗 II 的能量自动牺牲）";
         case "endTurn": return "结束回合";
+        case "factionAction": return "做派系的专属行动"; // 登记的派系（M7-1）
         case "decide": {
             const c = m.choice;
             switch (c.kind) {
@@ -262,6 +264,7 @@ export function describeMove(m: Move, n: Namer, noPay = false): string {
                 // DIY 版的城市规划师也可以选学校（日志里下一行的事件会写"学校变回行会"）
                 case "upgradeWorkshop": return "skip" in c ? "不升行会" : n.tiles === true ? `把 ${n.hex(c.hex)} 的建筑变成行会` : `把 ${n.hex(c.hex)} 的工坊免费升成行会`;
                 case "chrono": return "skip" in c ? "没有能放的格子，不放时间旅行板块" : `在 ${n.hex(c.hex)} 放时间旅行板块`;
+                case "faction": return "选了派系能力的一项"; // 登记的派系（M7-1）
             }
         }
     }
@@ -288,6 +291,7 @@ export function describeEvent(e: GameEvent, n: Namer): string {
         case "futuristProfit": return `${n.name(e.seat)}到了 ${e.vp} 分，拿利润板块：${FUTURIST_PROFIT_LABEL[e.side].short}`;
         case "chronoPlaced": return `${n.name(e.seat)}在 ${n.hex(e.hex)} 放了时间旅行板块（供应区的 1 个学者放在上面）`;
         case "chronoResolved": return `${n.name(e.seat)}在自己的时间旅行板块 ${n.hex(e.hex)} 上建了建筑：板块拿走，学者回到手上`;
+        case "faction": return `${n.name(e.seat)}：${e.text}`; // 登记的派系（M7-1）自己写的一句话
         case "turn": return `轮到${n.name(e.seat)}`;
         case "resources": return `${n.name(e.seat)} ${describeDelta(e.delta)}（${REASON[e.reason] ?? e.reason}）`;
         case "terraformed": return `${n.hex(e.hex)}：${TERRAIN_NAME[e.from]} → ${TERRAIN_NAME[e.to]}`;

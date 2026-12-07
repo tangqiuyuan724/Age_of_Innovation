@@ -17,7 +17,7 @@ export function leechAmounts(state: GameState, builder: Seat, hex: HexId): { sea
         const s = h.structure;
         if (s === null || s.owner === builder || id === hex) continue;
         if (!isAdjacent(geo, state.bridges, id, hex)) continue;
-        totals.set(s.owner, (totals.get(s.owner) ?? 0) + structurePower(s));
+        totals.set(s.owner, (totals.get(s.owner) ?? 0) + structurePower(s, state));
     }
     // 按行动顺序排，从建造者的下一位开始
     const order = state.turnOrder;

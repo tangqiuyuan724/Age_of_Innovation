@@ -2,6 +2,7 @@
 import { FREE_TRACKS_SAILING } from "./constants.js";
 import { COMPETENCIES } from "./content/competencies.js";
 import { MAPS } from "./content/maps.js";
+import { modified } from "./extension.js";
 import { hexesInReach, parseMap } from "./map.js";
 import type { GameState, HexId, MapGeometry, PlayerState, Seat } from "./types.js";
 
@@ -43,7 +44,8 @@ export function sailingLevel(p: PlayerState): number {
 
 /** 航行值：航行等级（sailingLevel），加上能力板块"航运"（过去与未来扩展）一直有的 +1。终局区域计分也用这个 */
 export function sailingValue(p: PlayerState): number {
-    return sailingLevel(p) + p.competencies.reduce((sum, c) => sum + (COMPETENCIES[c].sailingBonus ?? 0), 0);
+    const base = sailingLevel(p) + p.competencies.reduce((sum, c) => sum + (COMPETENCIES[c].sailingBonus ?? 0), 0);
+    return modified("sailingValue", p, base, { player: p }); // 登记的派系（M7-1）可以改
 }
 
 /** 航行范围：航行值，加上回合奖励板块"河边工坊"的 +1 */

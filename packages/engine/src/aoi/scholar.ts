@@ -2,6 +2,7 @@
 // 这门学科前进 3 级（第 1 格）或 2 级（其他 3 格），学者永远留在那里；
 // 也可以把学者退回供应区，任选学科前进 1 级。
 import { DISCIPLINES, SCHOLAR_SPACE_LEVELS } from "./constants.js";
+import { modified } from "./extension.js";
 import { advanceScience } from "./science.js";
 import { checkMainAction, type Applied } from "./turn.js";
 import type { Discipline, GameState, PlayerState, RuleError, Seat } from "./types.js";
@@ -45,6 +46,7 @@ export function applySendScholar(state: GameState, seat: Seat, discipline: Disci
         };
         levels = SCHOLAR_SPACE_LEVELS[space];
     }
+    levels = modified("scholarLevels", p, levels, { state, player: p, discipline, space }); // 登记的派系（M7-1）可以改
     const result = advanceScience(next, seat, discipline, levels);
     return {
         state: { ...result.state, turn: { ...state.turn!, mainActionDone: true } },

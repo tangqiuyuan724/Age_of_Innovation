@@ -3,6 +3,7 @@
 // 只要能量够就能做，拿到的效果可以放弃：学者拿完了就拿不到，铲子、建桥的决策可以选放弃。
 // 魔术师：少花 1 能量，另外得分（M3-5）；DIY 版还有特殊行动，可以做一格已经有人做过的（机械人 DIY 也有，见 hasOccupiedSpecial）。
 import { POWER_ACTION_COST } from "./constants.js";
+import { modified } from "./extension.js";
 import { factionOf } from "./faction.js";
 import { addBundles, gainResources, payResources } from "./resources.js";
 import { checkMainAction, type Applied } from "./turn.js";
@@ -39,8 +40,11 @@ const POWER_ACTION_GAIN: Partial<Record<PowerActionId, ResourceBundle>> = {
  */
 export function powerActionCost(state: GameState, seat: Seat, id: PowerActionId): { power: number; vp: number } {
     const ability = factionOf(state, seat).powerAction;
-    if (ability === undefined) return { power: POWER_ACTION_COST[id], vp: 0 };
-    return { power: Math.max(0, POWER_ACTION_COST[id] - ability.discount), vp: ability.vp[state.options.playerCount] ?? 0 };
+    const base = ability === undefined
+        ? { power: POWER_ACTION_COST[id], vp: 0 }
+        : { power: Math.max(0, POWER_ACTION_COST[id] - ability.discount), vp: ability.vp[state.options.playerCount] ?? 0 };
+    const player = state.players[seat];
+    return modified("powerActionCost", player, base, { state, player, id }); // 登记的派系（M7-1）可以改
 }
 
 /**
