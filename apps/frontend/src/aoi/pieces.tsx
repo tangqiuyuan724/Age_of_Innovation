@@ -1,9 +1,9 @@
 // 桌面上的"实物"：扫描图（Art）和木头棋子。
 // 棋子（建筑、学者、方块）是 3D 模型渲染的图（tools/assets/render_pieces.py）；桥还是用 SVG 画的木条。
 import { useId } from "react";
-import type { StructureType } from "@aoi/engine/aoi";
+import { factionModule, type FactionId, type StructureType } from "@aoi/engine/aoi";
 import { TERRAIN_COLOR, shade } from "./colors.ts";
-import { assetUrl, reportMissing, type AssetKind } from "./assets.ts";
+import { assetUrl, factionPortrait, reportMissing, type AssetKind } from "./assets.ts";
 
 interface ArtProps {
     kind: AssetKind;
@@ -155,8 +155,14 @@ const FACTION_FOCUS: Record<string, [number, number]> = {
     aristocrats: [0.45, 0.4], mechas: [0.53, 0.45], urbaneers: [0.5, 0.45], riverguards: [0.42, 0.45],
     futurists: [0.58, 0.55],
 };
+/** 人物大约的位置。登记的派系（民间派系）写在模块的 text.avatar 里；都没写就是 null，用默认的 52%、50% */
+function ownFocus(faction: string): [number, number] | null {
+    if (FACTION_FOCUS[faction] !== undefined) return FACTION_FOCUS[faction];
+    const avatar = factionModule(faction as FactionId)?.text.avatar;
+    return avatar === undefined ? null : [avatar.x, avatar.y];
+}
 function factionFocus(faction: string): [number, number] {
-    return FACTION_FOCUS[faction] ?? [0.52, 0.5];
+    return ownFocus(faction) ?? [0.52, 0.5];
 }
 
 /**
@@ -165,7 +171,7 @@ function factionFocus(faction: string): [number, number] {
  */
 export function FactionBadge({ faction, color, cx, cy, r }: { faction: string; color: string; cx: number; cy: number; r: number }) {
     const clip = useId();
-    const d = 2 * r, url = assetUrl("faction", faction);
+    const d = 2 * r, url = factionPortrait(faction);
     const [fx, fy] = factionFocus(faction);
     const w = 2.3 * d, h = w * 352 / 520;
     return (
@@ -186,10 +192,10 @@ export function FactionBadge({ faction, color, cx, cy, r }: { faction: string; c
  * 图放大到圆片宽度的 2.3 倍，再挪到人物（大约在图的 52%、50% 处）正好在圆心
  */
 export function FactionToken({ faction, name, color, size = 28 }: { faction: string; name: string; color: string; size?: number }) {
-    const url = assetUrl("faction", faction);
+    const url = factionPortrait(faction);
     // 图宽是圆片的 230%，高是 230% × 352 / 520；把人物那一点挪到圆心
     const [fx, fy] = factionFocus(faction);
-    const focus = FACTION_FOCUS[faction] === undefined ? undefined
+    const focus = ownFocus(faction) === null ? undefined
         : { left: `${-(fx * 230 - 50)}%`, top: `${-(fy * 230 * 352 / 520 - 50)}%` };
     return (
         <span className="ftoken" style={{ width: size, height: size, ["--seat" as string]: color }} title={name}>

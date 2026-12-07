@@ -2,19 +2,27 @@
 // 这些图只在你自己电脑上有（不提交、不发布）。整个桌面都靠它们画，
 // 某张图加载失败时，Table 顶上会出现"缺少素材"的提示，告诉你运行哪个脚本。
 import {
-    DIY_BONUS_TILES, DIY_BOOK_ACTIONS, DIY_COMPETENCIES, DIY_EXPANSION_FACTIONS, DIY_PALACE_TILES, DIY_PALACE_TILE_INCOME,
+    DIY_BONUS_TILES, DIY_BOOK_ACTIONS, DIY_COMPETENCIES, DIY_EXPANSION_FACTIONS, DIY_PALACE_TILES, DIY_PALACE_TILE_INCOME, factionModule,
     type BonusTileId, type BookActionId, type CompetencyId, type FactionId, type PalaceTileId, type SetupOptions,
 } from "@aoi/engine/aoi";
 import { create } from "zustand";
 
 export type AssetKind =
-    | "faction" | "factionDiy" | "factionEnhanced" | "planning" | "planningCard" | "competency" | "palace" | "bonus" | "bookAction"
+    | "faction" | "factionDiy" | "factionEnhanced" | "factionCommunity" | "planning" | "planningCard" | "competency" | "palace" | "bonus" | "bookAction"
     | "roundScore" | "finalRound" | "marker" | "book" | "board" | "terrain" | "powerAction" | "cityTile" | "innovation" | "innovationDiy"
     | "brand" | "token" | "palaceDiy" | "competencyDiy" | "bonusDiy" | "bookActionDiy";
 
+/** 不在 game-assets 里的图：种类/编号 → 地址（setAssetUrl 登记的） */
+const OTHER_URL = new Map<string, string>();
+
 /** public 文件夹里的文件，网页上从根路径 / 开始就能访问到 */
 export function assetUrl(kind: AssetKind, id: string | number): string {
-    return `/game-assets/${kind}/${id}.webp`;
+    return OTHER_URL.get(`${kind}/${id}`) ?? `/game-assets/${kind}/${id}.webp`;
+}
+
+/** 这一张图不从 game-assets 里拿，用给的地址。现在只有开发用的演示派系用它（一张现画的占位图，见 dev/demoFaction.ts） */
+export function setAssetUrl(kind: AssetKind, id: string, url: string): void {
+    OTHER_URL.set(`${kind}/${id}`, url);
 }
 
 /** 过去与未来扩展的创新板块只有一个版本，图放在 innovation 里 */
@@ -32,11 +40,19 @@ const EXPANSION_FACTION_ART: readonly string[] = ["aristocrats", "mechas", "urba
 /** 派系强化包改了派系板的派系（官方素材-种族修正.pdf 里的 3 块）：只有它们有 factionEnhanced 的图 */
 const ENHANCED_ART: readonly string[] = ["moles", "navigators", "illusionists"];
 
+/** 是不是登记的派系（民间派系）：它们只有一张图，放在 factionCommunity 里，文件名就是编号（c-lava.webp） */
+export function isCommunityFaction(faction: string): boolean {
+    return factionModule(faction as FactionId) !== undefined;
+}
+
 /**
  * 派系板的图：开了"DIY 平衡"用 DIY 版（factionDiy）；只开"派系强化包"时，改过的 3 个派系用种族修正版（factionEnhanced）；
- * 别的用官方的（faction）
+ * 别的用官方的（faction）。民间派系不管开了什么都用它自己那张（factionCommunity）
  */
-export function factionArt(options: { enhanced?: boolean; diyBalance?: boolean; diyTiles?: boolean }, faction: string): "faction" | "factionDiy" | "factionEnhanced" {
+export function factionArt(
+    options: { enhanced?: boolean; diyBalance?: boolean; diyTiles?: boolean }, faction: string,
+): "faction" | "factionDiy" | "factionEnhanced" | "factionCommunity" {
+    if (isCommunityFaction(faction)) return "factionCommunity";
     // 过去与未来扩展的派系：DIY 平衡只改了机械人、城市规划师（看 diyTiles，老的 DIY 局还是官方图），别的只有官方版一张图
     if (EXPANSION_FACTION_ART.includes(faction)) {
         return options.diyTiles === true && DIY_EXPANSION_FACTIONS[faction as FactionId] !== undefined ? "factionDiy" : "faction";
@@ -44,6 +60,11 @@ export function factionArt(options: { enhanced?: boolean; diyBalance?: boolean; 
     if (options.diyBalance === true) return "factionDiy";
     if (options.enhanced === true && ENHANCED_ART.includes(faction)) return "factionEnhanced";
     return "faction";
+}
+
+/** 派系头像用的那张派系板图：官方派系用官方版的，民间派系用它自己的 */
+export function factionPortrait(faction: string): string {
+    return assetUrl(isCommunityFaction(faction) ? "factionCommunity" : "faction", faction);
 }
 
 // "DIY 平衡"改过的宫殿板块、回合奖励板块、书本行动：开了开关（diyTiles）、而且引擎里这一块按 DIY 版算的时候，

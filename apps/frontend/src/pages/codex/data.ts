@@ -4,7 +4,7 @@
 // 上面那排"官方基础 / 强化包 / DIY 平衡 / 官方扩展"（edition.ts）决定：每个组件显示哪个版本、扩展的组件出不出来
 import {
     BOOK_ACTION_COST, BOOK_ACTION_IDS, BONUS_TILE_IDS, COMPETENCY_IDS, DIY_EXPANSION_FACTIONS, FACTION_IDS, FINAL_ROUND_SCORE_IDS, INNOVATION_IDS,
-    PALACE_TILE_IDS, PLANNING_DISPLAYS, PLANNING_IDS, POWER_ACTION_COST, ROUND_SCORE_IDS, palaceTileIncome,
+    PALACE_TILE_IDS, PLANNING_DISPLAYS, PLANNING_IDS, POWER_ACTION_COST, ROUND_SCORE_IDS, factionModule, palaceTileIncome, registeredFactions,
     type BookActionId, type FactionId, type PalaceTileId, type PlanningId, type PowerActionId,
 } from "@aoi/engine/aoi";
 import { assetUrl, bonusArt, bookActionArt, competencyArt, factionArt, palaceArt } from "../../aoi/assets.ts";
@@ -38,6 +38,8 @@ export interface CodexItem {
     img: string;
     /** 名字前面的小圆点（规划板：家园地形的颜色） */
     color?: string;
+    /** 派系板：人物在图上的位置（占图宽、图高的比例），卡片把这一点放在中间。不写就是官方派系板的位置 */
+    focus?: { x: number; y: number };
     /** 和官方基础不一样的版本，按"现在看的是哪一套"挑 */
     versions?: Partial<Record<CodexEdition, CodexVersion>>;
 }
@@ -115,6 +117,19 @@ const expansionFactions: CodexItem[] = EXPANSION_FACTIONS.map((item) => {
     return { ...item, versions: { diy: { img: assetUrl("factionDiy", item.id), lines } } };
 });
 const diyExpansionFactions = expansionFactions.filter((item) => item.versions?.diy !== undefined);
+
+/**
+ * 民间派系：登记过的都列出来（packages/community，启动时登记，见 src/community.ts），只在"民间"这一套里出现。
+ * 名字、能力说明是模块自己写的，加上从它的数值算出来的几行；只有一个版本
+ */
+const communityFactions: CodexItem[] = registeredFactions().map((id) => {
+    const text = factionModule(id)!.text;
+    const lines = factionAbilityLines(id, { playerCount: 4 });
+    return {
+        id, name: text.name, note: text.lines.join("；"), lines, img: assetUrl("factionCommunity", id),
+        ...(text.avatar === undefined ? {} : { focus: text.avatar }),
+    };
+});
 
 // ---------- 规划板 ----------
 
@@ -238,6 +253,7 @@ export const CATEGORIES: CodexCategory[] = [
         groups: [
             ...withExpansion("基础派系", factions, expansionFactions),
             { title: "过去与未来（DIY 平衡改过的 2 个）", items: diyExpansionFactions, editions: ["diy"] },
+            { title: "民间派系", items: communityFactions, editions: ["community"] },
         ],
     },
     { id: "planning", name: "规划板", note: "规划板决定家园地形", cols: 3, shape: { kind: "contain", ratio: 1400 / 734 }, groups: one(planning) },
@@ -286,14 +302,17 @@ export const CATEGORIES: CodexCategory[] = [
 
 export const CODEX_TOTAL = CATEGORIES.reduce((n, c) => n + c.groups.reduce((m, g) => m + g.items.length, 0), 0);
 
-/** 这一套里有的分类 */
+/** "民间"这一套只列民间的组件：没写明属于它的组不出现（别的几套：没写 editions 的组每套都有） */
+const OWN_ONLY: CodexEdition[] = ["community"];
+
+/** 这一套里有的分类（一组都不剩的分类不出现） */
 export function categoriesOf(edition: CodexEdition): CodexCategory[] {
-    return CATEGORIES.filter((c) => !c.editions || c.editions.includes(edition));
+    return CATEGORIES.filter((c) => (!c.editions || c.editions.includes(edition)) && groupsOf(c, edition).length > 0);
 }
 
 /** 这一套里这一类有的几组；不给 edition 就是全部 */
 export function groupsOf(category: CodexCategory, edition?: CodexEdition): CodexGroup[] {
-    return category.groups.filter((g) => !edition || !g.editions || g.editions.includes(edition));
+    return category.groups.filter((g) => !edition || (g.editions ? g.editions.includes(edition) : !OWN_ONLY.includes(edition)));
 }
 
 export function itemsOf(category: CodexCategory, edition?: CodexEdition): CodexItem[] {

@@ -8,6 +8,7 @@ import {
 } from "../net.ts";
 import { BOT_ACTIONS_PER_ROUND } from "@aoi/engine/aoi";
 import { GameSetupForm } from "../ui/GameSetupForm.tsx";
+import { communityPicks } from "../aoi/FactionRulesField.tsx";
 import { isDefaultSetup, resetSetupPrefs, setSetupPrefs, useSetupPrefs } from "../ui/setupPrefs.ts";
 
 /** 一个房间最多几个人（和服务器 GameRoom 的 maxClients 一样） */
@@ -226,7 +227,7 @@ function WaitingRoom() {
                         )}
                         <button
                             type="button" className="ui-btn ui-btn-primary ui-btn-lg start-btn" disabled={seats.length < 2}
-                            onClick={() => void startGame(mode, rules, reverse, botSpeed, mapId)}
+                            onClick={() => void startGame(mode, rules, reverse, botSpeed, mapId, communityPicks(rules))}
                         >
                             {seats.length < 2 ? "至少 2 个座位才能开始（可以加电脑）" : `开始游戏（${seats.length} 人${botCount > 0 ? `，其中 ${botCount} 个电脑` : ""}）`}
                         </button>

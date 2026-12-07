@@ -15,7 +15,7 @@ import { MapBoard } from "./MapBoard.tsx";
 import { NeutralPanel, NeutralSlot } from "./NeutralPanel.tsx";
 import { boardLabels, mapGeometry, reachableEmpty } from "./mapView.ts";
 import { decisionKey, focusedState, type DecisionFocus } from "./decisions.ts";
-import { decisionTargets, passChoices, powerPlans } from "./options.ts";
+import { decisionTargets, hexChoices, passChoices, powerPlans } from "./options.ts";
 import { PlayerBoard } from "./PlayerBoard.tsx";
 import { PlayContext, type BookMove, type PlayCtx } from "./specials.tsx";
 import { PieceFilters } from "./pieces.tsx";
@@ -338,6 +338,14 @@ export function Table({ state: real, name, me, actAs, send, sendSeq, log, notice
                                 const moves = legal.filter((m) => m.t === "specialAction" && m.hex === id);
                                 if (moves.length === 1) {
                                     send(moves[0]);
+                                    return;
+                                }
+                            }
+                            // 派系行动（民间派系）：这一格只对着一种选法就直接做；有几种的照下面，列出来再选
+                            if (menu.kind === "faction" && menuHexes.includes(id) && send && actor !== null) {
+                                const here = hexChoices(state, actor, id).filter((c) => c.move.t === "factionAction" && c.error === null);
+                                if (here.length === 1) {
+                                    send(here[0].move);
                                     return;
                                 }
                             }

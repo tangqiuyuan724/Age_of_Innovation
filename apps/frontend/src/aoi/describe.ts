@@ -2,8 +2,8 @@
 // labels.ts 放"一个 id 对应一个名字"的表，这里放"拼句子"的函数。
 import {
     DISCIPLINES, FUTURIST_INCOME_ROUNDS, INNOVATION_COINS_WITHOUT_PALACE,
-    factionDef, palaceTileIncome,
-    type ActionSpace, type FactionId, type FuturistIncomeId, type FuturistProfit30, type FuturistProfit40, type LibellasTileId, type SetupOptions,
+    factionDef, factionModule, nextSetupPiece, palaceTileIncome,
+    type ActionSpace, type FactionId, type GameState, type FuturistIncomeId, type FuturistProfit30, type FuturistProfit40, type LibellasTileId, type SetupOptions,
     type BonusTileId, type BookColor, type CompetencyId, type Decision, type DraftItem, type GameEvent, type HexId,
     type InnovationId, type Move, type PalaceTileId, type ResourceBundle, type Seat,
 } from "@aoi/engine/aoi";
@@ -160,11 +160,15 @@ function draftItemName(item: DraftItem): string {
     }
 }
 
-/** 把一条待决策写成一句话 */
-export function describeDecision(d: Decision, name: (seat: Seat) => string): string {
+/** 把一条待决策写成一句话。state 传了的话，民间派系的专属决策、开局放的不是工坊时，能写得更具体 */
+export function describeDecision(d: Decision, name: (seat: Seat) => string, state?: GameState): string {
     switch (d.kind) {
         case "pickSet": return "选择开局组合（派系、规划板、回合奖励板块）";
-        case "initialWorkshop": return "放置一个初始工坊";
+        case "initialWorkshop": {
+            // 民间派系开局放的可能不是工坊（看它的摆放单）
+            const piece = state?.players[d.seat] === undefined ? "workshop" : nextSetupPiece(state, d.seat);
+            return `放置一个初始${STRUCTURE_NAME[piece]}`;
+        }
         case "leech":
             return `${name(d.from)}在旁边建造：可以获得 ${d.power} 点能量，扣 ${d.vpCost} 分`;
         case "spades":
@@ -196,7 +200,12 @@ export function describeDecision(d: Decision, name: (seat: Seat) => string): str
         case "futuristSetup": return "未来人开局：3 块收入板块分给第 2、4、6 轮，两块利润板块各选一面朝上";
         case "libellasTile": return `蜻蜓人：选一块专属能力板块；同时${DISCIPLINE_NAME[d.discipline]}前进 1 级、拿 1 本${BOOK_NAME[d.discipline]}书`;
         case "chrono": return "放一个时间旅行板块：从供应区拿 1 个学者放上去，放在可达范围内一个空格子上";
-        case "faction": return "派系能力：选一项"; // 登记的派系（M7-1）的专属决策
+        case "faction": {
+            // 民间派系的专属决策：标题是模块自己写的（text.decisions 里按决策的 key 找）
+            const faction = state?.players[d.seat]?.faction;
+            const title = faction === undefined ? undefined : factionModule(faction)?.text.decisions?.[d.key];
+            return title ?? "派系能力：选一项";
+        }
         default: {
             // 穷尽检查：接口里新增了一种决策而这里没处理时，这一行会报类型错误
             const unhandled: never = d;
@@ -238,7 +247,7 @@ export function describeMove(m: Move, n: Namer, noPay = false): string {
         case "placeAnnex": return `在 ${n.hex(m.hex)} 放附楼`;
         case "pass": return m.bonusTile ? `pass，拿回合奖励板块「${BONUS_TILE_LABEL[m.bonusTile].short}」` : "pass（最后一轮，碗 II 的能量自动牺牲）";
         case "endTurn": return "结束回合";
-        case "factionAction": return "做派系的专属行动"; // 登记的派系（M7-1）
+        case "factionAction": return "做派系行动"; // 民间派系的专属行动：做了什么，看下面模块自己写的那一行
         case "decide": {
             const c = m.choice;
             switch (c.kind) {
@@ -264,7 +273,7 @@ export function describeMove(m: Move, n: Namer, noPay = false): string {
                 // DIY 版的城市规划师也可以选学校（日志里下一行的事件会写"学校变回行会"）
                 case "upgradeWorkshop": return "skip" in c ? "不升行会" : n.tiles === true ? `把 ${n.hex(c.hex)} 的建筑变成行会` : `把 ${n.hex(c.hex)} 的工坊免费升成行会`;
                 case "chrono": return "skip" in c ? "没有能放的格子，不放时间旅行板块" : `在 ${n.hex(c.hex)} 放时间旅行板块`;
-                case "faction": return "选了派系能力的一项"; // 登记的派系（M7-1）
+                case "faction": return "回应派系能力"; // 民间派系的专属决策
             }
         }
     }
@@ -419,10 +428,14 @@ export function factionAbilityLines(id: FactionId, options: Pick<SetupOptions, "
     }
     if (f.setupBridge === true) lines.push("开局：所有人放完工坊以后，免费建一座桥（用自己的 3 座桥里的一座，可以不建）");
     if (f.incomePerBridge !== undefined) lines.push(`每轮收入：版图上自己的每座桥（白桥也算）${describeBundle(f.incomePerBridge)}`);
-    return lines;
+    // 民间派系：上面是从它的数值算出来的几行，后面接它自己写的能力说明
+    const own = factionModule(id)?.text.lines ?? [];
+    return [...lines, ...own];
 }
 
 /** 派系板上鼠标悬停的说明：名字、这局用的规则、能力 */
 export function factionTitle(id: FactionId, options: Pick<SetupOptions, "playerCount" | "enhanced" | "diyBalance">): string {
-    return [`派系：${factionName(id)}（${factionRulesText(options)}）`, ...factionAbilityLines(id, options).map((l) => `· ${l}`)].join("\n");
+    // 民间派系只有一个版本，不看强化包、DIY 平衡这几个开关
+    const rules = factionModule(id) !== undefined ? "民间派系" : factionRulesText(options);
+    return [`派系：${factionName(id)}（${rules}）`, ...factionAbilityLines(id, options).map((l) => `· ${l}`)].join("\n");
 }

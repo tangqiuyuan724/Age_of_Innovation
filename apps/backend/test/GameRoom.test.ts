@@ -123,6 +123,49 @@ describe("GameRoom", () => {
         expect(off.board.competenciesOut).toEqual([]);
     });
 
+    it("民间派系：勾了的写进开局设置、进随机池；一个都没勾就不写；没登记的编号不开局", async () => {
+        const first = await roomWith("Alice", "Bob");
+        await first.clients[0].request("start", { setupMode: "draftAll", communityFactions: ["c-lava", "c-bison", "c-lava"] });
+        const on = (await first.clients[0].request("sync")).state!;
+        expect(on.options.communityFactions).toEqual(["c-lava", "c-bison"]);
+        expect(on.board.draft!.faction.slice(-2)).toEqual(["c-lava", "c-bison"]);
+        expect(store.load(first.room.roomId)!.options.communityFactions).toEqual(["c-lava", "c-bison"]);
+
+        const second = await roomWith("Carol", "Dave");
+        await second.clients[0].request("start", { setupMode: "draftAll", communityFactions: [] });
+        const off = (await second.clients[0].request("sync")).state!;
+        expect("communityFactions" in off.options).toBe(false);
+        expect(off.board.draft!.faction.some((id) => id.startsWith("c-"))).toBe(false);
+
+        const third = await roomWith("Erin", "Frank");
+        await expect(third.clients[0].request("start", { setupMode: "sets", communityFactions: ["c-nobody"] })).rejects.toMatchObject({ reason: "unknown-faction" });
+        await expect(third.clients[0].request("start", { setupMode: "sets", communityFactions: ["goblins"] })).rejects.toThrow();
+        await third.clients[0].request("start", { setupMode: "sets" }); // 被拒绝以后还能照常开局
+    });
+
+    it("民间派系：三个人打完一整局，存档能照着指令重放出一样的结果", async () => {
+        const { room, clients } = await roomWith("Alice", "Bob", "Carol");
+        const code = room.roomId;
+        await clients[0].request("start", { setupMode: "draftAll", communityFactions: ["c-lava", "c-bison"] });
+        const bySeat = new Map(clients.map((c) => [room.state.players.get(c.sessionId)!.seat, c]));
+        const random = randomFrom(11);
+        let state = (await clients[0].request("sync")).state!;
+        // 第一个轮到拿的人拿熔岩族，第二个拿野牛族；别的随机
+        const take = (faction: string) => (m: Move) => m.t === "decide" && m.choice.kind === "draftPick" && m.choice.item.category === "faction" && m.choice.item.id === faction;
+        for (let i = 0; state.phase !== "ended"; i++) {
+            const seat = actingSeat(state);
+            const moves = getLegalMoves(state, seat);
+            const wanted = moves.find(take("c-lava")) ?? moves.find(take("c-bison"));
+            await bySeat.get(seat)!.request("move", { move: wanted ?? pick(state, moves, random), version: state.version });
+            state = (await clients[0].request("sync")).state!;
+            expect(i).toBeLessThan(5000);
+        }
+        expect(state.players.map((p) => p.faction)).toEqual(expect.arrayContaining(["c-lava", "c-bison"]));
+        // 存档重放出来的局面和房间里的一样
+        expect(replay(store.load(code)!).state.finalScores).toEqual(state.finalScores);
+        expect(replay(store.load(code)!).state.players.map((p) => p.faction)).toEqual(state.players.map((p) => p.faction));
+    }, 120_000);
+
     it("只有一个人不能开局", async () => {
         const { clients: [alice] } = await roomWith("Alice");
         await expect(alice.request("start", { setupMode: "sets" })).rejects.toMatchObject({ reason: "need-2-players" });

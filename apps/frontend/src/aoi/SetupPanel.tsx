@@ -37,6 +37,12 @@ export function TerrainWheel() {
 }
 
 /** 固定组合开局显示 7 组；轮抽开局显示 4 类东西和每人已经拿到的 */
+/** 这局随机池里加了几个民间派系：写在"派系：官方规则"后面；一个都没加就什么都不写 */
+function communityNote(options: SetupOptions): string {
+    const n = options.communityFactions?.length ?? 0;
+    return n === 0 ? "" : `，随机池里加了 ${n} 个民间派系`;
+}
+
 function SetupChoices({ state, actor, name, send }: Props) {
     const d = state.pending[0];
     const myDecision = d !== undefined && d.seat === actor && send !== undefined;
@@ -47,7 +53,7 @@ function SetupChoices({ state, actor, name, send }: Props) {
             <section className="setup" aria-label="选开局组合">
                 <p className="setup-title">
                     {d?.kind === "pickSet" ? `${name(d.seat)}选一组：规划板 + 派系 + 回合奖励板块` : "开局组合"}
-                    <small className="setup-rules">派系：{factionRulesText(state.options)}（鼠标停在派系板上看能力）</small>
+                    <small className="setup-rules">派系：{factionRulesText(state.options)}{communityNote(state.options)}（鼠标停在派系板上看能力）</small>
                 </p>
                 <ul className="setup-sets">
                     {state.board.setupSets.map((set) => {

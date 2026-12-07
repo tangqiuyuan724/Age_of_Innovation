@@ -60,7 +60,7 @@ export function StatusLine({ state, actor, name, send, last }: {
     if (state.phase === "ended") {
         text = <>游戏结束{state.finalScores && <>：<strong>{winnerText(state.finalScores, name)}</strong></>}</>;
     } else if (d !== undefined) {
-        text = <><strong>{name(d.seat)}</strong>{mine ? "：" : " 正在决定："}{describeDecision(d, name)}</>;
+        text = <><strong>{name(d.seat)}</strong>{mine ? "：" : " 正在决定："}{describeDecision(d, name, state)}</>;
     } else if (turn) {
         text = mine
             ? turn.mainActionDone
@@ -109,7 +109,7 @@ export function ActionPanel({ state, actor, name, hexName, send, legal, sendSeq,
                 {mine && run.length > 1 && <DecisionTabs run={run} open={decisionGroup(state)} current={d} onFocus={onFocus} />}
                 <p className="prompt-text">
                     <strong>{name(d.seat)}</strong>
-                    {mine ? "：" : " 正在决定："}{describeDecision(d, name)}
+                    {mine ? "：" : " 正在决定："}{describeDecision(d, name, state)}
                     {!mine && run.length > 1 && <span className="prompt-queue">TA 一共有 {run.length} 个决定要做</span>}
                     {others > 0 && <span className="prompt-queue">后面还有别人的 {others} 个决定</span>}
                 </p>
@@ -269,9 +269,16 @@ function DecisionControls({ state, d, hexName, send }: {
         case "pickSet":
         case "draftPick":
             return <span className="prompt-buttons">{hint("在左边选")}</span>;
-        case "faction":
-            // 登记的派系（M7-1）的专属决策：模块列出来的每个选项一个按钮
-            return <span className="prompt-buttons">{factionChoices(state, d).map((c, i) => option(String(i), { kind: "faction", value: c.value }, c.label))}</span>;
+        case "faction": {
+            // 民间派系的专属决策：模块列出来的每个选项一个按钮；选项对着格子的，地图上也描了亮框，点格子也行
+            const choices = factionChoices(state, d);
+            return (
+                <span className="prompt-buttons">
+                    {choices.some((c) => c.hex !== undefined) && hint("也可以点地图上亮框的格子")}
+                    {choices.map((c, i) => option(String(i), { kind: "faction", value: c.value }, c.hex === undefined ? c.label : c.label === "" ? hexName(c.hex) : `${hexName(c.hex)}：${c.label}`))}
+                </span>
+            );
+        }
         default: {
             const unhandled: never = d;
             return unhandled;

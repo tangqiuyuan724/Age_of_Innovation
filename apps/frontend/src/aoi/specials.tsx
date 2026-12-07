@@ -82,7 +82,8 @@ const SOURCE_PREFIX: Partial<Record<AssetKind, string>> = {
 
 /** 引擎里这个特殊行动的来源（specialAction 指令的 source） */
 function sourceOf(kind: AssetKind, id: string | number): string {
-    return kind === "faction" || kind === "factionDiy" || kind === "factionEnhanced" ? "faction" : `${SOURCE_PREFIX[kind]}:${id}`;
+    // 民间派系（factionCommunity）的派系板上不画八边形：下面的 SPOTS 里没有它，这里只是别拼出奇怪的来源
+    return kind === "faction" || kind === "factionDiy" || kind === "factionEnhanced" || kind === "factionCommunity" ? "faction" : `${SOURCE_PREFIX[kind]}:${id}`;
 }
 
 /**

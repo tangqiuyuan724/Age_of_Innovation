@@ -321,6 +321,18 @@ body:has(.site) { margin: 0; max-width: none; padding: 0; background: #0B1018; }
 .setup-form .switch input:focus-visible + .switch-track { outline: 2px solid var(--accent); outline-offset: 2px; }
 .setup-form .switch-text { display: grid; gap: 2px; }
 .setup-form .switch-text small { color: var(--text-2); font-size: 12px; line-height: 1.5; }
+/* 民间派系的勾选名单：开关打开以后出现在它下面 */
+.community-picks { display: grid; gap: 8px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255, 255, 255, .02); }
+.community-picks-head { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12.5px; color: var(--text-2); }
+.community-picks-head span { margin-right: auto; }
+.community-picks ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.community-pick { display: grid; grid-template-columns: auto 1fr; align-items: start; gap: 10px; padding: 6px 8px; border-radius: 8px; cursor: pointer; }
+.community-pick:hover { background: rgba(255, 255, 255, .04); }
+.community-pick input { width: 16px; height: 16px; margin: 3px 0 0; accent-color: var(--pick); cursor: pointer; }
+.community-pick span { display: grid; gap: 2px; }
+.community-pick b { font-size: 14px; }
+.community-pick small { color: var(--text-2); font-size: 12px; line-height: 1.5; }
+.community-picks-note { margin: 0; font-size: 12.5px; }
 
 /* ---------- 本地试玩 ---------- */
 .page-head { margin-bottom: 18px; }

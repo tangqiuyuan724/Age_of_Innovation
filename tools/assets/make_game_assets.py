@@ -5,6 +5,7 @@
 Images/贴图/创新/ 里的是 DIY 版（innovationDiy，开了"DIY 平衡"时用，见 make_skins）。
 "DIY 平衡"版的派系板从开局工具（大创造时代开局工具*.html，放在 Images、Images/贴图 或仓库根目录都行）里取（见 make_diy_factions）。
 "DIY 平衡"改过的宫殿板块、能力板块、回合奖励板块、书本行动的图也从开局工具里取，存成 palaceDiy 等（见 make_diy_tiles）。
+民间派系的派系板从 素材/民间派系/ 里的整页图上裁（factionCommunity，见 make_community_factions）。
 
 这些图是官方美术，只在你自己电脑上用：素材 和 game-assets 都写在 .gitignore 里，
 不会被提交，也不会被部署出去。前端完全靠这些图来画桌面，没有它们页面上会出现
@@ -178,6 +179,7 @@ MAX_SIZE: dict[str, tuple[int, int]] = {
     "faction": (520, 520),
     "factionDiy": (750, 750),
     "factionEnhanced": (520, 520),
+    "factionCommunity": (750, 750),
     "competency": (260, 260),
     "planning": (1400, 1400),
     "palace": (400, 400),
@@ -617,6 +619,56 @@ def make_diy_factions(save: Callable[[str, str, Image.Image], None], missing: li
         save("factionDiy", faction, img)
 
 
+# ---------- 民间派系：派系板从 PDF 的整页图上裁 ----------
+# 《大创造时代 DIY 派系》那份 PDF 每页 6 块派系板（3 行 2 列）。把要用的那一页渲染成图（300 dpi，2480 × 3508），
+# 放在 素材/民间派系/第N页.jpg（N 从 1 数起），这里裁出一块，存成 factionCommunity/<派系编号>.webp。
+# 现在只裁代码里已经做出来的两个派系；别的派系以后用编辑器录入（连图一起上传），不走这个脚本
+COMMUNITY_DIR = ROOT / "素材" / "民间派系"
+# 一页上 2 列的左右边、3 行的上下边（像素，每页都一样）。一块 = 名字栏 + 板子本体
+COMMUNITY_COLS = [(2, 1237), (1242, 2476)]
+COMMUNITY_ROWS = [(118, 949), (1205, 2036), (2323, 3154)]
+COMMUNITY_PAGE_SIZE = (2480, 3508)
+# 派系编号 -> (第几页, 第几行, 第几列)，都从 1 数起
+COMMUNITY_FACTIONS: dict[str, tuple[int, int, int]] = {
+    "c-bison": (2, 3, 1),  # 野牛族
+    "c-lava": (3, 3, 2),  # 熔岩族
+}
+# 名字栏只占左边不到一半，它右边是纸的白底：从这一列往右、这一行往上的白色改成透明（比例，和官方派系板一样右上角是空的）
+COMMUNITY_CORNER = (0.455, 0.16)
+
+
+def clear_corner(img: Image.Image) -> Image.Image:
+    """把右上角（名字栏右边）那块纸的白底改成透明：从右上角往里"倒"，只倒掉连着的、接近白色的地方，不会碰到板子上的浅色"""
+    img = img.convert("RGBA")
+    left, bottom = round(img.width * COMMUNITY_CORNER[0]), round(img.height * COMMUNITY_CORNER[1])
+    corner = img.crop((left, 0, img.width, bottom))
+    seed = (corner.width - 1, 0)
+    if min(corner.getpixel(seed)[:3]) < 235:
+        return img  # 右上角不是白的：这张图不是这种版式，不动它
+    ImageDraw.floodfill(corner, seed, (0, 0, 0, 0), thresh=40)
+    # 透明和不透明交界的地方留着一圈白边，再往里收 1 个像素
+    alpha = corner.getchannel("A").filter(ImageFilter.MinFilter(3))
+    corner.putalpha(alpha)
+    out = img.copy()
+    out.paste(corner, (left, 0))
+    return out
+
+
+def make_community_factions(save: Callable[[str, str, Image.Image], None], missing: list[str]) -> None:
+    for faction, (page, row, col) in COMMUNITY_FACTIONS.items():
+        src = COMMUNITY_DIR / f"第{page}页.jpg"
+        if not src.is_file():
+            missing.append(f"{src.relative_to(ROOT)}：民间派系 {faction} 的派系板")
+            continue
+        with Image.open(src) as sheet:
+            sheet = sheet.convert("RGB")
+            # 渲染的分辨率不一样也能裁：按这一页实际的大小等比例换算
+            sx, sy = sheet.width / COMMUNITY_PAGE_SIZE[0], sheet.height / COMMUNITY_PAGE_SIZE[1]
+            (x0, x1), (y0, y1) = COMMUNITY_COLS[col - 1], COMMUNITY_ROWS[row - 1]
+            board = sheet.crop((round(x0 * sx), round(y0 * sy), round(x1 * sx), round(y1 * sy)))
+        save("factionCommunity", faction, clear_corner(board))
+
+
 # ---------- 派系强化包：官方素材-种族修正.pdf 里改过的 3 块派系板 ----------
 # PDF 先渲染成图（300 dpi），只裁派系板本体（不含德文名字栏），放在 素材/expansions/种族修正/<派系>.png。
 # 这里把它缩放后贴到官方派系板名字栏下面，名字栏还用中文版的，大小、位置和官方派系板完全一样
@@ -829,6 +881,7 @@ def main() -> int:
     make_skins(save, missing)
     make_diy_factions(save, missing)
     make_enhanced_factions(save, missing)
+    make_community_factions(save, missing)
     make_brand(save, missing)
     make_planning_cards(save, missing)
     make_expansion(save, missing)

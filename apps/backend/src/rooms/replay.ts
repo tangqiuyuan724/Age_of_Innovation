@@ -4,6 +4,7 @@ import {
     applyMove, createGame, validateMove,
     type FinalScore, type GameState, type Move, type Seat, type SetupOptions,
 } from "@aoi/engine/aoi";
+import "../community.js"; // 带民间派系的存档，要先登记了才能重放
 import type { LoggedStep } from "./GameRoom.js";
 import type { SavedGame } from "./store.js";
 

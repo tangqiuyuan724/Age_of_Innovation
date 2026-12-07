@@ -108,7 +108,7 @@ function CardGroup({ category, title, items, edition, onOpen }: {
                     const v = viewOf(i, edition);
                     return (
                         <button key={i.id} type="button" className="ccard" onClick={() => onOpen(category, i)} aria-label={`查看 ${v.name} 的大图`}>
-                            <CardArt category={category} img={v.img} />
+                            <CardArt category={category} img={v.img} focus={i.focus} />
                             <span className="ccard-text">
                                 <b>{i.color && <i className="ccard-dot" style={{ background: i.color }} aria-hidden />}{v.name}</b>
                                 <small>{v.note}</small>
@@ -121,9 +121,12 @@ function CardGroup({ category, title, items, edition, onOpen }: {
     );
 }
 
-function CardArt({ category, img }: { category: CodexCategory; img: string }) {
+function CardArt({ category, img, focus }: { category: CodexCategory; img: string; focus?: { x: number; y: number } }) {
     if (category.shape.kind === "portrait") {
-        return <span className="ccard-art ccard-portrait" style={{ backgroundImage: `url(${img})` }} aria-hidden />;
+        // 图放大到卡片宽度的 227%（高度大约是卡片的 224%）。把人物那一点放在卡片中间：background-position 的百分比 = (点 × 倍数 − 0.5) ÷ (倍数 − 1)
+        const position = focus === undefined ? undefined
+            : `${((focus.x * 2.27 - 0.5) / 1.27) * 100}% ${((focus.y * 2.24 - 0.5) / 1.24) * 100}%`;
+        return <span className="ccard-art ccard-portrait" style={{ backgroundImage: `url(${img})`, backgroundPosition: position }} aria-hidden />;
     }
     return (
         <span className="ccard-art ccard-contain" style={{ aspectRatio: String(category.shape.ratio) }} aria-hidden>

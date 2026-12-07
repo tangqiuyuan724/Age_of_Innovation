@@ -43,7 +43,11 @@ function load(): SetupPrefs {
         mapId: oneOf(raw.mapId, ["aoi-base", "aoi-small"] as const, d.mapId),
         mode: oneOf(raw.mode, ["sets", "draft", "draftAll"] as const, d.mode),
         reverse: raw.reverse === true,
-        rules: { enhanced: rules.enhanced === true, diyBalance: rules.diyBalance === true, expansion: rules.expansion === true },
+        rules: {
+            enhanced: rules.enhanced === true, diyBalance: rules.diyBalance === true, expansion: rules.expansion === true,
+            community: rules.community === true,
+            communityOff: Array.isArray(rules.communityOff) ? rules.communityOff.filter((id): id is string => typeof id === "string") : [],
+        },
         botSpeed: oneOf(raw.botSpeed, ["slow", "normal", "fast"] as const, d.botSpeed),
     };
 }

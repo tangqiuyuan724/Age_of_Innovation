@@ -56,6 +56,7 @@ const lava: FactionModule = {
             "开局不放工坊。所有人的初始建筑放完以后，在一块空的家园地形上放你的宫殿",
             "宫殿一放下就按建好宫殿算：拿宫殿板块和它建宫殿时的奖励（奖励里的铲子只能改造，不能顺带建工坊）",
         ],
+        avatar: { x: 0.56, y: 0.42 },
     },
     setup: { main: [], late: ["palace"] },
     afterMove(state, seat) {

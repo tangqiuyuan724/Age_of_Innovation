@@ -342,12 +342,16 @@ export type StartMode = "sets" | "draft" | "draftAll";
 /** 电脑走得多快（和服务器 GameRoom.ts 的 StartMessage 一样） */
 export type BotSpeed = "slow" | "normal" | "fast";
 
-/** 房主开局：开局方式，规则开关（派系强化包、DIY 平衡、过去与未来扩展），逆序选择（轮抽时后手先拿），电脑走得多快，地图 */
+/**
+ * 房主开局：开局方式，规则开关（派系强化包、DIY 平衡、过去与未来扩展），逆序选择（轮抽时后手先拿），电脑走得多快，地图，
+ * 民间派系（这局进随机池的派系编号，一个都没有就是不用）
+ */
 export async function startGame(
     setupMode: StartMode, rules: { enhanced: boolean; diyBalance: boolean; expansion: boolean }, reverse = false, botSpeed: BotSpeed = "normal",
-    mapId: "aoi-base" | "aoi-small" = "aoi-base",
+    mapId: "aoi-base" | "aoi-small" = "aoi-base", communityFactions: string[] = [],
 ) {
-    await request((room) => room.request("start", { setupMode, reverse, ...rules, botSpeed, mapId }));
+    const { enhanced, diyBalance, expansion } = rules;
+    await request((room) => room.request("start", { setupMode, reverse, enhanced, diyBalance, expansion, botSpeed, mapId, communityFactions }));
 }
 
 /** 房主加一个电脑（坐到第一个空座位上） */
@@ -443,6 +447,7 @@ const ROOM_ERROR_TEXT: Record<string, string> = {
     "not-seated": "你不在座位上",
     "stale-version": "局面刚刚变了，请再点一次",
     "save-failed": "服务器存档失败，刚才这一下没有算数。请再点一次；一直这样的话，看看服务器窗口里的报错",
+    "unknown-faction": "勾的民间派系里有服务器不认识的。刷新一下页面再试；还不行的话，服务器和网页不是同一个版本",
 };
 
 const RECONNECTING_TEXT = "连接断了，正在重连。连上以后再点";

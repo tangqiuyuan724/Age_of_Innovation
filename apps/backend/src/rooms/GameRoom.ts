@@ -2,11 +2,12 @@
 // 服务器说了算：客户端只发"我想做什么"，服务器用引擎检查、执行，再把新局面发给所有人。
 import { randomUUID } from "node:crypto";
 import {
-    applyMove, createGame, getLegalMoves, isSetupPlacement, pickRandomMove, toPublicState, validateMove, validateUndo,
-    type BotOption, type BotStrength, type GameEvent, type GameState, type Move, type RuleError, type Seat, type SetupMode, type SetupOptions,
+    COMMUNITY_FACTION_ID, applyMove, createGame, factionModule, getLegalMoves, isSetupPlacement, pickRandomMove, toPublicState, validateMove, validateUndo,
+    type BotOption, type BotStrength, type FactionId, type GameEvent, type GameState, type Move, type RuleError, type Seat, type SetupMode, type SetupOptions,
 } from "@aoi/engine/aoi";
 import { Client, CloseCode, Room, validate, type Delayed } from "colyseus";
 import z from "zod";
+import "../community.js"; // 登记民间派系
 import { MoveSchema } from "./moveSchema.js";
 import { replay } from "./replay.js";
 import { PlayerMeta, RoomMeta } from "./schema/RoomMeta.js";
@@ -70,6 +71,8 @@ const StartMessage = z.object({
     mapId: z.enum(["aoi-base", "aoi-small"]).optional(),
     /** 电脑走得多快，不写是中速 */
     botSpeed: z.enum(["slow", "normal", "fast"]).optional(),
+    /** 民间派系：这局和官方派系一起洗进随机池的派系编号（都要是服务器上登记过的）。不写或空的就是不用 */
+    communityFactions: z.array(z.string().regex(COMMUNITY_FACTION_ID)).max(100).optional(),
 });
 
 /** 房主加一个电脑：不用带什么 */
@@ -166,6 +169,9 @@ export class GameRoom extends Room<{ state: RoomMeta }> {
             if (client.sessionId !== this.state.hostSessionId) return ctx.reject("not-host");
             if (this.state.phase !== "waiting") return ctx.reject("already-started");
             if (this.state.players.size < 2) return ctx.reject("need-2-players");
+            // 民间派系：只认服务器上登记过的。有一个不认识就不开局（一般是服务器和网页的版本不一样）
+            const community = [...new Set(msg.communityFactions ?? [])] as FactionId[];
+            if (community.some((id) => factionModule(id) === undefined)) return ctx.reject("unknown-faction");
             this.state.botSpeed = msg.botSpeed ?? "normal";
 
             // 等人的时候有人走了，座位号会有空当（比如 0、2）。引擎要求座位号是 0、1、2……，重新排一遍
@@ -183,6 +189,8 @@ export class GameRoom extends Room<{ state: RoomMeta }> {
                 playerCount: this.state.players.size, mapId: msg.mapId ?? MAP_ID, setupMode,
                 enhanced: msg.enhanced === true, diyBalance: diy, diyTiles: diy, expansion: msg.expansion === true,
                 ...(bots.length > 0 ? { bots } : {}),
+                // 民间派系：一个都没勾就不写，这样的局和以前的一模一样
+                ...(community.length > 0 ? { communityFactions: community } : {}),
             };
             const seed = randomUUID();   // 种子随机生成，存进存档，重放时用同一个
             const game = createGame(options, seed);

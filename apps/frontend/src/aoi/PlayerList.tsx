@@ -1,5 +1,5 @@
 import {
-    BOT_ACTIONS_PER_ROUND, DISCIPLINES, LAST_ROUND, addBundles, futuristIncome, incomeOf, largestArea, sailingLevel, sailingValue, scienceBonusOf, toolsPerSpade,
+    BOT_ACTIONS_PER_ROUND, DISCIPLINES, LAST_ROUND, addBundles, factionModule, futuristIncome, incomeOf, largestArea, sailingLevel, sailingValue, scienceBonusOf, toolsPerSpade,
     type GameState, type PlayerState, type ResourceBundle, type Seat,
 } from "@aoi/engine/aoi";
 import { AnimatedNumber } from "./anim.tsx";
@@ -101,6 +101,7 @@ function Holdings({ p, color, status, on, area, base, note, bonus, botLimit }: {
     const incomeBooks = income.books ? Object.values(income.books).reduce((a, b) => a + (b ?? 0), 0) : 0;
     const profits = p.futurist === undefined ? [] : ([[30, p.futurist.profit30], [40, p.futurist.profit40]] as const)
         .flatMap(([vp, side]) => (side === null ? [] : [[vp, side] as const]));
+    const factionStatus = factionModule(p.faction)?.status?.(p) ?? [];
     const incomeTitle = bonus
         ? `收入 = 下一轮收入阶段拿的 ${describeBundle(base)} + 本轮轮末科学奖励 ${describeBundle(bonus)}${note}`
         : `下一轮收入阶段拿的${note}`;
@@ -182,6 +183,13 @@ function Holdings({ p, color, status, on, area, base, note, bonus, botLimit }: {
                     学科 {DISCIPLINES.map((d) => p.science[d]).join(" / ")}
                 </span>
             </span>
+
+            {/* 民间派系：模块自己要显示的几行（比如"标记 2"）。没写 status 的派系不显示 */}
+            {factionStatus.length > 0 && (
+                <span className="pcard-extra pcard-faction" aria-label="派系状态">
+                    {factionStatus.map((row) => <span key={row.label}>{row.label} <b className="num">{row.value}</b></span>)}
+                </span>
+            )}
 
             {/* 未来人（过去与未来扩展）：还没拿的利润板块，第一次到 30 / 40 分时拿，拿完就没有了 */}
             {profits.length > 0 && (

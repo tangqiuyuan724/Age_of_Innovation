@@ -4,7 +4,7 @@
 import {
     BOOK_ACTION_COST, BUILD_WORKSHOP_COST, COMPETENCIES, DISCIPLINES, LAST_ROUND,
     SCHOLAR_SPACE_LEVELS, UPGRADE_FROM,
-    activePalace, addBundles, bonusTileDef, palaceTileDef, applyMove, competencyHasSpecial, innovationDef, bridgeOptions, canPlaceSetupTower, canPlaceSetupWorkshop, factionOf, flightReward, hasOccupiedSpecial, neutralBuildingCost, powerActionCost, spadeCost, spadesBuildCost,
+    activePalace, addBundles, bonusTileDef, palaceTileDef, applyMove, competencyHasSpecial, innovationDef, bridgeOptions, canPlaceSetupTower, canPlaceSetupWorkshop, factionActions, factionChoices, factionOf, nextSetupPiece, flightReward, hasOccupiedSpecial, neutralBuildingCost, powerActionCost, spadeCost, spadesBuildCost,
     terrainDistance, terraformToward, tunnelTools, upgradeCost, validateFlight, validateMove, validateTunnel,
     type BookActionId, type BookPayment, type Decision, type Discipline, type GameState, type HexId, type MapGeometry,
     type Move, type PlayerState, type PowerActionId, type ResourceBundle, type RuleError, type Seat, type Terrain,
@@ -55,7 +55,8 @@ export function hexChoices(state: GameState, seat: Seat, hex: HexId, hexName: (i
         if (d.kind === "initialWorkshop") {
             // 奥马尔一共放 3 次（2 座工坊、1 座中立塔），每次自己选放哪个；工坊放完了就只能放塔，塔放过了就只能放工坊
             const result: Choice[] = [];
-            if (canPlaceSetupWorkshop(state, seat)) result.push(choice(state, seat, "在这里放初始工坊", { t: "decide", id: d.id, choice: { kind: "initialWorkshop", hex } }));
+            // 民间派系开局放的可能不是工坊（看它的摆放单）
+            if (canPlaceSetupWorkshop(state, seat)) result.push(choice(state, seat, `在这里放初始${STRUCTURE_NAME[nextSetupPiece(state, seat)]}`, { t: "decide", id: d.id, choice: { kind: "initialWorkshop", hex } }));
             if (canPlaceSetupTower(state, seat)) result.push(choice(state, seat, "在这里放中立塔", { t: "decide", id: d.id, choice: { kind: "initialWorkshop", hex, tower: true } }));
             return result;
         }
@@ -92,9 +93,44 @@ export function hexChoices(state: GameState, seat: Seat, hex: HexId, hexName: (i
                 .map((o) => choice(state, seat, `和 ${hexName(o.a === hex ? o.b : o.a)} 之间建桥`,
                     { t: "decide", id: d.id, choice: { kind: "bridge", a: o.a, b: o.b } }));
         }
+        if (d.kind === "faction") {
+            // 民间派系的专属决策：模块列出来的选项里，对着这一格的那几个
+            return factionChoices(state, d)
+                .filter((c) => c.hex === hex)
+                .map((c) => choice(state, seat, c.label, { t: "decide", id: d.id, choice: { kind: "faction", value: c.value } }));
+        }
         return [];
     }
     if (state.turn?.seat !== seat) return [];
+    return [...turnHexChoices(state, seat, hex, hexName), ...factionActionChoices(state, seat).filter((c) => c.hex === hex)];
+}
+
+/**
+ * 一个专属行动的一种选法（民间派系）：label 是"行动：选法"，hex 是这种选法对着哪一格（没有就是 undefined）。
+ * 对着格子的选法，按钮上会再加上那一格在地图上的名字（引擎里的格子编号和地图上印的不一样，模块不用、也不该自己写格子编号）；
+ * 只是"选哪一格"的选法，模块可以把 label 留空
+ */
+export interface FactionActionChoice extends Choice {
+    hex?: HexId;
+    /** 主行动还是自由行动 */
+    main: boolean;
+}
+
+/** 民间派系现在能做的专属行动，每种选法一项：模块列出来的（factionActions），能不能做由引擎说了算 */
+export function factionActionChoices(state: GameState, seat: Seat): FactionActionChoice[] {
+    return factionActions(state, seat).flatMap((a) => {
+        if (a.options === undefined) return [{ ...choice(state, seat, a.label, { t: "factionAction", action: a.action }), main: a.main }];
+        return a.options.map((o) => ({
+            ...choice(state, seat, o.label === "" ? a.label : `${a.label}：${o.label}`, { t: "factionAction", action: a.action, args: o.args }),
+            main: a.main, ...(o.hex === undefined ? {} : { hex: o.hex }),
+        }));
+    });
+}
+
+/** 自己的回合里，在这一格能做的事（民间派系的专属行动另算，见 hexChoices） */
+function turnHexChoices(state: GameState, seat: Seat, hex: HexId, hexName: (id: HexId) => string): Choice[] {
+    const h = state.hexes[hex];
+    const p = state.players[seat];
 
     // 别人的时间旅行板块（过去与未来扩展）：不能改造、建造，只剩鼹鼠建桥
     if (h.structure === null && h.chrono !== undefined && h.chrono !== seat) return toolBridgeChoices(state, seat, hex, hexName);
@@ -243,7 +279,7 @@ function spadeChoices(state: GameState, seat: Seat, hex: HexId, d: Extract<Decis
 export function decisionTargets(state: GameState, geo: MapGeometry, seat: Seat): Set<HexId> {
     const d = state.pending[0];
     const targets = new Set<HexId>();
-    if (d === undefined || d.seat !== seat || !["initialWorkshop", "spades", "bridge", "neutralBuilding", "placeBuilding", "chrono", "upgradeWorkshop"].includes(d.kind)) return targets;
+    if (d === undefined || d.seat !== seat || !["initialWorkshop", "spades", "bridge", "neutralBuilding", "placeBuilding", "chrono", "upgradeWorkshop", "faction"].includes(d.kind)) return targets;
     for (const h of geo.hexes) {
         if (h.river) continue;
         if (hexChoices(state, seat, h.id).some((c) => c.error === null)) targets.add(h.id);

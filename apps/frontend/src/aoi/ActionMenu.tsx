@@ -14,7 +14,7 @@ import {
     DISCIPLINE_NAME, POWER_ACTION_LABEL, STRUCTURE_NAME, TERRAIN_NAME, bookActionLabel, innovationLabel,
     reasonText,
 } from "./labels.ts";
-import { bookOccupied, hexChoices, passChoices, powerPlans, sacrificeText, specialActionChoices, type Choice } from "./options.ts";
+import { bookOccupied, factionActionChoices, hexChoices, passChoices, powerPlans, sacrificeText, specialActionChoices, type Choice } from "./options.ts";
 
 interface Props {
     state: GameState;
@@ -159,6 +159,7 @@ export function MyTurn({ state, me, name, hexName, send, sendSeq, legal, menu, o
 const ACTION_GROUPS: { id: string; label: string; kinds: MenuKind[] }[] = [
     { id: "map", label: "地图", kinds: ["build", "upgrade", "annex", "toolBridge"] },
     { id: "board", label: "版图", kinds: ["scholar", "innovation", "power", "book", "special"] },
+    { id: "faction", label: "派系", kinds: ["faction"] },
     { id: "track", label: "轨道", kinds: ["sailing", "terraforming"] },
     { id: "free", label: "自由行动", kinds: ["riverCity", "unlock"] },
     { id: "pass", label: "", kinds: ["pass"] },
@@ -177,6 +178,7 @@ const KIND_HINT: Record<MenuKind, string> = {
     innovation: "选一块创新板块（右边展示区亮起来的也能点），再选付哪几本书",
     special: "选一个特殊行动；要选建筑的（宫殿板块），直接点地图上亮框的建筑",
     toolBridge: "选桥的一头（地图上描了亮框），再选另一头；桥可以跨过陆地格",
+    faction: "选一个派系行动；对着格子的，也可以点地图上亮框的格子",
     pass: "",
     riverCity: "选隔着哪一格河：点地图上亮框的河流格，或者点下面的按钮",
     unlock: "花 1 个解锁拿掉哪个行动格上的叉（每回合 1 个，主行动之前）；桌面上盖着叉、亮起来的格也能直接点",
@@ -246,6 +248,17 @@ function KindOptions({ state, me, hexName, send, sendSeq, legal, kind, onMenu }:
                     {menuTargets(state, me, legal, kind).map((hex) => (
                         <button key={hex} type="button" className="btn btn-small" onClick={() => pickHex(hex)}>
                             {hexName(hex)}<small>{structureAt(hex)}</small>
+                        </button>
+                    ))}
+                </>
+            );
+        case "faction":
+            // 民间派系的专属行动：模块列出来的每种选法一个按钮。主行动做完以后，主行动的那几个会变灰
+            return (
+                <>
+                    {factionActionChoices(state, me).map((c) => (
+                        <button key={JSON.stringify(c.move)} type="button" className="btn btn-small" disabled={c.error !== null} title={c.error === null ? undefined : reasonText(c.error)} onClick={() => send(c.move)}>
+                            {c.hex === undefined ? c.label : `${c.label}（${hexName(c.hex)}）`}<small>{c.main ? "主行动" : "自由行动"}</small>
                         </button>
                     ))}
                 </>

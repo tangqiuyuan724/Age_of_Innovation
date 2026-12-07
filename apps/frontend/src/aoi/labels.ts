@@ -2,9 +2,10 @@
 // 派系、地形的中文名照中文版配件；学科的中文名还是暂定译名。
 import type {
     BonusTileId, BookActionId, BookColor, BuildingType, CityTileId, CompetencyId, ConversionId, Discipline, DraftCategory,
-    FactionId, FinalRoundScoreId, FuturistIncomeId, FuturistProfit30, FuturistProfit40, InnovationId, LibellasTileId, PalaceTileId, Phase, PowerActionId, RewardPackage, RuleError, SetupOptions,
+    FactionId, FinalRoundScoreId, FuturistIncomeId, FuturistProfit30, FuturistProfit40, InnovationId, LibellasTileId, OfficialFactionId, PalaceTileId, Phase, PowerActionId, RewardPackage, RuleError, SetupOptions,
     StructureType, Terrain,
 } from "@aoi/engine/aoi";
+import { factionModule } from "@aoi/engine/aoi";
 
 export const TERRAIN_NAME: Record<Terrain, string> = {
     desert: "沙漠", plains: "平原", swamp: "沼泽", lake: "湖泊",
@@ -72,8 +73,8 @@ export const PHASE_NAME: Record<Phase, string> = {
     scienceBonus: "科学奖励", ended: "游戏结束",
 };
 
-/** 派系的中文名：照中文版派系板块上印的名字 */
-const FACTION_NAME: Record<FactionId, string> = {
+/** 官方派系的中文名：照中文版派系板块上印的名字 */
+const FACTION_NAME: Record<OfficialFactionId, string> = {
     blessed: "圣者", felines: "猫人族", goblins: "哥布林", illusionists: "魔术师",
     inventors: "发明家", lizards: "蜥蜴", moles: "鼹鼠", monks: "僧侣",
     navigators: "航海家", omar: "奥马尔", philosophers: "哲学家", psychics: "通灵者",
@@ -105,8 +106,9 @@ export const FUTURIST_PROFIT_LABEL: Record<FuturistProfit30 | FuturistProfit40, 
     levels: { short: "任选学科一共前进 4 级", art: "futuristProfit40levels" },
 };
 
+/** 派系的名字：官方的查上面的表；登记的派系（民间派系）用它自己写的名字 */
 export function factionName(id: FactionId): string {
-    return FACTION_NAME[id];
+    return FACTION_NAME[id as OfficialFactionId] ?? factionModule(id)?.text.name ?? id;
 }
 
 /** 违规原因 → 中文提示（对应接口约定第 8 节） */
