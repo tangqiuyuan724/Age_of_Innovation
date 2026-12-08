@@ -314,6 +314,8 @@ body:has(.site) { margin: 0; max-width: none; padding: 0; background: #0B1018; }
 .community-pick:hover { background: rgba(255, 255, 255, .04); }
 .community-pick input { width: 16px; height: 16px; margin: 0; accent-color: var(--pick); cursor: pointer; }
 .community-pick b { font-size: 14px; }
+/* 自选官方派系去掉太多、不够摆时的那句提示 */
+.picks-short { margin: 0; padding: 6px 10px; border-radius: 8px; font-size: 12.5px; color: #FFE9E4; border: 1px solid var(--danger); background: rgba(110, 32, 24, .55); }
 
 /* "开局设置"标题和旁边的"开局设置说明"按钮；说明弹窗（ui/GameSetupForm.tsx 的 SetupHelp） */
 .panel-heading-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }

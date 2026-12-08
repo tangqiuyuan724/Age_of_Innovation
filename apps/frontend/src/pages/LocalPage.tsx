@@ -1,19 +1,11 @@
 import { useState } from "react";
 import type { SetupMode } from "@aoi/engine/aoi";
 import { Shell } from "../app/Shell.tsx";
-import { rulesToOptions } from "../aoi/FactionRulesField.tsx";
+import { factionShortage, rulesToOptions } from "../aoi/FactionRulesField.tsx";
 import { LocalPlay } from "../aoi/LocalPlay.tsx";
 import { clearNotice, hasSavedGame, resumeSavedGame, startFromMock, startLocalGame, useLocalGame } from "../aoi/localGame.ts";
-import type { StartMode } from "../net.ts";
-import { GameSetupForm, SetupHelp } from "../ui/GameSetupForm.tsx";
+import { GameSetupForm, SETUP_MODES, SetupHelp } from "../ui/GameSetupForm.tsx";
 import { isDefaultSetup, resetSetupPrefs, setSetupPrefs, useSetupPrefs } from "../ui/setupPrefs.ts";
-
-/** 三种开局方式在引擎里怎么写 */
-const SETUP_MODES: Record<StartMode, SetupMode> = {
-    sets: { kind: "sets" },
-    draft: { kind: "draft", order: "snake" },
-    draftAll: { kind: "draft", order: "snake", all: true },
-};
 
 /** #/local：还没开局是开始页（套在外壳里），开局以后是整张桌面 */
 export function LocalPage() {
@@ -31,6 +23,8 @@ function LocalStart() {
     const [seed, setSeed] = useState(() => `试玩-${Math.floor(Math.random() * 100000)}`);
     const [names, setNames] = useState(["", "", "", "", ""]);
     const saved = hasSavedGame();
+    // 自选官方派系去掉太多时，剩下的不够摆：不让开始
+    const shortage = factionShortage(rules, playerCount, SETUP_MODES[mode]);
 
     const start = () => {
         const finalNames = names.slice(0, playerCount).map((n, i) => n.trim() || `玩家${i + 1}`);
@@ -60,6 +54,7 @@ function LocalStart() {
                     <GameSetupForm
                         mapId={mapId} onMap={(v) => setSetupPrefs({ mapId: v })} mode={mode} onMode={(v) => setSetupPrefs({ mode: v })}
                         reverse={reverse} onReverse={(v) => setSetupPrefs({ reverse: v })} rules={rules} onRules={(v) => setSetupPrefs({ rules: v })}
+                        shortage={shortage}
                         playerCount={playerCount} onPlayerCount={(v) => setSetupPrefs({ playerCount: v })}
                         onReset={resetSetupPrefs} isDefault={isDefaultSetup(prefs, ["playerCount", "mapId", "mode", "reverse", "rules"])}
                     />
@@ -83,7 +78,9 @@ function LocalStart() {
                         <input className="field-input" value={seed} onChange={(e) => setSeed(e.target.value)} />
                     </label>
 
-                    <button type="button" className="ui-btn ui-btn-primary ui-btn-lg start-btn" onClick={start}>开始（{playerCount} 人）</button>
+                    <button type="button" className="ui-btn ui-btn-primary ui-btn-lg start-btn" disabled={shortage !== null} onClick={start}>
+                        {shortage !== null ? `派系不够：要 ${shortage.need} 个，随机池里只有 ${shortage.have} 个` : `开始（${playerCount} 人）`}
+                    </button>
                     <div className="local-more">
                         {saved && <button type="button" className="ui-btn" onClick={resumeSavedGame}>继续上次的试玩</button>}
                         <button type="button" className="ui-btn ui-btn-quiet" onClick={startFromMock}>从示例局面开始</button>

@@ -2,8 +2,10 @@
 // 服务器说了算：客户端只发"我想做什么"，服务器用引擎检查、执行，再把新局面发给所有人。
 import { randomUUID } from "node:crypto";
 import {
-    COMMUNITY_FACTION_ID, applyMove, createGame, factionModule, getLegalMoves, isSetupPlacement, pickRandomMove, toPublicState, validateMove, validateUndo,
-    type BotOption, type BotStrength, type FactionId, type GameEvent, type GameState, type Move, type RuleError, type Seat, type SetupMode, type SetupOptions,
+    ALL_FACTION_IDS, COMMUNITY_FACTION_ID, applyMove, createGame, factionModule, factionPoolOf, factionsNeeded, getLegalMoves, isSetupPlacement, pickRandomMove,
+    toPublicState, validateMove, validateUndo,
+    type BotOption, type BotStrength, type FactionId, type GameEvent, type GameState, type Move, type OfficialFactionId, type RuleError, type Seat, type SetupMode,
+    type SetupOptions,
 } from "@aoi/engine/aoi";
 import { Client, CloseCode, Room, validate, type Delayed } from "colyseus";
 import z from "zod";
@@ -73,6 +75,8 @@ const StartMessage = z.object({
     botSpeed: z.enum(["slow", "normal", "fast"]).optional(),
     /** 民间派系：这局和官方派系一起洗进随机池的派系编号（都要是服务器上登记过的）。不写或空的就是不用 */
     communityFactions: z.array(z.string().regex(COMMUNITY_FACTION_ID)).max(100).optional(),
+    /** 自选官方派系：这局不进随机池的官方派系。不写或空的就是都进 */
+    excludedFactions: z.array(z.enum(ALL_FACTION_IDS)).max(ALL_FACTION_IDS.length).optional(),
 });
 
 /** 房主加一个电脑：不用带什么 */
@@ -172,6 +176,15 @@ export class GameRoom extends Room<{ state: RoomMeta }> {
             // 民间派系：只认服务器上登记过的。有一个不认识就不开局（一般是服务器和网页的版本不一样）
             const community = [...new Set(msg.communityFactions ?? [])] as FactionId[];
             if (community.some((id) => factionModule(id) === undefined)) return ctx.reject("unknown-faction");
+            const base = SETUP_MODES[msg.setupMode];
+            const setupMode: SetupMode = base.kind === "draft" && msg.reverse === true ? { ...base, order: "reverseSnake" } : base;
+            // 不要的官方派系：只记这局池子里本来有的（没开扩展时，扩展的派系不用记），按官方的顺序排、不重复
+            const expansion = msg.expansion === true;
+            const off = new Set<string>(msg.excludedFactions ?? []);
+            const excluded = factionPoolOf({ expansion }).filter((id): id is OfficialFactionId => off.has(id));
+            // 去掉太多、剩下的不够这种开局方式摆：不开局
+            const pool = factionPoolOf({ expansion, excludedFactions: excluded, communityFactions: community });
+            if (pool.length < factionsNeeded({ playerCount: this.state.players.size, setupMode })) return ctx.reject("too-few-factions");
             this.state.botSpeed = msg.botSpeed ?? "normal";
 
             // 等人的时候有人走了，座位号会有空当（比如 0、2）。引擎要求座位号是 0、1、2……，重新排一遍
@@ -179,16 +192,16 @@ export class GameRoom extends Room<{ state: RoomMeta }> {
                 .sort((a, b) => a.seat - b.seat)
                 .forEach((player, i) => (player.seat = i));
 
-            const base = SETUP_MODES[msg.setupMode];
-            const setupMode: SetupMode = base.kind === "draft" && msg.reverse === true ? { ...base, order: "reverseSnake" } : base;
             // 界面上"DIY 平衡"只有一个开关：开了就是派系、创新板块（diyBalance）和别的板块（diyTiles）都用 DIY 版
             const diy = msg.diyBalance === true;
             // 开了开关的电脑写进开局设置（规则和电脑的挑法都看它）；一个都没开就不写
             const bots = this.botOptions();
             const options: SetupOptions = {
                 playerCount: this.state.players.size, mapId: msg.mapId ?? MAP_ID, setupMode,
-                enhanced: msg.enhanced === true, diyBalance: diy, diyTiles: diy, expansion: msg.expansion === true,
+                enhanced: msg.enhanced === true, diyBalance: diy, diyTiles: diy, expansion,
                 ...(bots.length > 0 ? { bots } : {}),
+                // 不要的官方派系：一个都没去掉就不写
+                ...(excluded.length > 0 ? { excludedFactions: excluded } : {}),
                 // 民间派系：一个都没勾就不写，这样的局和以前的一模一样
                 ...(community.length > 0 ? { communityFactions: community } : {}),
             };

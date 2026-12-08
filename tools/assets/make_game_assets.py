@@ -550,7 +550,8 @@ def make_planning_cards(save: Callable[[str, str, Image.Image], None], missing: 
     """找出截图里木头颜色的那一块（就是卡片），裁成同样大小，切掉圆角外面的背景"""
     import numpy as np
     for n, terrain in PLANNING_CARDS.items():
-        src = ROOT / "素材" / f"地形{n}.png"
+        # 以前放在 素材/ 下面，Images 挪进 素材 以后在 素材/Images/ 下面：两处都找
+        src = next((p for p in (ROOT / "素材" / f"地形{n}.png", SRC / f"地形{n}.png") if p.is_file()), SRC / f"地形{n}.png")
         if not src.is_file():
             missing.append(f"planningCard/{terrain}（素材/地形{n}.png）")
             continue

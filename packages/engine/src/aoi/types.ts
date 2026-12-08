@@ -5,7 +5,7 @@
 // 所有类型都必须能直接 JSON 序列化：不用 class、Map、Set、Date。
 // ============================================================
 
-export const CONTRACT_VERSION = 40; // 27、28 在分支 feat/bot-handicap 上（电脑的开关和强度）；39 在分支 feat/community-factions 上
+export const CONTRACT_VERSION = 41; // 27、28 在分支 feat/bot-handicap 上（电脑的开关和强度）；39 在分支 feat/community-factions 上
 
 // ---------- 基础 ----------
 
@@ -546,6 +546,11 @@ export interface SetupOptions {
     expansion?: boolean;
     /** 人机对战里开了开关的电脑（见 BotOption）。一个开关都没开的电脑不写在这里；都没有时不写这一项 */
     bots?: BotOption[];
+    /**
+     * 这局不要的官方派系：洗派系池之前先拿掉（setup.ts 的 factionPoolOf）。不写或空的就是都要。
+     * 这局池子里本来就没有的（没开扩展时的扩展派系）写了也没有影响
+     */
+    excludedFactions?: OfficialFactionId[];
     /** 这局和官方派系一起洗进随机池的派系（都要先登记，extension.ts）。不写或空的就是只用官方派系 */
     communityFactions?: FactionId[];
     /** 玩家自己做的派系的完整记录，开局时抄进来。引擎只存着，不读它 */

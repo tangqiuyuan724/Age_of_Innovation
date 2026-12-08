@@ -1,8 +1,10 @@
 import { describe, it, expect } from "vitest";
 import {
-    PLANNING_IDS, applyDraftPick, applyInitialWorkshop, applyPickSet, createGame, draftOptions, draftOrder,
-    initialWorkshopOrder, pickSetOrder, validateDraftPick, validateInitialWorkshop, validatePickSet,
-    type DraftItem, type GameState, type HexId, type SetupOptions, type SetupSet, type Terrain,
+    ALL_FACTION_IDS, EXPANSION_FACTION_IDS, FACTION_IDS, PLANNING_IDS,
+    applyDraftPick, applyInitialWorkshop, applyMove, applyPickSet, createGame, draftOptions, draftOrder,
+    factionPoolOf, factionsNeeded, getLegalMoves, initialWorkshopOrder, invariantErrors, pickRandomMove, pickSetOrder,
+    validateDraftPick, validateInitialWorkshop, validatePickSet,
+    type DraftItem, type FactionId, type GameState, type HexId, type OfficialFactionId, type SetupMode, type SetupOptions, type SetupSet, type Terrain,
 } from "../../src/aoi/index.ts";
 
 const OPTIONS: SetupOptions = { playerCount: 3, mapId: "aoi-base", setupMode: { kind: "sets" } };
@@ -388,4 +390,103 @@ describe("轮抽开局：拿完之后", () => {
         expect(end.round).toBe(1);
         expect(end.phase).toBe("income");
     });
+});
+
+// ---------- 不要的官方派系（excludedFactions） ----------
+
+describe("开局：去掉几个官方派系（excludedFactions）", () => {
+    const SETS: SetupMode = { kind: "sets" };
+    const DRAFT: SetupMode = { kind: "draft", order: "snake" };
+    const ALL: SetupMode = { kind: "draft", order: "snake", all: true };
+    const options = (setupMode: SetupMode, extra: Partial<SetupOptions> = {}): SetupOptions => ({ playerCount: 3, mapId: "aoi-base", setupMode, ...extra });
+    /** 这局摆出来能选的派系 */
+    const laid = (game: GameState): FactionId[] => game.board.draft?.faction ?? game.board.setupSets.map((s) => s.faction);
+    const OFF: OfficialFactionId[] = ["goblins", "monks", "omar"];
+
+    it("不写、写成空的：开出来的局和以前一模一样（三种开局方式，开不开扩展）", () => {
+        for (const mode of [SETS, DRAFT, ALL]) {
+            for (const expansion of [false, true]) {
+                const before = createGame(options(mode, expansion ? { expansion } : {}), "same");
+                const empty = createGame(options(mode, { ...(expansion ? { expansion } : {}), excludedFactions: [] }), "same");
+                expect(empty).toEqual({ ...before, options: { ...before.options, excludedFactions: [] } });
+            }
+        }
+    });
+    it("全摆轮抽：摆出来的就是官方派系去掉这几个，顺序不变", () => {
+        const rest = FACTION_IDS.filter((id) => !OFF.includes(id));
+        expect(createGame(options(ALL, { excludedFactions: OFF }), "x").board.draft!.faction).toEqual(rest);
+        // 开了扩展：扩展的派系也能去掉
+        const game = createGame(options(ALL, { expansion: true, excludedFactions: [...OFF, "futurists", "libellas"] }), "x");
+        expect(game.board.draft!.faction).toEqual([...rest, ...EXPANSION_FACTION_IDS.filter((id) => id !== "futurists" && id !== "libellas")]);
+    });
+    it("固定组合、轮抽：换 40 个种子，去掉的一次都不出现，别的都还抽得到", () => {
+        for (const mode of [SETS, DRAFT]) {
+            const seen = new Set<FactionId>();
+            for (let i = 0; i < 40; i++) for (const id of laid(createGame(options(mode, { excludedFactions: OFF }), `off-${i}`))) seen.add(id);
+            expect([...seen].sort()).toEqual(FACTION_IDS.filter((id) => !OFF.includes(id)).sort());
+        }
+    });
+    it("摆出来的派系不重复，个数和以前一样（固定组合 7 个，轮抽人数 + 1 个）", () => {
+        const sets = laid(createGame(options(SETS, { excludedFactions: OFF }), "n"));
+        expect(sets).toHaveLength(PLANNING_IDS.length);
+        expect(new Set(sets).size).toBe(sets.length);
+        const draft = laid(createGame(options(DRAFT, { excludedFactions: OFF }), "n"));
+        expect(draft).toHaveLength(4);
+        expect(new Set(draft).size).toBe(4);
+    });
+    it("去掉的是这局池子里本来就没有的（没开扩展时的扩展派系）：摆出来的和不去掉时一样", () => {
+        for (const mode of [SETS, DRAFT, ALL]) {
+            const before = createGame(options(mode), "same");
+            const after = createGame(options(mode, { excludedFactions: ["aristocrats", "futurists"] }), "same");
+            expect(after).toEqual({ ...before, options: { ...before.options, excludedFactions: ["aristocrats", "futurists"] } });
+        }
+    });
+    it("factionPoolOf：官方的去掉不要的，再接上勾了的登记派系（重复的只算一次）", () => {
+        expect(factionPoolOf({})).toEqual(FACTION_IDS);
+        expect(factionPoolOf({ expansion: true })).toEqual(ALL_FACTION_IDS);
+        expect(factionPoolOf({ excludedFactions: ["blessed"], communityFactions: ["c-b", "c-a", "c-b"] }))
+            .toEqual([...FACTION_IDS.filter((id) => id !== "blessed"), "c-b", "c-a"]);
+        // 登记的派系不归这一项管
+        expect(factionPoolOf({ excludedFactions: ["c-a" as OfficialFactionId], communityFactions: ["c-a"] })).toContain("c-a");
+    });
+    it("factionsNeeded：固定组合 7 个；轮抽人数 + 1 个；全摆轮抽人数个", () => {
+        for (const playerCount of [2, 3, 4, 5]) {
+            expect(factionsNeeded({ playerCount, setupMode: SETS })).toBe(7);
+            expect(factionsNeeded({ playerCount, setupMode: DRAFT })).toBe(playerCount + 1);
+            expect(factionsNeeded({ playerCount, setupMode: { kind: "draft", order: "reverseSnake" } })).toBe(playerCount + 1);
+            expect(factionsNeeded({ playerCount, setupMode: ALL })).toBe(playerCount);
+        }
+    });
+    it("去掉太多、不够摆：开不了局；刚好够就能开", () => {
+        const keep = (n: number): OfficialFactionId[] => FACTION_IDS.slice(n); // 只留前 n 个
+        // 固定组合要 7 个
+        expect(laid(createGame(options(SETS, { excludedFactions: keep(7) }), "x")).sort()).toEqual(FACTION_IDS.slice(0, 7).slice().sort());
+        expect(() => createGame(options(SETS, { excludedFactions: keep(6) }), "x")).toThrow("派系不够");
+        // 3 人轮抽要 4 个
+        expect(laid(createGame(options(DRAFT, { excludedFactions: keep(4) }), "x"))).toHaveLength(4);
+        expect(() => createGame(options(DRAFT, { excludedFactions: keep(3) }), "x")).toThrow("派系不够");
+        // 3 人全摆轮抽要 3 个
+        expect(laid(createGame(options(ALL, { excludedFactions: keep(3) }), "x"))).toEqual(FACTION_IDS.slice(0, 3));
+        expect(() => createGame(options(ALL, { excludedFactions: keep(2) }), "x")).toThrow("派系不够");
+        // 官方的全去掉
+        expect(() => createGame(options(ALL, { expansion: true, excludedFactions: [...ALL_FACTION_IDS] }), "x")).toThrow("派系不够");
+    });
+    it("去掉几个以后照常打完一整局（三种开局方式各一局）", () => {
+        for (const [i, mode] of [SETS, DRAFT, ALL].entries()) {
+            let state = createGame(options(mode, { playerCount: 2 + i, expansion: i === 2, excludedFactions: OFF }), `off-game-${i}`);
+            let seed = 17 + i;
+            const random = () => {
+                seed = (seed * 1103515245 + 12345) % 2147483648;
+                return seed / 2147483648;
+            };
+            for (let steps = 0; state.phase !== "ended"; steps++) {
+                expect(steps).toBeLessThan(3000);
+                const seat = state.pending[0]?.seat ?? state.turn!.seat;
+                state = applyMove(state, seat, pickRandomMove(state, getLegalMoves(state, seat), random)).state;
+                expect(invariantErrors(state)).toEqual([]);
+            }
+            expect(state.players.map((p) => p.faction).some((id) => OFF.includes(id as OfficialFactionId))).toBe(false);
+            expect(state.finalScores).toHaveLength(2 + i);
+        }
+    }, 60_000);
 });

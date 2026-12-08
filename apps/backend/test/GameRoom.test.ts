@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import { ColyseusTestServer, boot } from "@colyseus/testing";
-import { getLegalMoves, isSetupPlacement, type GameState, type Move, type Seat } from "@aoi/engine/aoi";
+import { ALL_FACTION_IDS, getLegalMoves, isSetupPlacement, type GameState, type Move, type OfficialFactionId, type Seat } from "@aoi/engine/aoi";
 import { matchMaker } from "colyseus";
 import appConfig from "../src/app.config.js";
 import { GameRoom, SEAT_TAKEN, type Snapshot, type SyncReply, type Undone } from "../src/rooms/GameRoom.js";
@@ -142,6 +142,60 @@ describe("GameRoom", () => {
         await expect(third.clients[0].request("start", { setupMode: "sets", communityFactions: ["goblins"] })).rejects.toThrow();
         await third.clients[0].request("start", { setupMode: "sets" }); // 被拒绝以后还能照常开局
     });
+
+    it("自选官方派系：去掉的写进开局设置、不进随机池；一个都没去掉就不写；去掉太多不开局", async () => {
+        const first = await roomWith("Alice", "Bob");
+        // 重复的、这局池子里本来就没有的（没开扩展时的贵族）都不记；顺序照官方的
+        await first.clients[0].request("start", { setupMode: "draftAll", excludedFactions: ["omar", "goblins", "aristocrats", "omar"] });
+        const on = (await first.clients[0].request("sync")).state!;
+        expect(on.options.excludedFactions).toEqual(["goblins", "omar"]);
+        expect(on.board.draft!.faction).toHaveLength(10);
+        expect(on.board.draft!.faction.some((id) => id === "goblins" || id === "omar")).toBe(false);
+        expect(store.load(first.room.roomId)!.options.excludedFactions).toEqual(["goblins", "omar"]);
+
+        const second = await roomWith("Carol", "Dave");
+        await second.clients[0].request("start", { setupMode: "draftAll", excludedFactions: [] });
+        const off = (await second.clients[0].request("sync")).state!;
+        expect("excludedFactions" in off.options).toBe(false);
+        expect(off.board.draft!.faction).toHaveLength(12);
+
+        // 2 人局：固定组合要 7 个派系，轮抽 3 个，全摆轮抽 2 个
+        const keep = (n: number) => ALL_FACTION_IDS.slice(n);
+        const third = await roomWith("Erin", "Frank");
+        await expect(third.clients[0].request("start", { setupMode: "sets", excludedFactions: keep(6) })).rejects.toMatchObject({ reason: "too-few-factions" });
+        await expect(third.clients[0].request("start", { setupMode: "draft", excludedFactions: keep(2) })).rejects.toMatchObject({ reason: "too-few-factions" });
+        await expect(third.clients[0].request("start", { setupMode: "draftAll", excludedFactions: keep(1) })).rejects.toMatchObject({ reason: "too-few-factions" });
+        // 不是官方派系的编号：格式检查就挡掉了
+        await expect(third.clients[0].request("start", { setupMode: "sets", excludedFactions: ["c-lava"] as never })).rejects.toThrow();
+        expect(third.room.state.phase).toBe("waiting");
+        // 官方的去掉到只剩 1 个，勾上 2 个民间派系：2 人全摆轮抽够了
+        await third.clients[0].request("start", { setupMode: "draftAll", excludedFactions: keep(1), communityFactions: ["c-lava", "c-bison"] });
+        expect((await third.clients[0].request("sync")).state!.board.draft!.faction).toEqual(["blessed", "c-lava", "c-bison"]);
+    });
+
+    it("自选官方派系：去掉几个，三个人打完一整局，存档能重放出一样的结果", async () => {
+        const { room, clients } = await roomWith("Alice", "Bob", "Carol");
+        const code = room.roomId;
+        const gone: OfficialFactionId[] = ["blessed", "felines", "goblins", "illusionists", "inventors"];
+        await clients[0].request("start", { setupMode: "sets", excludedFactions: gone });
+        const bySeat = new Map(clients.map((c) => [room.state.players.get(c.sessionId)!.seat, c]));
+        const random = randomFrom(23);
+        let state = (await clients[0].request("sync")).state!;
+        // 固定组合 7 组，剩下的正好 7 个派系
+        expect(state.board.setupSets.map((s) => s.faction).sort()).toEqual(ALL_FACTION_IDS.slice(5, 12).slice().sort());
+        for (let i = 0; state.phase !== "ended"; i++) {
+            const seat = actingSeat(state);
+            await bySeat.get(seat)!.request("move", { move: pick(state, getLegalMoves(state, seat), random), version: state.version });
+            state = (await clients[0].request("sync")).state!;
+            expect(i).toBeLessThan(5000);
+        }
+        expect(state.players.some((p) => (gone as string[]).includes(p.faction))).toBe(false);
+        // 存档里记着去掉了哪几个；照着重放出来的局面和房间里的一样
+        const saved = store.load(code)!;
+        expect(saved.options.excludedFactions).toEqual(gone);
+        expect(replay(saved).state.finalScores).toEqual(state.finalScores);
+        expect(replay(saved).state.players.map((p) => p.faction)).toEqual(state.players.map((p) => p.faction));
+    }, 120_000);
 
     it("民间派系：三个人打完一整局，存档能照着指令重放出一样的结果", async () => {
         const { room, clients } = await roomWith("Alice", "Bob", "Carol");

@@ -2,8 +2,9 @@
 // 联机房间的房主、本地试玩的开始页都用这一块。
 // 选项旁边不写说明：每个选项是什么意思，都放在"开局设置说明"弹窗里（SetupHelp，放在"开局设置"标题旁边）
 import { useRef } from "react";
+import type { SetupMode } from "@aoi/engine/aoi";
 import type { StartMode } from "../net.ts";
-import { FactionRulesField, rulesHelp, type FactionRules, type HelpSection } from "../aoi/FactionRulesField.tsx";
+import { FactionRulesField, rulesHelp, type FactionRules, type FactionShortage, type HelpSection } from "../aoi/FactionRulesField.tsx";
 
 export type { HelpSection };
 
@@ -19,6 +20,13 @@ const MODES: { id: StartMode; name: string; text: string }[] = [
     { id: "draft", name: "轮抽", text: "4 类东西分开摆：规划板随机拿掉 1 块摆 6 块，别的每类比人数多几个，蛇形顺序轮流拿" },
     { id: "draftAll", name: "全摆轮抽", text: "所有规划板、派系、回合奖励板块、宫殿板块都摆出来，蛇形顺序轮流拿" },
 ];
+
+/** 三种开局方式在引擎里怎么写（逆序选择另算：本地试玩的 LocalPage、服务器的 GameRoom 各自换顺序） */
+export const SETUP_MODES: Record<StartMode, SetupMode> = {
+    sets: { kind: "sets" },
+    draft: { kind: "draft", order: "snake" },
+    draftAll: { kind: "draft", order: "snake", all: true },
+};
 
 const REVERSE_TEXT = "选了轮抽、全摆轮抽才有。后手玩家先拿：行动顺序最后的人第一个拿，再蛇形往回。不开就是起始玩家先拿。固定组合本来就是行动顺序倒过来选";
 
@@ -81,6 +89,8 @@ interface Props {
     onReverse: (reverse: boolean) => void;
     rules: FactionRules;
     onRules: (rules: FactionRules) => void;
+    /** 派系不够摆时（aoi/FactionRulesField.tsx 的 factionShortage）传进来，在官方派系的名单下面提示；够就不传或传 null */
+    shortage?: FactionShortage | null;
     /** 不传就不显示人数 */
     playerCount?: number;
     onPlayerCount?: (n: number) => void;
@@ -89,7 +99,7 @@ interface Props {
     isDefault?: boolean;
 }
 
-export function GameSetupForm({ mapId, onMap, mode, onMode, reverse, onReverse, rules, onRules, playerCount, onPlayerCount, onReset, isDefault }: Props) {
+export function GameSetupForm({ mapId, onMap, mode, onMode, reverse, onReverse, rules, onRules, shortage, playerCount, onPlayerCount, onReset, isDefault }: Props) {
     return (
         <div className="setup-form">
             {playerCount !== undefined && onPlayerCount && (
@@ -135,7 +145,7 @@ export function GameSetupForm({ mapId, onMap, mode, onMode, reverse, onReverse, 
                 </div>
             </section>
             <section>
-                <FactionRulesField value={rules} onChange={onRules} />
+                <FactionRulesField value={rules} onChange={onRules} shortage={shortage} />
             </section>
             {onReset && !isDefault && (
                 <p className="setup-prefs">

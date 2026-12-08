@@ -7,8 +7,8 @@ import {
     addBot, clearError, joinRoom, leaveRoom, recentSeats, rejoinRoom, removeBot, setBot, startGame, useOnline, type BotSpeed, type BotStrength, type StartMode,
 } from "../net.ts";
 import { BOT_ACTIONS_PER_ROUND } from "@aoi/engine/aoi";
-import { GameSetupForm, SetupHelp } from "../ui/GameSetupForm.tsx";
-import { communityPicks } from "../aoi/FactionRulesField.tsx";
+import { GameSetupForm, SETUP_MODES, SetupHelp } from "../ui/GameSetupForm.tsx";
+import { communityPicks, excludedPicks, factionShortage } from "../aoi/FactionRulesField.tsx";
 import { isDefaultSetup, resetSetupPrefs, setSetupPrefs, useSetupPrefs } from "../ui/setupPrefs.ts";
 
 /** 一个房间最多几个人（和服务器 GameRoom 的 maxClients 一样） */
@@ -114,6 +114,8 @@ function WaitingRoom() {
     const seats = Object.entries(meta.players).sort(([, a], [, b]) => a.seat - b.seat);
     const isHost = meta.hostSessionId === room.sessionId;
     const botCount = seats.filter(([, p]) => p.bot).length;
+    // 自选官方派系去掉太多时，剩下的不够摆：不让开始（服务器也会挡，GameRoom.ts 的 too-few-factions）
+    const shortage = factionShortage(rules, Math.max(2, seats.length), SETUP_MODES[mode]);
     const link = `${location.origin}${location.pathname}${href({ name: "room", code: room.roomId })}`;
 
     const copy = async () => {
@@ -213,6 +215,7 @@ function WaitingRoom() {
                         <GameSetupForm
                             mapId={mapId} onMap={(v) => setSetupPrefs({ mapId: v })} mode={mode} onMode={(v) => setSetupPrefs({ mode: v })}
                             reverse={reverse} onReverse={(v) => setSetupPrefs({ reverse: v })} rules={rules} onRules={(v) => setSetupPrefs({ rules: v })}
+                            shortage={shortage}
                             onReset={resetSetupPrefs} isDefault={isDefaultSetup(prefs, ["mapId", "mode", "reverse", "rules", "botSpeed"])}
                         />
                         {botCount > 0 && (
@@ -228,10 +231,12 @@ function WaitingRoom() {
                             </section>
                         )}
                         <button
-                            type="button" className="ui-btn ui-btn-primary ui-btn-lg start-btn" disabled={seats.length < 2}
-                            onClick={() => void startGame(mode, rules, reverse, botSpeed, mapId, communityPicks(rules))}
+                            type="button" className="ui-btn ui-btn-primary ui-btn-lg start-btn" disabled={seats.length < 2 || shortage !== null}
+                            onClick={() => void startGame(mode, rules, reverse, botSpeed, mapId, communityPicks(rules), excludedPicks(rules))}
                         >
-                            {seats.length < 2 ? "至少 2 个座位才能开始（可以加电脑）" : `开始游戏（${seats.length} 人${botCount > 0 ? `，其中 ${botCount} 个电脑` : ""}）`}
+                            {seats.length < 2 ? "至少 2 个座位才能开始（可以加电脑）"
+                                : shortage !== null ? `派系不够：要 ${shortage.need} 个，随机池里只有 ${shortage.have} 个`
+                                : `开始游戏（${seats.length} 人${botCount > 0 ? `，其中 ${botCount} 个电脑` : ""}）`}
                         </button>
                     </>
                 ) : (

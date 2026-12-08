@@ -32,6 +32,25 @@ import {
 } from "./types.js";
 
 /**
+ * 这局的派系随机池：官方派系（开了扩展再加上扩展的）去掉 excludedFactions 里的，后面接上勾了的登记派系。
+ * 顺序不能变：同一个种子开出来的局要和以前一样（一个都不去掉时，池子和以前一模一样）
+ */
+export function factionPoolOf(options: Pick<SetupOptions, "expansion" | "excludedFactions" | "communityFactions">): FactionId[] {
+    const excluded = options.excludedFactions ?? [];
+    const official = [...FACTION_IDS, ...(options.expansion === true ? EXPANSION_FACTION_IDS : [])];
+    return [...official.filter((id) => !excluded.includes(id)), ...new Set(options.communityFactions ?? [])];
+}
+
+/**
+ * 这种开局方式，随机池里至少要有几个派系：
+ * 固定组合 7 组各配 1 个；轮抽摆"人数 + 1"个；全摆轮抽全都摆出来，每人拿得到 1 个就行
+ */
+export function factionsNeeded(options: Pick<SetupOptions, "playerCount" | "setupMode">): number {
+    if (options.setupMode.kind === "sets") return PLANNING_IDS.length;
+    return options.playerCount + (options.setupMode.all === true ? 0 : DRAFT_EXTRA.faction);
+}
+
+/**
  * 开一局新游戏。只有服务端调用；同一个 seed 永远得到同一局。
  * 人数或地图不对时直接抛错：这是服务端代码写错了，不是玩家操作的问题。
  */
@@ -59,9 +78,12 @@ export function createGame(options: SetupOptions, seed: string): GameState {
     const expansion = options.expansion === true;
     const otherPalaces = [...PALACE_TILE_IDS, ...(expansion ? EXPANSION_PALACE_TILE_IDS : [])].filter((id) => id !== PALACE_TILE_ALWAYS);
     // 登记的派系（M7-1）：这局勾了的接在官方派系后面一起洗；一个都没勾时和以前一模一样
-    const community = [...new Set(options.communityFactions ?? [])];
-    for (const id of community) if (factionModule(id) === undefined) throw new Error(`这局要用的派系没有登记：${id}`);
-    const factionPool: readonly FactionId[] = [...FACTION_IDS, ...(expansion ? EXPANSION_FACTION_IDS : []), ...community];
+    for (const id of new Set(options.communityFactions ?? [])) if (factionModule(id) === undefined) throw new Error(`这局要用的派系没有登记：${id}`);
+    const factionPool = factionPoolOf(options);
+    // 去掉的官方派系太多时（excludedFactions）不够摆。只用官方派系、一个都不去掉时永远够
+    if (factionPool.length < factionsNeeded(options)) {
+        throw new Error(`派系不够：这种开局方式要 ${factionsNeeded(options)} 个，随机池里只有 ${factionPool.length} 个`);
+    }
     const bonusPool = expansion ? [...BONUS_TILE_IDS, ...EXPANSION_BONUS_TILE_IDS] : BONUS_TILE_IDS;
     let setupSets: SetupSet[] = [];
     let draft: DraftPool | null = null;
