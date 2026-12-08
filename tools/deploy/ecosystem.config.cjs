@@ -15,6 +15,9 @@ module.exports = {
             env: {
                 NODE_ENV: "production",
                 PORT: "2567",
+                // 派系工坊能不能保存（还有传图、收录、删除）。不写就是关着，派系工坊只能试玩；
+                // 要打开就把下面这行前面的 // 去掉，再跑一次 deploy.sh
+                // AOI_FACTION_WRITES: "1",
             },
             // 日志每行前面加上时间（服务器时区是北京时间）
             log_date_format: "YYYY-MM-DD HH:mm:ss",

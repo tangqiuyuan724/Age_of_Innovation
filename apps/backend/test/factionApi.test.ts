@@ -8,7 +8,7 @@ import type { Server } from "node:http";
 import express from "express";
 import { emptyRecord, recordId, type FactionRecord } from "@aoi/community";
 import {
-    FACTION_LIMITS, factionRoutes, isLocalAddress,
+    FACTION_LIMITS, WRITES_OFF_MESSAGE, factionRoutes, factionWritesOn, isLocalAddress,
     type FactionEntry, type FactionLimits, type FactionList, type FactionLog, type FactionLogItem,
 } from "../src/factionApi.js";
 import { GameStore } from "../src/rooms/store.js";
@@ -27,10 +27,10 @@ let server: Server | null = null;
 afterEach(() => new Promise<void>((resolve) => (server === null ? resolve() : server.close(() => resolve()))));
 
 /** 开一个小服务，返回几个像浏览器一样发请求的函数 */
-async function serve(limits: Partial<FactionLimits> = {}, guard = false) {
+async function serve(limits: Partial<FactionLimits> = {}, guard = false, writable = true) {
     const db = new GameStore(":memory:");
     const app = express();
-    factionRoutes(app, db, { ...FACTION_LIMITS, ...limits }, guard);
+    factionRoutes(app, db, { ...FACTION_LIMITS, ...limits }, guard, writable);
     server = await new Promise<Server>((resolve) => { const s = app.listen(0, "127.0.0.1", () => resolve(s)); });
     const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     const call = async (method: string, path: string, body?: unknown, extraHeaders: Record<string, string> = {}) => {
@@ -48,7 +48,7 @@ async function serve(limits: Partial<FactionLimits> = {}, guard = false) {
 describe("自制派系接口：保存和读取", () => {
     it("保存一份记录：编号由服务器照内容算；名单、单份都读得到", async () => {
         const { call, save } = await serve();
-        expect((await call("GET", "/factions")).data).toEqual({ factions: [] });
+        expect((await call("GET", "/factions")).data).toEqual({ factions: [], writable: true });
         const rec = record("沙漠商队");
         const saved = await save(rec, { author: "  秋源  " });
         expect(saved.status).toBe(200);
@@ -299,5 +299,42 @@ describe("小工具", () => {
     it("isLocalAddress：只认本机", () => {
         for (const a of ["127.0.0.1", "::1", "::ffff:127.0.0.1"]) expect(isLocalAddress(a), a).toBe(true);
         for (const a of ["47.83.150.114", "192.168.1.5", "::ffff:10.0.0.2", "", undefined]) expect(isLocalAddress(a), String(a)).toBe(false);
+    });
+});
+
+describe("自制派系接口：只能试玩（关掉写）", () => {
+    it("开发、测试时开着；部署以后默认关着，AOI_FACTION_WRITES=1 才打开", () => {
+        expect(factionWritesOn({})).toBe(true);
+        expect(factionWritesOn({ NODE_ENV: "development" })).toBe(true);
+        expect(factionWritesOn({ NODE_ENV: "production" })).toBe(false);
+        expect(factionWritesOn({ NODE_ENV: "production", AOI_FACTION_WRITES: "1" })).toBe(true);
+        expect(factionWritesOn({ NODE_ENV: "production", AOI_FACTION_WRITES: "0" })).toBe(false);
+        expect(factionWritesOn({ NODE_ENV: "production", AOI_FACTION_WRITES: "true" })).toBe(false);
+    });
+    it("关着时：保存、传图、收录、删除都回绝，什么都不改；读名单、读图、读修改记录照常，名单里说明关着", async () => {
+        const { db, base, call, save } = await serve({}, false, false);
+        // 服务器上本来就有的一份（比如以前存的）
+        db.saveArt(`${sha(PNG)}.png`, PNG);
+        db.saveFaction("u-1234567890abcdef", record("甲", { art: { board: `${sha(PNG)}.png`, avatar: { x: 0.5, y: 0.5 } } }), "秋源");
+        db.logFaction({ action: "create", by: "秋源", factionId: "u-1234567890abcdef", name: "甲", record: record("甲") });
+
+        for (const res of [
+            await save(record("乙"), { author: "秋源" }),
+            await call("PUT", "/faction-art", WEBP),
+            await call("POST", "/factions/u-1234567890abcdef/adopt", { adopted: true, by: "秋源" }),
+            await call("DELETE", "/factions/u-1234567890abcdef?by=秋源"),
+        ]) expect(res).toMatchObject({ status: 403, data: { error: WRITES_OFF_MESSAGE } });
+        expect(db.countFactions()).toBe(1);
+        expect(db.countArt()).toBe(1);
+        expect(db.getFaction("u-1234567890abcdef")?.adopted).toBe(false);
+        expect(db.listFactionLog(10)).toHaveLength(1);
+
+        const list = await call("GET", "/factions");
+        expect(list.status).toBe(200);
+        expect(list.data.writable).toBe(false);
+        expect((list.data.factions as unknown[]).length).toBe(1);
+        expect((await call("GET", "/factions/u-1234567890abcdef")).status).toBe(200);
+        expect((await call("GET", "/factions/log")).status).toBe(200);
+        expect((await fetch(`${base}/faction-art/${sha(PNG)}.png`)).status).toBe(200);
     });
 });

@@ -173,9 +173,11 @@ interface CustomStore {
     loading: boolean;
     /** 上一次没拿到的原因；拿到了是 null */
     error: string | null;
+    /** 服务器让不让保存、收录、删除（部署以后默认不让，派系工坊只能试玩）。还没问到、问不到时当作不让 */
+    writable: boolean;
 }
 
-export const useCustomFactions = create<CustomStore>(() => ({ entries: [], loaded: false, loading: false, error: null }));
+export const useCustomFactions = create<CustomStore>(() => ({ entries: [], loaded: false, loading: false, error: null, writable: false }));
 
 /**
  * 向服务器要一次名单，拿到的派系都登记上（开局设置里才看得到名字）。已经在要了就不再要。
@@ -186,7 +188,7 @@ export async function loadCustomFactions(): Promise<void> {
     useCustomFactions.setState({ loading: true });
     const reply = await call<FactionList>("GET", "/factions");
     if (!reply.ok) {
-        useCustomFactions.setState({ loaded: true, loading: false, error: reply.message });
+        useCustomFactions.setState({ loaded: true, loading: false, error: reply.message, writable: false });
         return;
     }
     const entries = reply.data.factions.filter((f) => {
@@ -197,7 +199,7 @@ export async function loadCustomFactions(): Promise<void> {
             return false;
         }
     });
-    useCustomFactions.setState({ entries, loaded: true, loading: false, error: null });
+    useCustomFactions.setState({ entries, loaded: true, loading: false, error: null, writable: reply.data.writable === true });
 }
 
 /** 这几个编号对应的记录（本地试玩开局时抄进开局设置当快照）。名单里没有的跳过 */

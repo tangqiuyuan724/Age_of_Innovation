@@ -56,7 +56,20 @@ export interface FactionEntry {
 
 export interface FactionList {
     factions: FactionEntry[];
+    /** 能不能保存、传图、收录、删除（见 factionWritesOn）。关着时派系工坊只能试玩 */
+    writable: boolean;
 }
+
+/**
+ * 派系工坊能不能往服务器上写（保存、传图、收录、删除）。读名单、读图、读修改记录不受影响。
+ * 开发、测试时一直开着；部署以后（NODE_ENV=production）默认关着，派系工坊只能试玩，
+ * 要打开就在 tools/deploy/ecosystem.config.cjs 的 env 里加 AOI_FACTION_WRITES: "1"，再部署一次
+ */
+export function factionWritesOn(env: NodeJS.ProcessEnv = process.env): boolean {
+    return env.NODE_ENV !== "production" || env.AOI_FACTION_WRITES === "1";
+}
+
+export const WRITES_OFF_MESSAGE = "派系工坊现在只能试玩：服务器上暂时关掉了保存、收录、删除";
 
 /** 修改记录里的一条（时间是 ISO 格式）。名单里不带 record，单独读一条时才有 */
 export type FactionLogItem = Omit<FactionLogEntry, "record"> & { record?: FactionRecord };
@@ -104,10 +117,12 @@ export const SITE_USER_HEADER = "x-site-user";
 
 /**
  * 把接口挂到 express 上。db、limits 只有测试会传别的。
- * guard：要不要守"本机来的、带着过了网站密码的记号"这一道。部署以后守，开发和测试时不守
+ * guard：要不要守"本机来的、带着过了网站密码的记号"这一道。部署以后守，开发和测试时不守。
+ * writable：能不能保存、传图、收录、删除（见 factionWritesOn）
  */
 export function factionRoutes(
     app: Application, db: GameStore = defaultStore, limits: FactionLimits = FACTION_LIMITS, guard: boolean = process.env.NODE_ENV === "production",
+    writable: boolean = factionWritesOn(),
 ) {
     const api = express.Router();
     const siteOnly: RequestHandler = (req, res, next) => {
@@ -118,6 +133,8 @@ export function factionRoutes(
         next();
     };
     api.use(["/factions", "/faction-art"], siteOnly);
+    /** 往服务器上写的接口先过这一道：关着就直接回绝（放在读请求体之前，传上来的图也不收） */
+    const writeOnly: RequestHandler = (_req, res, next) => (writable ? next() : fail(res, 403, WRITES_OFF_MESSAGE));
     const json = express.json({ limit: "64kb" });
     /** 谁做的：请求里报上来的名字（请求体的 by 或 author，或者地址后面的 ?by=），最多留 12 个字 */
     const actor = (req: Request): string => {
@@ -141,7 +158,7 @@ export function factionRoutes(
     });
 
     api.get("/factions", (_req, res) => {
-        const list: FactionList = { factions: db.listFactions().map(entry) };
+        const list: FactionList = { factions: db.listFactions().map(entry), writable };
         res.json(list);
     });
 
@@ -160,7 +177,7 @@ export function factionRoutes(
         res.type(artMime(file)).send(Buffer.from(data));
     });
 
-    api.post("/factions", json, (req: Request, res) => {
+    api.post("/factions", writeOnly, json, (req: Request, res) => {
         const body = (req.body ?? {}) as { record?: unknown; author?: unknown; replaces?: unknown };
         const problems = validateRecord(body.record);
         if (problems.length > 0) return fail(res, 400, "派系记录不合法", problems);
@@ -179,7 +196,7 @@ export function factionRoutes(
         res.json(entry(db.getFaction(id)!));
     });
 
-    api.put("/faction-art", express.raw({ type: () => true, limit: limits.artBytes }), (req: Request, res) => {
+    api.put("/faction-art", writeOnly, express.raw({ type: () => true, limit: limits.artBytes }), (req: Request, res) => {
         const data: unknown = req.body;
         if (!Buffer.isBuffer(data) || data.length === 0) return fail(res, 400, "没有收到图");
         const kind = artKind(data);
@@ -190,7 +207,7 @@ export function factionRoutes(
         res.json({ file });
     });
 
-    api.post("/factions/:id/adopt", json, (req: Request, res) => {
+    api.post("/factions/:id/adopt", writeOnly, json, (req: Request, res) => {
         const adopted = (req.body as { adopted?: unknown } | undefined)?.adopted;
         if (typeof adopted !== "boolean") return fail(res, 400, "要写明收录（true）还是取消收录（false）");
         const id = String(req.params.id);
@@ -200,7 +217,7 @@ export function factionRoutes(
         res.json(entry(db.getFaction(id)!));
     });
 
-    api.delete("/factions/:id", (req, res) => {
+    api.delete("/factions/:id", writeOnly, (req, res) => {
         const id = String(req.params.id);
         const before = db.getFaction(id);
         const removed = db.deleteFaction(id);
