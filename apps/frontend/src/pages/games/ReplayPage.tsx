@@ -1,6 +1,7 @@
 import "./games.css";
 import { useEffect, useMemo, useState } from "react";
 import { applyMove, createGame, validateMove, type GameState, type Seat } from "@aoi/engine/aoi";
+import { registerSnapshot } from "../../aoi/customFactions.ts";
 import { Shell } from "../../app/Shell.tsx";
 import { href } from "../../app/router.ts";
 import type { LogEntry } from "../../aoi/GameLog.tsx";
@@ -29,6 +30,8 @@ interface Frames {
 }
 
 function buildFrames(game: AdminGame): Frames {
+    // 这局用到的自制派系：记录抄在存档的开局设置里，先登记上
+    registerSnapshot(game.options);
     let state = createGame(game.options, game.seed);
     const states = [state];
     const steps: LogEntry[] = [];

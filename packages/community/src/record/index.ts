@@ -49,8 +49,27 @@ export const RECORD_LIMITS = {
     bytes: 8192,
 } as const;
 
-/** 图的文件名：图内容的 SHA-256（64 位十六进制）加扩展名 */
-export const ART_FILE = /^[0-9a-f]{64}\.(webp|png)$/;
+/** 派系板图收哪几种格式：扩展名 → 浏览器认的类型（MIME type）。要多收一种，改这里和下面的 artKind */
+export const ART_KINDS = { webp: "image/webp", png: "image/png", jpg: "image/jpeg" } as const;
+export type ArtKind = keyof typeof ART_KINDS;
+
+/** 图的文件名：图内容的 SHA-256（64 位十六进制）加扩展名（jpg 一律写成 .jpg，不写 .jpeg） */
+export const ART_FILE = /^[0-9a-f]{64}\.(webp|png|jpg)$/;
+
+/** 看文件头（magic number）认图的格式，不看文件名；认不出来的是 null。网页和服务器都用这一个 */
+export function artKind(data: Uint8Array): ArtKind | null {
+    const text = (offset: number, s: string) => [...s].every((c, i) => data[offset + i] === c.charCodeAt(0));
+    const bytes = (head: number[]) => data.length >= head.length && head.every((b, i) => data[i] === b);
+    if (data.length >= 12 && text(0, "RIFF") && text(8, "WEBP")) return "webp";
+    if (bytes([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return "png";
+    if (bytes([0xff, 0xd8, 0xff])) return "jpg";
+    return null;
+}
+
+/** 文件名对应的类型（文件名要先过了 ART_FILE） */
+export function artMime(file: string): string {
+    return ART_KINDS[file.slice(file.lastIndexOf(".") + 1) as ArtKind];
+}
 
 /** 一份空的记录（表单里"新建"用） */
 export function emptyRecord(name = "新派系"): FactionRecord {

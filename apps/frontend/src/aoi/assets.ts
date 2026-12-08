@@ -20,9 +20,16 @@ export function assetUrl(kind: AssetKind, id: string | number): string {
     return OTHER_URL.get(`${kind}/${id}`) ?? `/game-assets/${kind}/${id}.webp`;
 }
 
-/** 这一张图不从 game-assets 里拿，用给的地址。现在只有开发用的演示派系用它（一张现画的占位图，见 dev/demoFaction.ts） */
-export function setAssetUrl(kind: AssetKind, id: string, url: string): void {
+/** 替补图（fallback）：这个地址的图取不到时改用哪张（setAssetUrl 登记的） */
+const FALLBACK_URL = new Map<string, string>();
+
+/**
+ * 这一张图不从 game-assets 里拿，用给的地址：开发用的演示派系（dev/demoFaction.ts）、自制派系（customFactions.ts）用它。
+ * fallback：这个地址要是取不到（比如自制派系的图已经从服务器上删了），就换成这一张，不弹"缺少素材图"
+ */
+export function setAssetUrl(kind: AssetKind, id: string, url: string, fallback?: string): void {
     OTHER_URL.set(`${kind}/${id}`, url);
+    if (fallback !== undefined) FALLBACK_URL.set(url, fallback);
 }
 
 /** 过去与未来扩展的创新板块只有一个版本，图放在 innovation 里 */
@@ -92,10 +99,25 @@ export function bookActionArt(options: TileRules, id: BookActionId): "bookAction
     return options.diyTiles === true && id in DIY_BOOK_ACTIONS ? "bookActionDiy" : "bookAction";
 }
 
-/** 加载失败的图片地址。有一个就在页面顶上提示一次 */
-export const useMissingAssets = create<{ urls: string[] }>(() => ({ urls: [] }));
+/**
+ * urls：加载失败的图片地址，有一个就在页面顶上提示一次。
+ * swapped：有几张图换成了替补图。画图的组件看着这个数，变了就重画一遍，用上新的地址
+ */
+export const useMissingAssets = create<{ urls: string[]; swapped: number }>(() => ({ urls: [], swapped: 0 }));
 
+/** 一张图加载失败了。有替补图的换成替补图，没有的记下来在页面顶上提示 */
 export function reportMissing(url: string) {
+    const fallback = FALLBACK_URL.get(url);
+    if (fallback !== undefined) {
+        let swapped = 0;
+        for (const [key, value] of OTHER_URL) {
+            if (value !== url) continue;
+            OTHER_URL.set(key, fallback);
+            swapped += 1;
+        }
+        if (swapped > 0) useMissingAssets.setState((s) => ({ swapped: s.swapped + swapped }));
+        return;
+    }
     const { urls } = useMissingAssets.getState();
     if (!urls.includes(url)) useMissingAssets.setState({ urls: [...urls, url] });
 }

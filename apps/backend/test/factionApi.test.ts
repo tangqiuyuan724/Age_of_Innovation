@@ -8,13 +8,15 @@ import type { Server } from "node:http";
 import express from "express";
 import { emptyRecord, recordId, type FactionRecord } from "@aoi/community";
 import {
-    FACTION_LIMITS, factionRoutes, imageKind, isLocalAddress,
+    FACTION_LIMITS, factionRoutes, isLocalAddress,
     type FactionEntry, type FactionLimits, type FactionList, type FactionLog, type FactionLogItem,
 } from "../src/factionApi.js";
 import { GameStore } from "../src/rooms/store.js";
 
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
 const WEBP = Uint8Array.from([..."RIFF"].map((c) => c.charCodeAt(0)).concat([4, 0, 0, 0], [..."WEBP"].map((c) => c.charCodeAt(0)), [9, 9]));
+const JPG = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1]);
+const GIF = Uint8Array.from([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0, 0, 0, 0, 0, 0]);
 const sha = (data: Uint8Array) => createHash("sha256").update(data).digest("hex");
 
 const record = (name: string, extra: Partial<FactionRecord> = {}): FactionRecord => ({
@@ -108,9 +110,20 @@ describe("自制派系接口：派系板图", () => {
         expect([...new Uint8Array(await res.arrayBuffer())]).toEqual([...WEBP]);
         expect((await fetch(`${base}/faction-art/${sha(PNG)}.png`)).headers.get("content-type")).toBe("image/png");
     });
-    it("不是 webp、png 的不收；空的不收；太大的不收", async () => {
+    it("jpg 也收：存成 .jpg，取回来的类型是 image/jpeg；存在记录里能保存", async () => {
+        const { base, call } = await serve();
+        expect((await call("PUT", "/faction-art", JPG)).data).toEqual({ file: `${sha(JPG)}.jpg` });
+        const res = await fetch(`${base}/faction-art/${sha(JPG)}.jpg`);
+        expect(res.headers.get("content-type")).toBe("image/jpeg");
+        expect([...new Uint8Array(await res.arrayBuffer())]).toEqual([...JPG]);
+        // 文件名只认 .jpg 这一种写法：.jpeg、大写的都当没有
+        for (const ext of ["jpeg", "JPG"]) expect((await fetch(`${base}/faction-art/${sha(JPG)}.${ext}`)).status).toBe(404);
+        const saved = await call("POST", "/factions", { record: record("甲", { art: { board: `${sha(JPG)}.jpg`, avatar: { x: 0.5, y: 0.5 } } }), author: "Alice" });
+        expect(saved.status).toBe(200);
+    });
+    it("不是 webp、png、jpg 的不收；空的不收；太大的不收", async () => {
         const { db, call } = await serve({ artBytes: 64 });
-        expect((await call("PUT", "/faction-art", Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 6, 7, 8]))).data).toEqual({ error: "只收 webp、png 格式的图" });
+        expect((await call("PUT", "/faction-art", GIF)).data).toEqual({ error: "只收 webp、png、jpg 格式的图" });
         expect((await call("PUT", "/faction-art", new TextEncoder().encode("<svg onload=alert(1)>"))).status).toBe(400);
         expect((await call("PUT", "/faction-art")).status).toBe(400);
         const big = await call("PUT", "/faction-art", Uint8Array.from([...PNG, ...new Array(100).fill(7)]));
@@ -286,12 +299,5 @@ describe("小工具", () => {
     it("isLocalAddress：只认本机", () => {
         for (const a of ["127.0.0.1", "::1", "::ffff:127.0.0.1"]) expect(isLocalAddress(a), a).toBe(true);
         for (const a of ["47.83.150.114", "192.168.1.5", "::ffff:10.0.0.2", "", undefined]) expect(isLocalAddress(a), String(a)).toBe(false);
-    });
-    it("imageKind：看文件头", () => {
-        expect(imageKind(PNG)).toBe("png");
-        expect(imageKind(WEBP)).toBe("webp");
-        expect(imageKind(Uint8Array.from([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0, 0, 0, 0, 0, 0]))).toBeNull(); // GIF
-        expect(imageKind(new Uint8Array(0))).toBeNull();
-        expect(imageKind(PNG.slice(0, 4))).toBeNull();
     });
 });

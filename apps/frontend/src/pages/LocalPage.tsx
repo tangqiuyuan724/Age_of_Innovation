@@ -6,11 +6,19 @@ import { LocalPlay } from "../aoi/LocalPlay.tsx";
 import { clearNotice, hasSavedGame, resumeSavedGame, startFromMock, startLocalGame, useLocalGame } from "../aoi/localGame.ts";
 import { GameSetupForm, SETUP_MODES, SetupHelp } from "../ui/GameSetupForm.tsx";
 import { isDefaultSetup, resetSetupPrefs, setSetupPrefs, useSetupPrefs } from "../ui/setupPrefs.ts";
+import { backToWorkshop } from "./workshop/draft.ts";
 
 /** #/local：还没开局是开始页（套在外壳里），开局以后是整张桌面 */
 export function LocalPage() {
     const started = useLocalGame((s) => s.state !== null);
-    return started ? <LocalPlay /> : <Shell><LocalStart /></Shell>;
+    // 这局是从派系工坊点"试玩"开的：顶栏多一个按钮，回工坊接着改
+    const fromWorkshop = useLocalGame((s) => s.start?.kind === "new" && s.start.workshop !== undefined);
+    if (!started) return <Shell><LocalStart /></Shell>;
+    return (
+        <LocalPlay extra={fromWorkshop
+            ? <button type="button" className="btn" title="回派系工坊接着改这个派系。这一局留着，之后还能从“本地试玩”回来接着打" onClick={backToWorkshop}>← 回到派系工坊</button>
+            : undefined} />
+    );
 }
 
 /** 本地试玩的开始页：左边开局设置，右边名字、种子和按钮 */

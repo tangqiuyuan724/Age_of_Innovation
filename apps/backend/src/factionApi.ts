@@ -23,10 +23,10 @@
 //   - 请求头里要有 X-Site-User：没走"带网站密码"那条路的一律不认。
 //
 // 服务器不信任网页：保存时照能力清单逐项查（packages/community 的 validateRecord），编号自己算；
-// 图只收 webp、png，查文件头，限制大小；记录和图的总数有上限。
+// 图只收 webp、png、jpg，查文件头，限制大小；记录和图的总数有上限。
 import { createHash } from "node:crypto";
 import express, { type Application, type ErrorRequestHandler, type Request, type RequestHandler, type Response } from "express";
-import { ART_FILE, normalizeRecord, recordId, validateRecord, type FactionRecord } from "@aoi/community";
+import { ART_FILE, artKind, artMime, normalizeRecord, recordId, validateRecord, type FactionRecord } from "@aoi/community";
 import { store as defaultStore, type FactionLogAction, type FactionLogEntry, type GameStore, type SavedFaction } from "./rooms/store.js";
 
 /** 上限。图在浏览器里缩小以后一张 60~100 KB，1 MB 足够 */
@@ -94,14 +94,6 @@ export function isLocalAddress(address: string | undefined): boolean {
     return address === "127.0.0.1" || address === "::1" || address === "::ffff:127.0.0.1";
 }
 
-/** 看文件头认图的格式：webp、png 以外的都不收 */
-export function imageKind(data: Uint8Array): "webp" | "png" | null {
-    const at = (offset: number, text: string) => [...text].every((c, i) => data[offset + i] === c.charCodeAt(0));
-    if (data.length >= 12 && at(0, "RIFF") && at(8, "WEBP")) return "webp";
-    if (data.length >= 8 && [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((b, i) => data[i] === b)) return "png";
-    return null;
-}
-
 function fail(res: Response, status: number, error: string, problems?: string[]) {
     const body: FactionApiError = { error, ...(problems !== undefined ? { problems } : {}) };
     res.status(status).json(body);
@@ -165,7 +157,7 @@ export function factionRoutes(
         if (data === null) return fail(res, 404, "没有这张图");
         // 文件名是图的内容算出来的，同一个名字永远是同一张图，浏览器可以一直留着
         res.set("Cache-Control", "private, max-age=31536000, immutable");
-        res.type(file.endsWith(".png") ? "image/png" : "image/webp").send(Buffer.from(data));
+        res.type(artMime(file)).send(Buffer.from(data));
     });
 
     api.post("/factions", json, (req: Request, res) => {
@@ -190,8 +182,8 @@ export function factionRoutes(
     api.put("/faction-art", express.raw({ type: () => true, limit: limits.artBytes }), (req: Request, res) => {
         const data: unknown = req.body;
         if (!Buffer.isBuffer(data) || data.length === 0) return fail(res, 400, "没有收到图");
-        const kind = imageKind(data);
-        if (kind === null) return fail(res, 400, "只收 webp、png 格式的图");
+        const kind = artKind(data);
+        if (kind === null) return fail(res, 400, "只收 webp、png、jpg 格式的图");
         const file = `${createHash("sha256").update(data).digest("hex")}.${kind}`;
         if (!db.hasArt(file) && db.countArt() >= limits.art) return fail(res, 409, `服务器上的图已经到上限了（${limits.art} 张），先删掉一些不用的派系`);
         db.saveArt(file, data);

@@ -15,6 +15,7 @@
 import { ColyseusSDK, type Room } from "@colyseus/sdk";
 import { create } from "zustand";
 import type { GameState, Move, OfficialFactionId } from "@aoi/engine/aoi";
+import { registerSnapshot } from "./aoi/customFactions.ts";
 import type { default as server } from "@aoi/backend/app.config";
 import type { GameRoom as ServerGameRoom, LoggedStep, Snapshot, SyncReply, Undone } from "@aoi/backend/rooms/GameRoom";
 import { RULE_ERROR_TEXT } from "./aoi/labels.ts";
@@ -302,6 +303,8 @@ async function sync() {
         // 等回复的时候又收到了更新的 snapshot：不要用旧的盖掉新的
         const current = get().state;
         if (current !== null && reply.state !== null && reply.state.version < current.version) return;
+        // 这局用到的自制派系：照局面里带的快照先登记上，界面才认得它们
+        registerSnapshot(reply.state?.options);
         set({ state: reply.state, steps: reply.steps });
     } catch {
         // 正好断线了：重连以后会再 sync
@@ -310,6 +313,7 @@ async function sync() {
 
 function onSnapshot({ state, step }: Snapshot) {
     if (step === null) {
+        registerSnapshot(state.options);   // 刚开局：这局用到的自制派系先登记上
         set({ state, steps: [] });   // 刚开局
         return;
     }

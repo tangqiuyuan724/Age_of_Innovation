@@ -3,7 +3,7 @@
 import { useId } from "react";
 import { factionModule, type FactionId, type StructureType } from "@aoi/engine/aoi";
 import { TERRAIN_COLOR, shade } from "./colors.ts";
-import { assetUrl, factionPortrait, reportMissing, type AssetKind } from "./assets.ts";
+import { assetUrl, factionPortrait, reportMissing, useMissingAssets, type AssetKind } from "./assets.ts";
 
 interface ArtProps {
     kind: AssetKind;
@@ -192,6 +192,8 @@ export function FactionBadge({ faction, color, cx, cy, r }: { faction: string; c
  * 图放大到圆片宽度的 2.3 倍，再挪到人物（大约在图的 52%、50% 处）正好在圆心
  */
 export function FactionToken({ faction, name, color, size = 28 }: { faction: string; name: string; color: string; size?: number }) {
+    // 自制派系的图取不到时会换成占位图：看着这个数，换了就重画
+    useMissingAssets((s) => s.swapped);
     const url = factionPortrait(faction);
     // 图宽是圆片的 230%，高是 230% × 352 / 520；把人物那一点挪到圆心
     const [fx, fy] = factionFocus(faction);

@@ -1,12 +1,15 @@
 import "./aoi.css";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Seat } from "@aoi/engine/aoi";
 import { clearNotice, quitLocalGame, sendLocal, setAutoSpeed, startAuto, stopAuto, undoLocal, useLocalGame, type AutoGoal, type AutoSpeed } from "./localGame.ts";
 import { actingSeat } from "./options.ts";
 import { Table } from "./Table.tsx";
 
-/** 本地试玩：一台电脑，大家轮流操作，每一步都由你写的引擎判断和执行 */
-export function LocalPlay() {
+/**
+ * 本地试玩：一台电脑，大家轮流操作，每一步都由你写的引擎判断和执行。
+ * extra：顶栏右边多放的按钮（从派系工坊开的试玩，放"回到派系工坊"）
+ */
+export function LocalPlay({ extra }: { extra?: ReactNode }) {
     const state = useLocalGame((s) => s.state);
     const names = useLocalGame((s) => s.names);
     const steps = useLocalGame((s) => s.steps);
@@ -39,6 +42,7 @@ export function LocalPlay() {
             more={
                 <>
                     {auto === null && <AutoPlay ended={state.phase === "ended"} />}
+                    {extra}
                     <button type="button" className="btn btn-quiet" onClick={quitLocalGame}>结束试玩</button>
                 </>
             }

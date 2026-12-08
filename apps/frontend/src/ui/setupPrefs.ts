@@ -49,6 +49,7 @@ function load(): SetupPrefs {
             communityOff: Array.isArray(rules.communityOff) ? rules.communityOff.filter((id): id is string => typeof id === "string") : [],
             officialPick: rules.officialPick === true,
             officialOff: Array.isArray(rules.officialOff) ? rules.officialOff.filter((id): id is string => typeof id === "string") : [],
+            customOn: Array.isArray(rules.customOn) ? rules.customOn.filter((id): id is string => typeof id === "string") : [],
         },
         botSpeed: oneOf(raw.botSpeed, ["slow", "normal", "fast"] as const, d.botSpeed),
     };

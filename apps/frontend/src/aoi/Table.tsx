@@ -89,6 +89,8 @@ export function Table({ state: real, name, me, actAs, send, sendSeq, log, notice
     const labels = useMemo(() => boardLabels(geo), [geo]);
     const namer: Namer = { name, hex: (id) => labels[id] ?? id, diy: state.options.diyBalance === true, tiles: state.options.diyTiles === true };
     const missing = useMissingAssets((s) => s.urls);
+    // 自制派系的图取不到时会换成占位图：看着这个数，换了整张桌面重画一遍
+    useMissingAssets((s) => s.swapped);
 
     // 正在查看谁的玩家板。默认看操作的人；点右边的玩家卡片切换
     const [viewed, setViewed] = useState<Seat>(me);

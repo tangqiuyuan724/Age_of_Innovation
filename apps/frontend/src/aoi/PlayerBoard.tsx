@@ -2,11 +2,12 @@ import {
     BONUS_TILES, BUILDINGS_TOTAL, COMPETENCIES, DISCIPLINES, PLANNING_DISPLAYS, TOOLS_PER_SPADE, addBundles, palaceIncomeLevels,
     type BuildingType, type Move, type PlayerState, type ResourceBundle, type SetupOptions,
 } from "@aoi/engine/aoi";
-import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { AnimatedNumber, usePrevious } from "./anim.tsx";
 import { PlayContext, SpecialHot, SpecialHotSvg, UsedX, UsedXSvg, specialUsed } from "./specials.tsx";
 import { TERRAIN_COLOR } from "./colors.ts";
 import { assetUrl, bonusArt, competencyArt, factionArt, innovationArt, isCommunityFaction, palaceArt, reportMissing } from "./assets.ts";
+import { CUSTOM_BOARD } from "./customFactions.ts";
 import { describeBundle, factionTitle, innovationTitle, palaceTitle } from "./describe.ts";
 import { AnyBookIcon, BookIcon, CoinIcon, KeyIcon, PowerIcon, ToolIcon } from "./icons.tsx";
 import { BOOK_NAME, CITY_TILE_LABEL, LIBELLAS_TILE_LABEL, competencyLabel, STRUCTURE_NAME, TERRAIN_NAME, bonusTileLabel, factionName, reasonText } from "./labels.ts";
@@ -61,6 +62,10 @@ const BOWLS = [{ x: 858, y: 626 }, { x: 855, y: 440 }, { x: 1036, y: 530 }];
  * 初始资源露在派系板右上角透明的那一块里
  */
 const FACTION_AREA = { x: 665, y: 21, w: 450, h: 305 };
+/** 自制派系的图怎么裁（铺满这块地方，再裁掉最上面一栏），见 customFactions.ts 的 CUSTOM_BOARD */
+const FACTION_BODY = {
+    x: FACTION_AREA.x, y: FACTION_AREA.y + FACTION_AREA.h * CUSTOM_BOARD.topStrip, w: FACTION_AREA.w, h: FACTION_AREA.h * (1 - CUSTOM_BOARD.topStrip),
+};
 
 interface Props {
     p: PlayerState;
@@ -85,6 +90,7 @@ interface Props {
 export function PlayerBoard({ p, name, isMe, options, income, incomeNote, bonus }: Props) {
     const color = TERRAIN_COLOR[p.homeTerrain];
     const bg = assetUrl("planning", p.planning);
+    const notchClip = useId();
     const libellas = p.libellasTiles ?? [];
     const pieces = (Object.keys(SLOTS) as BuildingType[]).flatMap((b) => {
         const built = BUILDINGS_TOTAL[b] - p.buildingsLeft[b];
@@ -122,7 +128,15 @@ export function PlayerBoard({ p, name, isMe, options, income, incomeNote, bonus 
 
                 <g>
                     <title>{factionTitle(p.faction, options)}</title>
-                    <image href={assetUrl(factionArt(options, p.faction), p.faction)} {...xywh(FACTION_AREA)} preserveAspectRatio="xMidYMid meet" className="pboard-faction" />
+                    {p.faction.startsWith("u-") ? (
+                        // 自制派系：铺满这块地方（长宽比对不上时从中间裁，slice），再裁掉最上面那一栏。阴影加在外面这一层上，不然会跟着一起被裁掉
+                        <g className="pboard-faction">
+                            <clipPath id={notchClip}><rect {...xywh(FACTION_BODY)} /></clipPath>
+                            <image href={assetUrl(factionArt(options, p.faction), p.faction)} {...xywh(FACTION_AREA)} preserveAspectRatio="xMidYMid slice" clipPath={`url(#${notchClip})`} />
+                        </g>
+                    ) : (
+                        <image href={assetUrl(factionArt(options, p.faction), p.faction)} {...xywh(FACTION_AREA)} preserveAspectRatio="xMidYMid meet" className="pboard-faction" />
+                    )}
                     {specialUsed(p, factionArt(options, p.faction), p.faction)
                         && <UsedXSvg kind={factionArt(options, p.faction)} id={p.faction} box={FACTION_AREA} />}
                     <SpecialHotSvg p={p} kind={factionArt(options, p.faction)} id={p.faction} box={FACTION_AREA} />

@@ -1,0 +1,77 @@
+/* 派系工坊（pages/workshop/WorkshopPage.tsx）。颜色、圆角用 site.css 里的那一套 */
+.ws-grid { display: grid; grid-template-columns: minmax(260px, 320px) minmax(0, 1fr); gap: 18px; align-items: start; }
+.ws-side, .ws-main, .ws-form { display: grid; gap: 14px; min-width: 0; }
+.ws-side .panel-heading, .ws-bar .panel-heading { margin-bottom: 10px; font-size: 16px; }
+.ws-wide { width: 100%; }
+.ws-copy { display: grid; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.ws-hint { margin: 8px 0 0; font-size: 12px; }
+
+/* 名单 */
+.ws-list, .ws-log, .ws-lines { margin: 0; padding: 0; list-style: none; }
+.ws-list { display: grid; gap: 4px; max-height: 340px; overflow-y: auto; }
+.ws-entry { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border-radius: 10px; border: 1px solid transparent; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.ws-entry:hover { background: rgba(255, 255, 255, .05); }
+.ws-entry.on { border-color: var(--accent); background: rgba(92, 200, 240, .1); }
+.ws-entry-name { display: grid; min-width: 0; margin-right: auto; }
+.ws-entry-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-entry-name small { color: var(--text-3); font-size: 11.5px; }
+
+/* 修改记录 */
+.ws-log { display: grid; gap: 2px; max-height: 300px; overflow-y: auto; font-size: 12.5px; }
+.ws-log li { display: flex; align-items: center; gap: 6px; padding: 4px 2px; border-bottom: 1px solid var(--line); }
+.ws-log-text { display: grid; min-width: 0; margin-right: auto; }
+.ws-log-text small { color: var(--text-3); font-size: 11px; }
+
+/* 上面那一条：标题和按钮 */
+.ws-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.ws-bar-title { display: grid; margin-right: auto; }
+.ws-bar-title .panel-heading { margin-bottom: 2px; }
+.ws-bar-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.ws-danger { color: #FFE9E4; border-color: var(--danger); background: rgba(150, 40, 30, .7); }
+.ws-warn { flex-basis: 100%; margin: 0; font-size: 12.5px; color: #FFD9D2; }
+.ws-notice { margin: 0; align-items: flex-start; }
+.ws-notice ul, .ws-problems ul { margin: 6px 0 0; padding-left: 18px; }
+.ws-problems { padding: 10px 14px; border-radius: 10px; font-size: 13px; color: #FFE9E4; border: 1px solid var(--danger); background: rgba(110, 32, 24, .45); }
+
+/* 表单和预览 */
+.ws-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 420px); gap: 14px; align-items: start; }
+.ws-form .ui-kicker, .ws-preview .ui-kicker { margin: 0 0 10px; }
+.ws-form .ui-panel { display: grid; gap: 12px; }
+.ws-param { display: grid; gap: 6px; }
+.ws-param-label { font-size: 12px; font-weight: 600; color: var(--text-2); }
+.ws-nums { display: flex; flex-wrap: wrap; gap: 8px 12px; }
+.ws-num { display: grid; grid-template-columns: auto; gap: 3px; font-size: 12px; color: var(--text-2); }
+.ws-num .field-input { width: 84px; height: 32px; }
+.ws-num small { color: var(--text-3); font-size: 11px; }
+.ws-check { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; cursor: pointer; }
+.ws-check input { width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--pick); flex: none; }
+.ws-ability { display: grid; gap: 10px; padding: 12px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255, 255, 255, .02); }
+.ws-ability header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.ws-ability header b { margin-right: auto; }
+.ws-art-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.ws-file { position: relative; overflow: hidden; }
+.ws-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+
+.ws-preview { position: sticky; top: 12px; }
+.ws-preview-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.ws-preview-head div { display: grid; }
+.ws-preview-head b { font-size: 18px; }
+.ws-preview h4 { margin: 14px 0 6px; font-size: 12px; color: var(--text-2); }
+.ws-board { position: relative; border-radius: 8px; overflow: hidden; line-height: 0; }
+.ws-board img { width: 100%; cursor: crosshair; }
+/* 玩家板上留下的那一块：框外面用一圈很宽的阴影压暗（.ws-board 的 overflow: hidden 把多出去的切掉） */
+.ws-board .ws-kept { position: absolute; pointer-events: none; outline: 2px dashed rgba(255, 255, 255, .85); box-shadow: 0 0 0 2000px rgba(8, 12, 18, .62); }
+.ws-cropped { position: relative; overflow: hidden; border-radius: 6px; line-height: 0; }
+.ws-cropped img { position: absolute; max-width: none; }
+.ws-board i { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 2px rgba(0, 0, 0, .6); pointer-events: none; }
+.ws-lines { display: grid; gap: 6px; font-size: 13.5px; }
+.ws-lines li { padding-left: 14px; position: relative; }
+.ws-lines li::before { content: ""; position: absolute; left: 2px; top: .62em; width: 5px; height: 5px; border-radius: 50%; background: var(--pick); }
+
+@media (max-width: 1180px) {
+    .ws-cols { grid-template-columns: minmax(0, 1fr); }
+    .ws-preview { position: static; }
+}
+@media (max-width: 860px) {
+    .ws-grid { grid-template-columns: minmax(0, 1fr); }
+}

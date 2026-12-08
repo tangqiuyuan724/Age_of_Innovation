@@ -1,6 +1,7 @@
 // 本地试玩：不连服务器，在浏览器里直接调用你写的引擎。几个人坐在一台电脑前轮流操作。
 // 流程和服务端处理一条指令完全一样：validateMove 通过了才 applyMove，只是少了网络这一段。
 // M2 接上服务器以后，界面不用改，只要把下面的 sendLocal 换成"发给服务器"。
+import { registerSnapshot } from "./customFactions.ts";
 import {
     applyMove, createGame, getLegalMoves, pickRandomMove, validateMove,
     type GameEvent, type GameState, type Move, type Seat, type SetupOptions,
@@ -12,7 +13,11 @@ import { actingSeat } from "./options.ts";
 
 /** 这局是怎么开始的：用 createGame 新开，或者从示例局面（假数据）开始 */
 export type LocalStart =
-    | { kind: "new"; options: SetupOptions; seed: string }
+    | {
+        kind: "new"; options: SetupOptions; seed: string;
+        /** 从派系工坊点"试玩"开的局才有。base：试玩的派系是从服务器上哪一份改出来的（回工坊接着改时要用） */
+        workshop?: { base: string | null };
+    }
     | { kind: "mock" };
 
 /** 执行过的一步：谁、什么指令、引擎说发生了什么，以及执行之前的局面（撤销时退回去） */
@@ -83,7 +88,10 @@ export function setAutoSpeed(speed: AutoSpeed) {
 // ---------- 开局 ----------
 
 function initialState(start: LocalStart): GameState {
-    return start.kind === "new" ? createGame(start.options, start.seed) : MOCK_STATE;
+    if (start.kind !== "new") return MOCK_STATE;
+    // 这局用到的自制派系：记录抄在开局设置里，先登记上（新开局、读档都走这里）
+    registerSnapshot(start.options);
+    return createGame(start.options, start.seed);
 }
 
 export function startLocalGame(start: LocalStart, names: string[]) {

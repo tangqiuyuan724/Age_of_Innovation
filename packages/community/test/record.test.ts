@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { COMMUNITY_FACTION_ID } from "@aoi/engine/aoi";
 import {
-    CATALOG, RECORD_LIMITS, canonicalJson, defaultParams, emptyRecord, normalizeRecord, recordId, sha256, sha256Bytes, validateRecord,
+    ART_FILE, ART_KINDS, CATALOG, RECORD_LIMITS, artKind, artMime, canonicalJson, defaultParams, emptyRecord, normalizeRecord, recordId, sha256, sha256Bytes, validateRecord,
     type FactionRecord,
 } from "../src/index.ts";
 
@@ -117,14 +117,33 @@ describe("校验", () => {
         expect(bad((r) => { r.name = "一二三四五六七八九十十一"; })).toEqual([]);
         expect(bad((r) => { r.name = "🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥"; })).toEqual([]); // 一个表情算一个字
     });
-    it("图：文件名要是内容指纹加 .webp / .png；头像位置在 0~1 之间", () => {
+    it("图：文件名要是内容指纹加 .webp / .png / .jpg；头像位置在 0~1 之间", () => {
         expect(bad((r) => { r.art = null; })).toEqual([]);
-        for (const board of ["a.webp", "../../etc/passwd", `${"3f".repeat(32)}.gif`, `${"3F".repeat(32)}.webp`, `https://x/${"3f".repeat(32)}.webp`]) {
+        for (const ext of ["webp", "png", "jpg"]) expect(bad((r) => { (r.art as { board: string }).board = `${"3f".repeat(32)}.${ext}`; }), ext).toEqual([]);
+        for (const board of ["a.webp", "../../etc/passwd", `${"3f".repeat(32)}.gif`, `${"3f".repeat(32)}.jpeg`, `${"3f".repeat(32)}.JPG`, `${"3F".repeat(32)}.webp`, `https://x/${"3f".repeat(32)}.webp`]) {
             expect(bad((r) => { (r.art as { board: string }).board = board; }), board).toEqual(["派系板图：格式不对"]);
         }
         expect(bad((r) => { (r.art as { avatar: unknown }).avatar = { x: 1.2, y: 0.4 }; })).toEqual(["派系板图：格式不对"]);
         expect(bad((r) => { (r.art as { avatar: unknown }).avatar = { x: "0.5", y: 0.4 }; })).toEqual(["派系板图：格式不对"]);
         expect(bad((r) => { (r.art as Record<string, unknown>).url = "x"; })).toEqual(["派系板图：格式不对"]);
+    });
+    it("认图的格式：看文件头，不看文件名；webp、png、jpg 以外的认不出来", () => {
+        const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+        const webp = Uint8Array.from([..."RIFF"].map((c) => c.charCodeAt(0)).concat([4, 0, 0, 0], [..."WEBP"].map((c) => c.charCodeAt(0)), [9, 9]));
+        expect(artKind(png)).toBe("png");
+        expect(artKind(webp)).toBe("webp");
+        // jpg 的文件头是 FF D8 FF，第 4 个字节各家不一样：相机、手机（Exif）是 E1，一般的（JFIF）是 E0，还有 DB、EE
+        for (const fourth of [0xe0, 0xe1, 0xdb, 0xee]) expect(artKind(Uint8Array.from([0xff, 0xd8, 0xff, fourth, 0, 0x10])), String(fourth)).toBe("jpg");
+        expect(artKind(Uint8Array.from([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0, 0, 0, 0, 0, 0]))).toBeNull(); // GIF
+        expect(artKind(new TextEncoder().encode("<svg xmlns='http://www.w3.org/2000/svg'/>"))).toBeNull();
+        expect(artKind(new Uint8Array(0))).toBeNull();
+        expect(artKind(png.slice(0, 4))).toBeNull();
+        expect(artKind(Uint8Array.from([0xff, 0xd8]))).toBeNull();
+        // 认出来的格式都有对应的类型，文件名规则也都认
+        for (const kind of Object.keys(ART_KINDS)) expect(ART_FILE.test(`${"3f".repeat(32)}.${kind}`), kind).toBe(true);
+        expect(artMime(`${"3f".repeat(32)}.jpg`)).toBe("image/jpeg");
+        expect(artMime(`${"3f".repeat(32)}.png`)).toBe("image/png");
+        expect(artMime(`${"3f".repeat(32)}.webp`)).toBe("image/webp");
     });
     it("开局：资源越界、不能填的资源、学科、任选次数、附楼、变体", () => {
         expect(bad((r) => { r.start = { coins: 11 }; })).toEqual(["开局另外多拿：金币要填 0~10 的整数"]);
