@@ -70,6 +70,7 @@ interface Props {
  *   右：公共版图，三块上下排着滚动，点页签滚到那一块
  *   下：抽屉（可以收起），规划板 │ 当前拥有 │ 供应区 │ 行动面板并排；标题和"收起"竖着放在最右边一窄条
  *   游戏结束时：终局计分表盖在最上面
+ * 手机（窄屏、横过来的矮屏）换一种排法：一列往下滚，行动面板吸在顶上（见下面 mobile 那一段）
  * 预览页、本地试玩、联机共用这一个组件：预览页没有 send；本地试玩的 send 交给浏览器里的引擎；联机的 send 发给服务器
  */
 export function Table({ state: real, name, me, actAs, send, sendSeq, log, notice, onCloseNotice, tools, more, meLabel, offline, lobbyLink = true }: Props) {
@@ -182,6 +183,13 @@ export function Table({ state: real, name, me, actAs, send, sendSeq, log, notice
         display: myDecision?.kind === "competency",
         supply: (passing && canAct) || myDecision?.kind === "cityTile" || myDecision?.kind === "palaceTile",
     };
+    // 手机（窄屏、横过来的矮屏）：所有东西排成一列往下滚，行动面板吸在顶上（参考 BGA 的手机版）
+    const mobile = useMobile();
+    const mobileBar = useRef<HTMLDivElement>(null);
+    // 手机上整页滚动：刚进桌面时回到最上面（从开始页点进来时，页面可能还停在开始页滚到的位置）
+    useEffect(() => {
+        if (mobile) window.scrollTo(0, 0);
+    }, []);
     // 右栏三块（学科、创新 · 能力、奖励 · 城市 · 宫殿）上下排在一起滚动：点页签滚到那一块，滚动时页签跟着亮
     const pubBody = useRef<HTMLDivElement>(null);
     const pubSecs = useRef<Partial<Record<PublicTab, HTMLElement | null>>>({});
@@ -189,6 +197,14 @@ export function Table({ state: real, name, me, actAs, send, sendSeq, log, notice
     const scrollToTab = (k: PublicTab) => {
         const body = pubBody.current, sec = pubSecs.current[k];
         setTab(k);
+        // 手机：三块排在页面里，整页滚到那一块（让开顶上吸住的行动面板）
+        if (mobile) {
+            if (!sec) return;
+            const bar = mobileBar.current?.getBoundingClientRect().height ?? 0;
+            const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            window.scrollTo({ top: sec.getBoundingClientRect().top + window.scrollY - bar - 8, behavior: smooth ? "smooth" : "auto" });
+            return;
+        }
         if (!body || !sec) return;
         // 滚动动画期间不让"滚到哪亮哪"改页签，免得经过中间那块时闪一下
         spyLock.current = performance.now() + 800;
@@ -239,31 +255,65 @@ export function Table({ state: real, name, me, actAs, send, sendSeq, log, notice
         />
     );
 
-    return (
-        <PlayContext.Provider value={play}>
-        <div
-            className="aoi-root table"
-            style={{
-                ...(drawerH === null ? {} : { ["--drawer-h" as string]: `${drawerH}px` }),
-                ...(sideW === null ? {} : { ["--side-w" as string]: `${sideW}px` }),
-            }}
-        >
-            <PieceFilters />
-            <header className="topbar">
-                <div className="brand"><span className="brand-mark">AoI</span><span className="brand-name">大创造时代</span></div>
-                <div className="round-chip"><b>{roundText}</b>{state.round > 0 && <span>{PHASE_NAME[state.phase]}</span>}</div>
-                <StatusLine state={state} actor={actor} name={name} send={send} last={log ? lastTurnText(log, state, namer) : null} />
-                <div className="topbar-tools">
-                    {tools}
-                    {(more || lobbyLink) && (
-                        <span className="topbar-more">
-                            {more}
-                            {lobbyLink && <a className="btn btn-quiet" href="#/">回首页</a>}
-                        </span>
-                    )}
-                </div>
-            </header>
+    const onHexClick = (id: HexId) => {
+        // 免费升行会：点一个亮框的工坊就做
+        if (bookPick !== null && bookHexes.includes(id) && send) {
+            send({ ...bookPick, hex: id });
+            setBookPick(null);
+            return;
+        }
+        // 隔河组城：点亮框的河流格就直接做
+        if (menu.kind === "riverCity" && menuHexes.includes(id) && send) {
+            const move = legal.find((m) => m.t === "riverCity" && m.river === id);
+            if (move) {
+                send(move);
+                return;
+            }
+        }
+        // 宫殿板块 3、4 的特殊行动（学校变回行会、工坊升行会）：点亮框的建筑就直接做
+        if (menu.kind === "special" && menuHexes.includes(id) && send) {
+            const moves = legal.filter((m) => m.t === "specialAction" && m.hex === id);
+            if (moves.length === 1) {
+                send(moves[0]);
+                return;
+            }
+        }
+        // 派系行动（民间派系）：这一格只对着一种选法就直接做；有几种的照下面，列出来再选
+        if (menu.kind === "faction" && menuHexes.includes(id) && send && actor !== null) {
+            const here = hexChoices(state, actor, id).filter((c) => c.move.t === "factionAction" && c.error === null);
+            if (here.length === 1) {
+                send(here[0].move);
+                return;
+            }
+        }
+        // 行动列表正在选格子：点亮框格子就是选它；点别的格子照常打开格子卡片
+        if (menuHexes.includes(id)) {
+            setMenu({ ...NO_MENU, kind: menu.kind, hex: id });
+            setSelected(null);
+        } else {
+            setSelected(id === selected ? null : id);
+        }
+    };
 
+    const topbar = (
+        <header className="topbar">
+            <div className="brand"><span className="brand-mark">AoI</span><span className="brand-name">大创造时代</span></div>
+            <div className="round-chip"><b>{roundText}</b>{state.round > 0 && <span>{PHASE_NAME[state.phase]}</span>}</div>
+            <StatusLine state={state} actor={actor} name={name} send={send} last={log ? lastTurnText(log, state, namer) : null} />
+            <div className="topbar-tools">
+                {tools}
+                {(more || lobbyLink) && (
+                    <span className="topbar-more">
+                        {more}
+                        {lobbyLink && <a className="btn btn-quiet" href="#/">回首页</a>}
+                    </span>
+                )}
+            </div>
+        </header>
+    );
+
+    const overlays = (
+        <>
             {ended && showFinal && <FinalScoreSheet state={state} name={name} onClose={() => setShowFinal(false)} />}
 
             {(notice || missing.length > 0) && (
@@ -282,6 +332,132 @@ export function Table({ state: real, name, me, actAs, send, sendSeq, log, notice
                     )}
                 </div>
             )}
+        </>
+    );
+
+    const players = (
+        <PlayerList state={state} name={name} me={me} meLabel={meLabel ?? (send ? "操作中" : "你")} offline={offline} viewed={viewed} onView={setViewed} />
+    );
+    const logList = log ? <GameLog entries={log} state={state} namer={namer} /> : <p className="muted">预览页没有日志。</p>;
+
+    const stage = (
+        <main className="stage">
+            <div className="map-wrap">
+                <MapBoard
+                    geo={geo} state={state} name={name}
+                    reach={showReach ? reach : []}
+                    targets={targets}
+                    selected={selected ?? menu.hex}
+                    onHexClick={onHexClick}
+                />
+                {/* 回合轨和行动格叠在地图贴图对应的位置上 */}
+                <RoundTrack state={state} />
+                <NeutralSlot state={state} />
+                <ActionRow
+                    state={state} actor={canAct && !passing ? actor : null} hexName={namer.hex} send={send}
+                    sendSeq={seq}
+                />
+                {selected !== null && (
+                    <HexPanel
+                        geo={geo} state={state} hex={selected} name={name}
+                        viewed={viewedPlayer ? viewed : me}
+                        actor={actor} send={send}
+                        onClose={() => setSelected(null)}
+                    />
+                )}
+            </div>
+        </main>
+    );
+
+    // 公共版图的三块：桌面上排在右栏里滚，手机上排在页面里
+    const publicSections = (
+        <>
+            <section className="pub-sec pub-sec-science" ref={(el) => { pubSecs.current.science = el; }} aria-label="学科">
+                <ScienceBoard
+                    state={state} name={name}
+                    actor={canAct && !passing ? actor : null}
+                    choosingLevels={myDecision?.kind === "scienceLevels" ? { seat: myDecision.seat, id: myDecision.id } : null}
+                    send={send}
+                />
+                <NeutralPanel state={state} />
+            </section>
+            <section className="pub-sec" ref={(el) => { pubSecs.current.display = el; }} aria-label="创新板块和能力板块">
+                {/* 创新板块和能力板块是同一块展示板的上下两半，紧挨着放，看起来是一整块 */}
+                <div className="display-stack">
+                    <InnovationBoard
+                        state={state} name={name} actor={actor}
+                        picking={innovations.length > 0 && !passing
+                            ? { tiles: innovations, selected: menu.innovation, onPick: (tile) => setMenu({ ...NO_MENU, kind: "innovation", innovation: tile }) }
+                            : null}
+                    />
+                    <DisplayBoard
+                        state={state} name={name}
+                        choosing={myDecision?.kind === "competency" ? { seat: myDecision.seat, id: myDecision.id, options: myDecision.options, extra: myDecision.extra } : null}
+                        send={send}
+                    />
+                </div>
+            </section>
+            <section className="pub-sec" ref={(el) => { pubSecs.current.supply = el; }} aria-label="回合奖励、城市、宫殿板块">
+                <BonusTiles state={state} name={name} passing={passing && canAct ? passChoices(state, actor!) : null} send={send} />
+                <CityAndPalaceTiles
+                    state={state}
+                    choosingCity={myDecision?.kind === "cityTile" ? { id: myDecision.id, options: myDecision.options } : null}
+                    choosingPalace={myDecision?.kind === "palaceTile" ? { id: myDecision.id, options: myDecision.options } : null}
+                    send={send}
+                />
+            </section>
+        </>
+    );
+
+    // 抽屉左边那块：开局时是选组合 / 轮抽，之后是正在看的那位玩家的规划板
+    const boardOrSetup = choosingSetup || viewedPlayer === undefined
+        ? <SetupPanel state={state} actor={actor} name={name} send={send} />
+        : <PlayerBoard p={viewedPlayer} name={name(viewed)} isMe={viewed === me} options={state.options}
+            income={nextIncome(state, viewedPlayer)} incomeNote={bonusTileNote(state, viewedPlayer)} bonus={roundBonus(state, viewed)} />;
+
+    if (mobile) {
+        // 手机：一列往下排，顺序照 BGA：顶栏 → 玩家 → 行动（吸在顶上）→ 地图 → 规划板 → 公共版图 → 日志
+        return (
+            <PlayContext.Provider value={play}>
+            <div className="aoi-root table table-mobile">
+                <PieceFilters />
+                {topbar}
+                {overlays}
+                <section className="panel m-players" aria-label="玩家">
+                    {players}
+                </section>
+                {/* 开局选组合、轮抽：选项放在地图上面，不用滚到下面去找；别的时候行动面板吸在顶上 */}
+                {choosingSetup
+                    ? <section className="panel m-board m-setup" aria-label="开局">{boardOrSetup}</section>
+                    : <div className="m-actions" ref={mobileBar}>{actionPanel}</div>}
+                {stage}
+                {!choosingSetup && <section className="panel m-board" aria-label="规划板">{boardOrSetup}</section>}
+                {state.phase === "setup" && <TerrainWheel />}
+                <div className="m-public">{publicSections}</div>
+                <details className="panel m-log" onToggle={(e) => setSideTab((e.currentTarget as HTMLDetailsElement).open ? "log" : "players")}>
+                    <summary>
+                        日志
+                        {unread > 0 && <i className="seg-count num">{unread}</i>}
+                    </summary>
+                    <div className="side-log">{logList}</div>
+                </details>
+            </div>
+            </PlayContext.Provider>
+        );
+    }
+
+    return (
+        <PlayContext.Provider value={play}>
+        <div
+            className="aoi-root table"
+            style={{
+                ...(drawerH === null ? {} : { ["--drawer-h" as string]: `${drawerH}px` }),
+                ...(sideW === null ? {} : { ["--side-w" as string]: `${sideW}px` }),
+            }}
+        >
+            <PieceFilters />
+            {topbar}
+            {overlays}
 
             <aside className="panel side" aria-label="玩家和日志">
                 <div
@@ -303,78 +479,15 @@ export function Table({ state: real, name, me, actAs, send, sendSeq, log, notice
                 <div key={sideTab} className={`panel-body side-${sideTab}`}>
                     {sideTab === "players"
                         ? <>
-                            <PlayerList state={state} name={name} me={me} meLabel={meLabel ?? (send ? "操作中" : "你")} offline={offline} viewed={viewed} onView={setViewed} />
+                            {players}
                             {/* 开局时：地形转换圈，选规划板、放初始工坊时看看家园地形和别的地形隔多远 */}
                             {state.phase === "setup" && <TerrainWheel />}
                         </>
-                        : log ? <GameLog entries={log} state={state} namer={namer} /> : <p className="muted">预览页没有日志。</p>}
+                        : logList}
                 </div>
             </aside>
 
-            <main className="stage">
-                <div className="map-wrap">
-                    <MapBoard
-                        geo={geo} state={state} name={name}
-                        reach={showReach ? reach : []}
-                        targets={targets}
-                        selected={selected ?? menu.hex}
-                        onHexClick={(id) => {
-                            // 免费升行会：点一个亮框的工坊就做
-                            if (bookPick !== null && bookHexes.includes(id) && send) {
-                                send({ ...bookPick, hex: id });
-                                setBookPick(null);
-                                return;
-                            }
-                            // 隔河组城：点亮框的河流格就直接做
-                            if (menu.kind === "riverCity" && menuHexes.includes(id) && send) {
-                                const move = legal.find((m) => m.t === "riverCity" && m.river === id);
-                                if (move) {
-                                    send(move);
-                                    return;
-                                }
-                            }
-                            // 宫殿板块 3、4 的特殊行动（学校变回行会、工坊升行会）：点亮框的建筑就直接做
-                            if (menu.kind === "special" && menuHexes.includes(id) && send) {
-                                const moves = legal.filter((m) => m.t === "specialAction" && m.hex === id);
-                                if (moves.length === 1) {
-                                    send(moves[0]);
-                                    return;
-                                }
-                            }
-                            // 派系行动（民间派系）：这一格只对着一种选法就直接做；有几种的照下面，列出来再选
-                            if (menu.kind === "faction" && menuHexes.includes(id) && send && actor !== null) {
-                                const here = hexChoices(state, actor, id).filter((c) => c.move.t === "factionAction" && c.error === null);
-                                if (here.length === 1) {
-                                    send(here[0].move);
-                                    return;
-                                }
-                            }
-                            // 行动列表正在选格子：点亮框格子就是选它；点别的格子照常打开格子卡片
-                            if (menuHexes.includes(id)) {
-                                setMenu({ ...NO_MENU, kind: menu.kind, hex: id });
-                                setSelected(null);
-                            } else {
-                                setSelected(id === selected ? null : id);
-                            }
-                        }}
-                    />
-                    {/* 回合轨和行动格叠在地图贴图对应的位置上 */}
-                    <RoundTrack state={state} />
-                    <NeutralSlot state={state} />
-                    <ActionRow
-                        state={state} actor={canAct && !passing ? actor : null} hexName={namer.hex} send={send}
-                        sendSeq={seq}
-                    />
-                    {selected !== null && (
-                        <HexPanel
-                            geo={geo} state={state} hex={selected} name={name}
-                            viewed={viewedPlayer ? viewed : me}
-                            actor={actor} send={send}
-                            onClose={() => setSelected(null)}
-                        />
-                    )}
-                </div>
-            </main>
+            {stage}
 
             <aside className="panel public" aria-label="公共版图">
                 <div className="panel-head">
@@ -389,40 +502,7 @@ export function Table({ state: real, name, me, actAs, send, sendSeq, log, notice
                     </div>
                 </div>
                 <div className="panel-body pub-scroll" ref={pubBody} onScroll={onPubScroll}>
-                    <section className="pub-sec pub-sec-science" ref={(el) => { pubSecs.current.science = el; }} aria-label="学科">
-                        <ScienceBoard
-                            state={state} name={name}
-                            actor={canAct && !passing ? actor : null}
-                            choosingLevels={myDecision?.kind === "scienceLevels" ? { seat: myDecision.seat, id: myDecision.id } : null}
-                            send={send}
-                        />
-                        <NeutralPanel state={state} />
-                    </section>
-                    <section className="pub-sec" ref={(el) => { pubSecs.current.display = el; }} aria-label="创新板块和能力板块">
-                        {/* 创新板块和能力板块是同一块展示板的上下两半，紧挨着放，看起来是一整块 */}
-                        <div className="display-stack">
-                            <InnovationBoard
-                                state={state} name={name} actor={actor}
-                                picking={innovations.length > 0 && !passing
-                                    ? { tiles: innovations, selected: menu.innovation, onPick: (tile) => setMenu({ ...NO_MENU, kind: "innovation", innovation: tile }) }
-                                    : null}
-                            />
-                            <DisplayBoard
-                                state={state} name={name}
-                                choosing={myDecision?.kind === "competency" ? { seat: myDecision.seat, id: myDecision.id, options: myDecision.options, extra: myDecision.extra } : null}
-                                send={send}
-                            />
-                        </div>
-                    </section>
-                    <section className="pub-sec" ref={(el) => { pubSecs.current.supply = el; }} aria-label="回合奖励、城市、宫殿板块">
-                        <BonusTiles state={state} name={name} passing={passing && canAct ? passChoices(state, actor!) : null} send={send} />
-                        <CityAndPalaceTiles
-                            state={state}
-                            choosingCity={myDecision?.kind === "cityTile" ? { id: myDecision.id, options: myDecision.options } : null}
-                            choosingPalace={myDecision?.kind === "palaceTile" ? { id: myDecision.id, options: myDecision.options } : null}
-                            send={send}
-                        />
-                    </section>
+                    {publicSections}
                 </div>
             </aside>
 
@@ -440,10 +520,7 @@ export function Table({ state: real, name, me, actAs, send, sendSeq, log, notice
                 </button>
                 {drawerOpen && (
                     <div className="drawer-body">
-                        {choosingSetup || viewedPlayer === undefined
-                            ? <SetupPanel state={state} actor={actor} name={name} send={send} />
-                            : <PlayerBoard p={viewedPlayer} name={name(viewed)} isMe={viewed === me} options={state.options}
-                                income={nextIncome(state, viewedPlayer)} incomeNote={bonusTileNote(state, viewedPlayer)} bonus={roundBonus(state, viewed)} />}
+                        {boardOrSetup}
                         {/* 选开局组合、轮抽的时候，顶栏已经写了轮到谁、做什么，就在左边点，不要右边的行动面板 */}
                         {!choosingSetup && actionPanel}
                     </div>
@@ -564,3 +641,21 @@ const SIDE_SIZE: DragSize = {
     key: "aoi-side-w", axis: "x", min: 200, max: () => Math.min(520, window.innerWidth * 0.32),
     measure: (grip) => grip.parentElement,
 };
+
+/**
+ * 手机布局：窄屏（竖着拿的手机、平板竖屏）或者矮屏（手机横过来）。
+ * 桌面布局要 1240 宽、一屏放下，这两种屏幕都放不下，改成一列往下滚
+ */
+const MOBILE_QUERY = "(max-width: 900px), (max-height: 500px)";
+
+function useMobile(): boolean {
+    const [mobile, setMobile] = useState(() => window.matchMedia(MOBILE_QUERY).matches);
+    useEffect(() => {
+        const mq = window.matchMedia(MOBILE_QUERY);
+        const update = () => setMobile(mq.matches);
+        update();
+        mq.addEventListener("change", update);
+        return () => mq.removeEventListener("change", update);
+    }, []);
+    return mobile;
+}

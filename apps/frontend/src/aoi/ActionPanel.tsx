@@ -156,11 +156,11 @@ function DecisionControls({ state, d, hexName, send }: {
         case "bookColor":
             return <BookColorPicker key={d.id} count={d.count} onDone={(books) => send({ t: "decide", id: d.id, choice: { kind: "bookColor", books } })} />;
         case "competency":
-            return <span className="prompt-buttons">{hint("在右边的能力板块里点一张亮起来的")}</span>;
+            return <span className="prompt-buttons">{hint("在能力板块里点一张亮起来的")}</span>;
         case "palaceTile":
-            return <span className="prompt-buttons">{hint("在右边点一块宫殿板块")}</span>;
+            return <span className="prompt-buttons">{hint("在宫殿板块里点一块")}</span>;
         case "cityTile":
-            return <span className="prompt-buttons">{hint("在右边点一种城市板块")}</span>;
+            return <span className="prompt-buttons">{hint("在城市板块里点一种")}</span>;
         case "initialWorkshop":
             return (
                 <span className="prompt-buttons">
@@ -268,7 +268,7 @@ function DecisionControls({ state, d, hexName, send }: {
         }
         case "pickSet":
         case "draftPick":
-            return <span className="prompt-buttons">{hint("在左边选")}</span>;
+            return <span className="prompt-buttons">{hint("在开局组合 / 轮抽那一块里选")}</span>;
         case "faction": {
             // 民间派系的专属决策：模块列出来的每个选项一个按钮；选项对着格子的，地图上也描了亮框，点格子也行
             const choices = factionChoices(state, d);
@@ -373,7 +373,8 @@ function BookColorPicker({ count, onDone }: { count: number; onDone: (books: Par
 }
 
 /**
- * 行动面板里弹出的小面板（付书、研发创新）：position: fixed，钉在行动面板正上方、左边对齐。
+ * 行动面板里弹出的小面板（付书、研发创新）：position: fixed，钉在行动面板正上方、左边对齐；
+ * 上面放不下（手机上行动面板吸在屏幕顶上）就放在面板正下方。
  * 行动面板是可以滚动的（overflow: auto），用 absolute 的话小面板超出面板的部分会被切掉；
  * fixed 不受滚动框限制。小面板是子组件自己开关的，所以用 MutationObserver 看面板里的元素有没有变
  */
@@ -394,7 +395,14 @@ function usePinnedPopovers() {
                 probe.remove();
                 const left = Math.max(8, Math.min(box.left, window.innerWidth - el.offsetWidth - 8));
                 el.style.left = `${left - origin.left}px`;
-                el.style.bottom = `${origin.bottom - (box.top - 8)}px`;
+                if (box.top - 8 - el.offsetHeight >= 8) {
+                    el.style.top = "auto";
+                    el.style.bottom = `${origin.bottom - (box.top - 8)}px`;
+                } else {
+                    // 上面放不下（手机上行动面板吸在屏幕顶上）：放到面板下面
+                    el.style.bottom = "auto";
+                    el.style.top = `${box.bottom + 8 - (origin.bottom - window.innerHeight)}px`;
+                }
             }
         };
         place();

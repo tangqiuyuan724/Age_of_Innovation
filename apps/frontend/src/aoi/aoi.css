@@ -915,3 +915,151 @@ td.finalsheet-total { font: 800 28px/1 var(--sans); color: #FFFFFF; }
 .pcard-profit { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-2); }
 .pcard-profit > span:not(.pcard-label) { display: inline-flex; line-height: 0; }
 .pcard-profit img { height: 40px; width: auto; border-radius: 3px; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .5)); }
+
+/* ======================================================================
+   手机（Table.tsx 的 table-mobile：窄屏或者横过来的矮屏）
+   参考 BGA 的手机版：一列往下滚，顺序是 顶栏 → 玩家 → 行动（吸在顶上）→ 地图 → 规划板 → 公共版图 → 日志。
+   地图、规划板、学科板都撑满屏宽，按宽度缩放；放大看细节用浏览器的双指缩放
+   ====================================================================== */
+body:has(.aoi-root.table-mobile) { overflow: auto; }
+.aoi-root.table.table-mobile {
+    height: auto; min-width: 0; min-height: 100vh;
+    display: flex; flex-direction: column; gap: 8px;
+    padding: 0 6px 24px;
+    overflow: visible; overflow-x: clip;   /* 背景那层往外伸出一圈，不要撑出横向滚动条 */
+}
+.table-mobile .panel { backdrop-filter: none; }
+
+/* 顶栏：第一行 第几轮 │ 现在要做什么；第二行 撤销、随机走等按钮（按钮多就折行） */
+.table-mobile .topbar { margin: 0 -6px; min-height: 0; grid-template-columns: auto minmax(0, 1fr); }
+.table-mobile .brand { display: none; }
+.table-mobile .round-chip { flex-direction: column; justify-content: center; gap: 2px; padding: 6px 10px; }
+.table-mobile .round-chip span { font-size: 11px; }
+.table-mobile .status { padding: 6px 10px; gap: 8px; }
+.table-mobile .status-text { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.table-mobile .status-hint { display: none; }
+.table-mobile .topbar-tools {
+    grid-column: 1 / -1; flex-wrap: wrap; justify-content: flex-end; gap: 4px;
+    padding: 4px 8px 6px; border-top: 1px solid var(--line);
+}
+.table-mobile .topbar-tools:empty { display: none; }
+/* 屏幕宽一点（手机横过来、平板）：按钮和状态排在同一行，顶栏矮一点 */
+@media (min-width: 640px) {
+    .table-mobile .topbar { grid-template-columns: auto minmax(0, 1fr) auto; }
+    .table-mobile .topbar-tools { grid-column: auto; border-top: 0; padding: 4px 8px; }
+}
+.table-mobile .topbar-more { flex-wrap: wrap; white-space: normal; }
+.table-mobile .toasts { top: 8px; width: calc(100vw - 16px); }
+
+/* 玩家：卡片两列（屏幕宽就三列），点一张下面的规划板换成 TA 的 */
+.m-players { padding: 6px; }
+.m-players .players { grid-template-columns: repeat(auto-fill, minmax(min(168px, 100%), 1fr)); }
+.table-mobile .pcard { padding: 6px 7px 6px 9px; gap: 2px; }
+.table-mobile .pcard:hover { transform: none; }
+.table-mobile .pcard-vp { font-size: 17px; }
+.table-mobile .pcard-name { font-size: 12.5px; }
+.table-mobile .pcard-grid, .table-mobile .pcard-books { font-size: 11.5px; gap: 2px 8px; }
+
+/* 行动：吸在顶上，往下滚看地图、板块的时候也一直在。太高的话自己滚，不挡住一整屏 */
+.aoi-root.table > .m-actions {
+    position: sticky; top: 0; z-index: 40;
+    margin: 0 -6px; padding: 6px;
+    background: rgba(11, 16, 24, .97);
+    border-bottom: 1px solid var(--line);
+    box-shadow: 0 8px 18px rgba(0, 0, 0, .45);
+}
+.m-actions .actions { max-width: none; max-height: 40vh; padding: 6px 8px; }
+.m-actions .actions-title { display: none; }
+.m-actions .actions-wait { place-items: start; padding: 2px 0; }
+.m-actions .action-group { grid-template-columns: 36px minmax(0, 1fr); padding: 3px 0; }
+.m-actions .action-group-label { letter-spacing: .05em; }
+.m-actions .action-group-pass { grid-template-columns: 1fr; }
+/* 手指点：按钮高一点 */
+.table-mobile .actions .btn { height: 32px; padding: 0 10px; font-size: 12.5px; }
+.table-mobile .aoi-root .action-group-pass .btn, .table-mobile .action-group-pass .btn { height: 34px; }
+
+/* 地图：撑满屏宽，按宽度缩放（桌面上是按格子大小算的，这里没有固定高度） */
+.table-mobile .stage { display: block; container-type: normal; }
+.table-mobile .map-wrap { width: 100%; }
+.table-mobile .mapboard { border-radius: 8px; filter: drop-shadow(0 8px 16px rgba(0, 0, 0, .5)); }
+/* 格子卡片、付书的小面板开着的时候：地图这一层提到下面规划板的上面（还在吸顶的行动面板下面） */
+.aoi-root.table.table-mobile > .stage:has(.hexpanel, .actionrow-pay) { z-index: 35; }
+/* 格子卡片：从屏幕底下弹上来，不会被地图边缘切掉 */
+.table-mobile .hexpanel {
+    position: fixed; z-index: 30;
+    left: 8px !important; right: 8px; top: auto !important; bottom: 8px;
+    width: auto; max-height: 55vh; overflow: auto;
+    margin: 0 !important; transform: none !important;
+    box-shadow: 0 -8px 30px rgba(0, 0, 0, .6);
+}
+/* 书本行动付书的小面板：同样从屏幕底下弹上来 */
+.table-mobile .actionrow-pay { position: fixed; z-index: 30; left: 8px !important; right: 8px; bottom: 8px !important; }
+.table-mobile .actionrow-pay > .bookform { width: 100%; box-shadow: 0 -8px 30px rgba(0, 0, 0, .6); }
+/* 行动面板里弹出的付书、研发创新：手机上不比屏幕宽 */
+.table-mobile .actions .bookform { max-width: calc(100vw - 16px); }
+.table-mobile .bookstepper { gap: 4px; }
+
+/* 工具、学者、书旁边的转换小按钮：手机上没有"鼠标停上去"，一直露着，就排在数字后面，不要盖住旁边一格 */
+.table-mobile .conv-hover { position: static; transform: none; margin-left: 1px; opacity: 1; pointer-events: auto; box-shadow: none; }
+.table-mobile .conv-hover:disabled { display: none; }
+
+/* 规划板：板子撑满屏宽；收入、当前拥有、供应区排在下面 */
+.m-board { padding: 8px; gap: 8px; }
+.table-mobile .pboard { height: auto; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto; gap: 8px; }
+.table-mobile .pboard:has(.supply-special) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.table-mobile .pboard-caption {
+    grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    font-size: 12px; color: var(--text-2);
+}
+.table-mobile .pboard-caption strong { font-size: 14px; color: #FFFFFF; }
+.table-mobile .pboard-caption em { padding: 0 5px; border-radius: 3px; font: 11px var(--sans); font-style: normal; color: #0B1018; background: var(--accent); }
+.table-mobile .pboard-svg { grid-column: 1 / -1; width: 100%; height: auto; }
+.table-mobile .pboard-stack { grid-column: 1 / -1; }
+.table-mobile .pboard-supply { grid-column: 1 / -1; max-width: none; flex-direction: row; flex-wrap: wrap; align-items: center; }
+.table-mobile .pboard-supply .pboard-zone-title { flex-basis: 100%; }
+.table-mobile .pboard-zone { overflow: visible; }
+/* 屏幕宽一点（平板竖屏、手机横屏）：收入 + 当前拥有、供应区并排 */
+@media (min-width: 600px) {
+    .table-mobile .pboard-stack { grid-column: 1; }
+    .table-mobile .pboard-supply { grid-column: 2; flex-direction: column; align-items: flex-start; }
+}
+/* 开局选组合、轮抽 */
+.m-setup .setup { overflow: visible; }
+.table-mobile .setup-sets { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.table-mobile .setup-card { padding: 6px 4px; gap: 4px; }
+.table-mobile .setup-card .setup-planning-card { width: 48px; }
+.table-mobile .setup-card .setup-faction { width: 50px; height: 50px; }
+.table-mobile .setup-card .setup-bonus { width: 28px; }
+.table-mobile .draft, .table-mobile .draft-all { grid-template-columns: 1fr 1fr; }
+.table-mobile .draft-picks { display: block; overflow-x: auto; }
+.table-mobile .terrain-wheel { max-width: 180px; align-self: center; }
+
+/* 公共版图：学科板、创新 + 能力展示板、回合奖励 / 城市 / 宫殿，一块接一块 */
+.m-public { display: grid; gap: 10px; }
+.table-mobile .pub-sec { scroll-margin-top: 30vh; }
+.table-mobile .pub-sec-science > .science { width: min(100%, 520px); justify-self: center; }
+/* 屏幕宽一点：学科板和右边两块并排 */
+@media (min-width: 640px) {
+    .m-public { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+    .m-public > .pub-sec-science { grid-row: span 2; }
+}
+
+/* 城市板块不用那么大 */
+.table-mobile .city-row { max-width: 340px; margin: 0 auto; width: 100%; }
+
+/* 日志：折起来放在最下面，点开再看 */
+.m-log { padding: 0; }
+.m-log > summary {
+    display: flex; align-items: center; gap: 6px; padding: 10px 12px; cursor: pointer; list-style: none;
+    font: 700 12px/1 var(--sans); letter-spacing: .14em; color: var(--text-2);
+}
+.m-log > summary::-webkit-details-marker { display: none; }
+.m-log > summary::after { content: "展开 ▾"; margin-left: auto; font-weight: 500; letter-spacing: 0; color: var(--accent); }
+.m-log[open] > summary::after { content: "收起 ▴"; }
+.m-log > .side-log { padding: 0 10px 10px; max-height: 60vh; overflow: auto; }
+
+/* 终局计分表：手机上占满屏幕，表格横着滚 */
+.table-mobile .finalsheet { width: calc(100vw - 12px); max-height: calc(100vh - 12px); overflow: auto; }
+.table-mobile .finalsheet-head, .table-mobile .finalsheet-foot { padding-left: 14px; padding-right: 14px; }
+.table-mobile .finalsheet-foot { flex-wrap: wrap; }
+.table-mobile .finalsheet-table th, .table-mobile .finalsheet-table td { padding: 8px 6px; }

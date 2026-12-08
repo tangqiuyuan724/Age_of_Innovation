@@ -47,7 +47,7 @@ export function MyTurn({ state, me, name, hexName, send, sendSeq, legal, menu, o
         const choices = passChoices(state, me).filter((c) => c.error === null);
         return (
             <>
-                <p className="prompt-text">{who}：pass，选一块回合奖励板块带走（上面的金币一起拿）<span className="prompt-hint">右边亮起来的板块也能点</span></p>
+                <p className="prompt-text">{who}：pass，选一块回合奖励板块带走（上面的金币一起拿）<span className="prompt-hint">亮起来的回合奖励板块也能点</span></p>
                 <span className="prompt-buttons">
                     <button type="button" className="btn btn-quiet btn-small" onClick={() => onPassing(false)}>← 返回</button>
                     {choices.map((c) => <ChoiceButton key={c.label} choice={c} send={send} small />)}
@@ -175,7 +175,7 @@ const KIND_HINT: Record<MenuKind, string> = {
     terraforming: "",
     power: "选一个能量行动",
     book: "选一个书本行动，再选付哪几本书",
-    innovation: "选一块创新板块（右边展示区亮起来的也能点），再选付哪几本书",
+    innovation: "选一块创新板块（展示区上亮起来的也能点），再选付哪几本书",
     special: "选一个特殊行动；要选建筑的（宫殿板块），直接点地图上亮框的建筑",
     toolBridge: "选桥的一头（地图上描了亮框），再选另一头；桥可以跨过陆地格",
     faction: "选一个派系行动；对着格子的，也可以点地图上亮框的格子",
