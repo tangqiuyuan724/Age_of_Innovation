@@ -4,12 +4,13 @@ import { randomUUID } from "node:crypto";
 import {
     ALL_FACTION_IDS, COMMUNITY_FACTION_ID, applyMove, createGame, factionModule, factionPoolOf, factionsNeeded, getLegalMoves, isSetupPlacement, pickRandomMove,
     toPublicState, validateMove, validateUndo,
-    type BotOption, type BotStrength, type FactionId, type GameEvent, type GameState, type Move, type OfficialFactionId, type RuleError, type Seat, type SetupMode,
+    type BotOption, type BotStrength, type FactionId, type GameEvent, type GameState, type Json, type Move, type OfficialFactionId, type RuleError, type Seat,
+    type SetupMode,
     type SetupOptions,
 } from "@aoi/engine/aoi";
 import { Client, CloseCode, Room, validate, type Delayed } from "colyseus";
 import z from "zod";
-import "../community.js"; // 登记民间派系
+import { registerCustomFactions } from "../community.js"; // 登记民间派系
 import { MoveSchema } from "./moveSchema.js";
 import { replay } from "./replay.js";
 import { PlayerMeta, RoomMeta } from "./schema/RoomMeta.js";
@@ -175,6 +176,20 @@ export class GameRoom extends Room<{ state: RoomMeta }> {
             if (this.state.players.size < 2) return ctx.reject("need-2-players");
             // 民间派系：只认服务器上登记过的。有一个不认识就不开局（一般是服务器和网页的版本不一样）
             const community = [...new Set(msg.communityFactions ?? [])] as FactionId[];
+            // 自制派系（编号 u-…）：记录从数据库里读，登记进引擎；记录本身抄进这局的开局设置（快照），
+            // 以后这个派系被改、被删，这一局照样能读、能重放。数据库里没有、或者记录现在不合法：不开局
+            const custom: Json[] = [];
+            for (const id of community.filter((x) => x.startsWith("u-"))) {
+                const saved = store.getFaction(id);
+                if (saved === null) return ctx.reject("unknown-faction");
+                try {
+                    if (registerCustomFactions([saved.record as Json])[0] !== id) return ctx.reject("unknown-faction");
+                } catch (e) {
+                    console.error(`自制派系 ${id} 的记录不合法，开不了局`, e);
+                    return ctx.reject("unknown-faction");
+                }
+                custom.push(saved.record as Json);
+            }
             if (community.some((id) => factionModule(id) === undefined)) return ctx.reject("unknown-faction");
             const base = SETUP_MODES[msg.setupMode];
             const setupMode: SetupMode = base.kind === "draft" && msg.reverse === true ? { ...base, order: "reverseSnake" } : base;
@@ -204,6 +219,8 @@ export class GameRoom extends Room<{ state: RoomMeta }> {
                 ...(excluded.length > 0 ? { excludedFactions: excluded } : {}),
                 // 民间派系：一个都没勾就不写，这样的局和以前的一模一样
                 ...(community.length > 0 ? { communityFactions: community } : {}),
+                // 这局用到的自制派系的记录（快照）：一个都没有就不写
+                ...(custom.length > 0 ? { customFactions: custom } : {}),
             };
             const seed = randomUUID();   // 种子随机生成，存进存档，重放时用同一个
             const game = createGame(options, seed);

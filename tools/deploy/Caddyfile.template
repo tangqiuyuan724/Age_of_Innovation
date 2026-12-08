@@ -19,7 +19,25 @@ __DOMAIN__ {
 		}
 		respond @adminBlocked "need admin key" 403
 
+		# 自制派系的接口和派系板图要网站密码才能用（走下面那一段），不能从这条不设密码的路走。
+		# 两道：这几个地址这里不放行；请求里自带的 X-Site-User 去掉（那是下面核对过密码以后才加的记号，游戏服务器认它）
+		@siteOnly path /factions /factions/* /faction-art /faction-art/*
+		respond @siteOnly 404
+		request_header -X-Site-User
+
 		reverse_proxy localhost:2567
+	}
+
+	# 自制派系（派系工坊）：名单、记录、派系板图，保存、传图、收录、删除。存在游戏服务器的存档里，由游戏服务器管。
+	# 和网页、贴图一样要网站密码：能进网站的人都能用。核对过密码以后加上 X-Site-User 再转给游戏服务器
+	@factions path /factions /factions/* /faction-art /faction-art/*
+	handle @factions {
+		basic_auth {
+			__USER__ __HASH__
+		}
+		reverse_proxy localhost:2567 {
+			header_up X-Site-User {http.auth.user.id}
+		}
 	}
 
 	# 网页和贴图：要密码（浏览器弹窗）

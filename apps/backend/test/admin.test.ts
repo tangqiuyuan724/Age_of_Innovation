@@ -7,7 +7,8 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import express from "express";
-import { applyMove, createGame, getLegalMoves, pickRandomMove, type GameState, type Move, type Seat, type SetupOptions } from "@aoi/engine/aoi";
+import { applyMove, clearFactions, createGame, getLegalMoves, pickRandomMove, type GameState, type Json, type Move, type Seat, type SetupOptions } from "@aoi/engine/aoi";
+import { emptyRecord, normalizeRecord, recordId, registerCommunity } from "@aoi/community";
 import { adminRoutes, type AdminGame, type AdminGameList } from "../src/admin.js";
 import { store } from "../src/rooms/store.js";
 
@@ -86,6 +87,32 @@ describe("管理页接口", () => {
         expect(game.seed).toBe("admin-ADMA1");
         expect(game.moves.length).toBe(13);
         expect(JSON.stringify(game)).not.toContain("secret-");
+    });
+
+    it("带自制派系的局：照存档里的快照登记了再重放；快照坏了的那一局标成重放不了，别的局照常列出来", async () => {
+        const record = normalizeRecord({ ...emptyRecord("沙漠商队"), start: { coins: 2 } });
+        const id = recordId(record);
+        const options = (customFactions: Json[]): SetupOptions => ({
+            playerCount: 2, mapId: "aoi-small", setupMode: { kind: "draft", order: "snake", all: true }, communityFactions: [id], customFactions,
+        });
+        const seats = [{ seat: 0, nickname: "Alice", seatToken: "secret-x-0", host: true }, { seat: 1, nickname: "Bob", seatToken: "secret-x-1" }];
+        store.createGame("ADMC3", options([record as unknown as Json]), "admin-ADMC3", seats);
+        // 快照里的记录现在的清单不认（相当于以后清单改了）
+        store.createGame("ADMD4", options([{ ...record, abilities: [{ item: "nope", params: {} }] } as unknown as Json]), "admin-ADMD4", seats);
+        // 服务器刚重启：这个派系还没登记过
+        clearFactions();
+        registerCommunity();
+
+        const { status, data } = await get("/admin/games");
+        expect(status).toBe(200);
+        const list = data as AdminGameList;
+        expect(list.games.find((g) => g.code === "ADMC3")!.outcome).toMatchObject({ status: "playing", round: 0, phase: "setup" });
+        const broken = list.games.find((g) => g.code === "ADMD4")!.outcome;
+        expect(broken).toMatchObject({ status: "broken", brokenAt: 0, factions: [null, null], scores: [null, null] });
+        expect(broken.error).toContain("不合法");
+        expect(list.games.find((g) => g.code === "ADMA1")!.outcome.status).toBe("playing");
+        // 单局存档里带着快照，前端回放时照它登记
+        expect(((await get("/admin/games/ADMC3")).data as AdminGame).options.customFactions).toEqual([record]);
     });
 
     it("没有这一局：404", async () => {

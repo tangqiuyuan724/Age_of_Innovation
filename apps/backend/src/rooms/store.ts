@@ -31,6 +31,55 @@ export interface SavedGame {
     moves: { seat: Seat; move: Move }[];
 }
 
+/**
+ * 存在服务器上的一个自制派系（M7-2）。record 是派系记录（packages/community 的 FactionRecord），这里不解读它，原样存取；
+ * 合不合法由接口那一层查（factionApi.ts）
+ */
+export interface SavedFaction {
+    /** 编号 u-…，由记录的内容算出来 */
+    id: string;
+    record: unknown;
+    /** 作者：保存的人在网站上起的名字 */
+    author: string;
+    /** 属于谁。现在都是空的，给以后的账户留的 */
+    owner: string;
+    /** 收录了没有（收录的排进开局设置的"民间"一栏，没收录的在"未收录"一栏） */
+    adopted: boolean;
+    /** 被哪一份换下来了（改一个派系 = 存成新的一份，旧的记上新的编号）；还是最新的就是 null */
+    supersededBy: string | null;
+    /** 存进来的时间，UTC，"2026-12-08 03:23:25" */
+    createdAt: string;
+}
+
+/** 修改记录里的一条是做了什么：新建、改（存成新的一份换下旧的）、收录、取消收录、删除 */
+export type FactionLogAction = "create" | "edit" | "adopt" | "unadopt" | "delete";
+
+/**
+ * 派系工坊的修改记录里的一条（M7-2）：谁、什么时候、对哪个派系做了什么。
+ * 派系删掉以后，它的修改记录还留着
+ */
+export interface FactionLogEntry {
+    /** 第几条，从 1 数起，越新越大 */
+    seq: number;
+    /** 时间，UTC，"2026-12-08 03:23:25" */
+    at: string;
+    action: FactionLogAction;
+    /** 谁做的：他在网站上起的名字（没有账户，名字是网页报上来的，只能当参考） */
+    by: string;
+    /** 派系的编号（edit 是新的那一份）和当时的名字 */
+    factionId: string;
+    name: string;
+    /** edit：改之前那一份的编号 */
+    previous?: string;
+    /** delete：连旧版一共删了几份记录、几张图 */
+    removed?: { records: number; art: number };
+    /** 当时的记录内容（create、edit 是存进去的那一份，delete 是被删掉的那一份）。名单里不带，单独读一条时才有 */
+    record?: unknown;
+}
+
+/** 修改记录最多留多少条，再多就把最老的去掉 */
+export const FACTION_LOG_KEEP = 5000;
+
 /** 存档列表里的一行（listGames） */
 export interface GameRow {
     code: string;
@@ -52,7 +101,35 @@ export class GameStore {
     constructor(file: string) {
         if (file !== ":memory:") mkdirSync(dirname(file), { recursive: true });
         this.db = new DatabaseSync(file);
-        // 两张表：games 一局一行；moves 一步一行，(code, seq) 不能重复
+        // 两张表：games 一局一行；moves 一步一行，(code, seq) 不能重复。
+        // 自制派系（M7-2）另外两张：factions 一份记录一行；faction_art 一张派系板图一行（图直接存在这个文件里，备份时一起带走）
+        this.db.exec(`
+            CREATE TABLE IF NOT EXISTS factions (
+                id TEXT PRIMARY KEY,
+                record TEXT NOT NULL,
+                author TEXT NOT NULL DEFAULT '',
+                owner TEXT NOT NULL DEFAULT '',
+                adopted INTEGER NOT NULL DEFAULT 0,
+                superseded_by TEXT,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+            CREATE TABLE IF NOT EXISTS faction_art (
+                file TEXT PRIMARY KEY,
+                data BLOB NOT NULL,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+            CREATE TABLE IF NOT EXISTS faction_log (
+                seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                at TEXT NOT NULL DEFAULT (datetime('now')),
+                action TEXT NOT NULL,
+                by TEXT NOT NULL DEFAULT '',
+                faction_id TEXT NOT NULL,
+                name TEXT NOT NULL DEFAULT '',
+                previous TEXT,
+                removed TEXT,
+                record TEXT
+            );
+        `);
         this.db.exec(`
             CREATE TABLE IF NOT EXISTS games (
                 code TEXT PRIMARY KEY,
@@ -152,6 +229,185 @@ export class GameStore {
             moves: moves.map((m) => ({ seat: m.seat, move: JSON.parse(m.move) })),
         };
     }
+
+    // ---------- 自制派系（M7-2） ----------
+
+    /** 几件事要么都做、要么都不做（中途出错就全部撤回） */
+    private atomic<T>(work: () => T): T {
+        this.db.exec("BEGIN IMMEDIATE");
+        try {
+            const result = work();
+            this.db.exec("COMMIT");
+            return result;
+        } catch (e) {
+            this.db.exec("ROLLBACK");
+            throw e;
+        }
+    }
+
+    private factionRow(row: FactionRow): SavedFaction {
+        return {
+            id: row.id, record: JSON.parse(row.record), author: row.author, owner: row.owner,
+            adopted: row.adopted === 1, supersededBy: row.superseded_by, createdAt: row.created_at,
+        };
+    }
+
+    /**
+     * 存一份派系记录。同一个编号的内容永远一样，所以已经有了就不再写一遍（只是把它重新算作"最新的"）。
+     * replaces：这一份是从哪一份改出来的。那一份记上"被这一份换下来了"，名单里不再列它；它收录过的话，新的这一份接着算收录
+     */
+    saveFaction(id: string, record: unknown, author: string, replaces?: string): void {
+        this.atomic(() => {
+            const old = replaces !== undefined && replaces !== id ? this.getFaction(replaces) : null;
+            if (this.getFaction(id) === null) {
+                this.db.prepare("INSERT INTO factions (id, record, author, adopted) VALUES (?, ?, ?, ?)")
+                    .run(id, JSON.stringify(record), author, old?.adopted === true ? 1 : 0);
+            } else {
+                this.db.prepare("UPDATE factions SET superseded_by = NULL, adopted = MAX(adopted, ?) WHERE id = ?").run(old?.adopted === true ? 1 : 0, id);
+            }
+            if (old !== null) this.db.prepare("UPDATE factions SET superseded_by = ? WHERE id = ?").run(id, old.id);
+        });
+    }
+
+    /** 读一份记录（被换下来的旧版也能读到）；没有是 null */
+    getFaction(id: string): SavedFaction | null {
+        const row = this.db.prepare("SELECT * FROM factions WHERE id = ?").get(id) as FactionRow | undefined;
+        return row === undefined ? null : this.factionRow(row);
+    }
+
+    /** 名单：每个派系最新的那一份，按存进来的先后排（被换下来的旧版不列） */
+    listFactions(): SavedFaction[] {
+        const rows = this.db.prepare("SELECT * FROM factions WHERE superseded_by IS NULL ORDER BY created_at, rowid").all() as unknown as FactionRow[];
+        return rows.map((r) => this.factionRow(r));
+    }
+
+    /** 一共存了几份记录（旧版也算，上限用） */
+    countFactions(): number {
+        return (this.db.prepare("SELECT COUNT(*) AS n FROM factions").get() as { n: number }).n;
+    }
+
+    /** 收录、取消收录。没有这一份返回 false */
+    setFactionAdopted(id: string, adopted: boolean): boolean {
+        return this.db.prepare("UPDATE factions SET adopted = ? WHERE id = ?").run(adopted ? 1 : 0, id).changes === 1;
+    }
+
+    /**
+     * 删掉一个派系：这一份和它以前的各版（一路被换下来的那些）都删；它们用过、现在没有别的记录在用的图也删。
+     * 真删，不能恢复。带它的老对局不受影响（记录抄在那一局的开局设置里）。返回删了几份记录、几张图；没有这一份都是 0
+     */
+    deleteFaction(id: string): { records: number; art: number } {
+        return this.atomic(() => {
+            // 这一份，加上一路被它换下来的旧版
+            const ids: string[] = [];
+            const boards = new Set<string>();
+            for (let todo = [id]; todo.length > 0;) {
+                const next: string[] = [];
+                for (const one of todo) {
+                    const row = this.db.prepare("SELECT record FROM factions WHERE id = ?").get(one) as { record: string } | undefined;
+                    if (row === undefined || ids.includes(one)) continue;
+                    ids.push(one);
+                    const board = (JSON.parse(row.record) as { art?: { board?: unknown } | null }).art?.board;
+                    if (typeof board === "string") boards.add(board);
+                    for (const older of this.db.prepare("SELECT id FROM factions WHERE superseded_by = ?").all(one) as { id: string }[]) next.push(older.id);
+                }
+                todo = next;
+            }
+            for (const one of ids) this.db.prepare("DELETE FROM factions WHERE id = ?").run(one);
+            // 删掉的这几份用过的图：剩下的记录里没有谁还在用，就一起删
+            const used = new Set<string>();
+            for (const row of this.db.prepare("SELECT record FROM factions").all() as { record: string }[]) {
+                const board = (JSON.parse(row.record) as { art?: { board?: unknown } | null }).art?.board;
+                if (typeof board === "string") used.add(board);
+            }
+            let art = 0;
+            for (const file of boards) {
+                if (!used.has(file)) art += Number(this.db.prepare("DELETE FROM faction_art WHERE file = ?").run(file).changes);
+            }
+            return { records: ids.length, art };
+        });
+    }
+
+    /** 存一张图。文件名由图的内容算出来，所以已经有了就不用再存 */
+    saveArt(file: string, data: Uint8Array): void {
+        this.db.prepare("INSERT OR IGNORE INTO faction_art (file, data) VALUES (?, ?)").run(file, data);
+    }
+
+    /** 取一张图；没有是 null */
+    getArt(file: string): Uint8Array | null {
+        const row = this.db.prepare("SELECT data FROM faction_art WHERE file = ?").get(file) as { data: Uint8Array } | undefined;
+        return row?.data ?? null;
+    }
+
+    hasArt(file: string): boolean {
+        return this.db.prepare("SELECT 1 FROM faction_art WHERE file = ?").get(file) !== undefined;
+    }
+
+    /** 一共存了几张图（上限用） */
+    countArt(): number {
+        return (this.db.prepare("SELECT COUNT(*) AS n FROM faction_art").get() as { n: number }).n;
+    }
+
+    // ---------- 派系工坊的修改记录 ----------
+
+    private logRow(row: FactionLogRow, withRecord: boolean): FactionLogEntry {
+        return {
+            seq: row.seq, at: row.at, action: row.action as FactionLogAction, by: row.by, factionId: row.faction_id, name: row.name,
+            ...(row.previous !== null ? { previous: row.previous } : {}),
+            ...(row.removed !== null ? { removed: JSON.parse(row.removed) } : {}),
+            ...(withRecord && row.record !== null ? { record: JSON.parse(row.record) } : {}),
+        };
+    }
+
+    /** 记一条修改记录，返回它是第几条。超过 keep 条时把最老的去掉 */
+    logFaction(entry: Omit<FactionLogEntry, "seq" | "at">, keep = FACTION_LOG_KEEP): number {
+        const result = this.db
+            .prepare("INSERT INTO faction_log (action, by, faction_id, name, previous, removed, record) VALUES (?, ?, ?, ?, ?, ?, ?)")
+            .run(
+                entry.action, entry.by, entry.factionId, entry.name, entry.previous ?? null,
+                entry.removed === undefined ? null : JSON.stringify(entry.removed), entry.record === undefined ? null : JSON.stringify(entry.record),
+            );
+        const seq = Number(result.lastInsertRowid);
+        this.db.prepare("DELETE FROM faction_log WHERE seq <= ?").run(seq - keep);
+        return seq;
+    }
+
+    /** 修改记录，新的在前，不带记录内容。before：只要比这一条更早的（翻页用） */
+    listFactionLog(limit: number, before?: number): FactionLogEntry[] {
+        const rows = this.db
+            .prepare("SELECT seq, at, action, by, faction_id, name, previous, removed, NULL AS record FROM faction_log WHERE seq < ? ORDER BY seq DESC LIMIT ?")
+            .all(before ?? Number.MAX_SAFE_INTEGER, limit) as unknown as FactionLogRow[];
+        return rows.map((r) => this.logRow(r, false));
+    }
+
+    /** 读一条修改记录，带当时的记录内容；没有是 null */
+    getFactionLog(seq: number): FactionLogEntry | null {
+        const row = this.db.prepare("SELECT * FROM faction_log WHERE seq = ?").get(seq) as FactionLogRow | undefined;
+        return row === undefined ? null : this.logRow(row, true);
+    }
+}
+
+/** faction_log 表里的一行 */
+interface FactionLogRow {
+    seq: number;
+    at: string;
+    action: string;
+    by: string;
+    faction_id: string;
+    name: string;
+    previous: string | null;
+    removed: string | null;
+    record: string | null;
+}
+
+/** factions 表里的一行 */
+interface FactionRow {
+    id: string;
+    record: string;
+    author: string;
+    owner: string;
+    adopted: number;
+    superseded_by: string | null;
+    created_at: string;
 }
 
 /**

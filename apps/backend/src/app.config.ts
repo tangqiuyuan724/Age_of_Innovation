@@ -12,6 +12,7 @@ import {
  */
 import { GameRoom } from "./rooms/GameRoom.js";
 import { adminRoutes } from "./admin.js";
+import { factionRoutes } from "./factionApi.js";
 
 const server = defineServer({
 
@@ -50,6 +51,11 @@ const server = defineServer({
      * 部署以后要带着管理密钥才能从外面访问到（Caddy 核对），见 admin.ts 开头
      */
     adminRoutes(app);
+
+    /**
+     * 自制派系（M7-2）：名单、记录、派系板图，保存、传图、收录、删除。能进网站的人（过了网站密码）都能用，见 factionApi.ts 开头
+     */
+    factionRoutes(app);
 
     /**
      * Use @colyseus/monitor

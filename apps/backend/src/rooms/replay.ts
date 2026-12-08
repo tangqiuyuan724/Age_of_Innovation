@@ -4,7 +4,7 @@ import {
     applyMove, createGame, validateMove,
     type FinalScore, type GameState, type Move, type Seat, type SetupOptions,
 } from "@aoi/engine/aoi";
-import "../community.js"; // 带民间派系的存档，要先登记了才能重放
+import { registerCustomFactions } from "../community.js"; // 带民间派系的存档，要先登记了才能重放
 import type { LoggedStep } from "./GameRoom.js";
 import type { SavedGame } from "./store.js";
 
@@ -13,6 +13,8 @@ import type { SavedGame } from "./store.js";
  * 某一步引擎不认了（比如改了规则以后读旧存档），抛错，说明是第几步
  */
 export function replay(saved: SavedGame): { state: GameState; steps: LoggedStep[] } {
+    // 这一局用到的自制派系：记录抄在开局设置里，先登记上
+    registerCustomFactions(saved.options.customFactions);
     let state = createGame(saved.options, saved.seed);
     const steps: LoggedStep[] = [];
     saved.moves.forEach(({ seat, move }, i) => {

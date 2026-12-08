@@ -11,9 +11,9 @@
 import type { Application } from "express";
 import {
     applyMove, createGame, validateMove,
-    type FactionId, type Move, type Phase, type Seat, type SetupOptions,
+    type FactionId, type GameState, type Move, type Phase, type Seat, type SetupOptions,
 } from "@aoi/engine/aoi";
-import "./community.js"; // 带民间派系的存档，要先登记了才能重放
+import { registerCustomFactions } from "./community.js"; // 带民间派系的存档，要先登记了才能重放
 import { store, type GameRow } from "./rooms/store.js";
 
 /** 一个座位（不带令牌） */
@@ -34,7 +34,7 @@ export interface GameOutcome {
     /** 重放到的那一刻是第几轮（0 是开局设置）、什么阶段 */
     round: number;
     phase: Phase;
-    /** broken 时：从 1 数，第几步不认了；error 是引擎给的原因 */
+    /** broken 时：从 1 数，第几步不认了（0 是连局都开不出来）；error 是引擎给的原因 */
     brokenAt?: number;
     error?: string;
     /** 按座位：派系（还在选派系的时候是 null） */
@@ -86,7 +86,19 @@ function stripSeats(seats: GameRow["seats"]): AdminSeat[] {
 function outcomeOf(code: string): GameOutcome {
     const saved = store.load(code);
     if (saved === null) throw new Error(`没有 ${code} 这局`);
-    let state = createGame(saved.options, saved.seed);
+    let state: GameState;
+    try {
+        // 这一局用到的自制派系：记录抄在开局设置里，先登记上
+        registerCustomFactions(saved.options.customFactions);
+        state = createGame(saved.options, saved.seed);
+    } catch (e) {
+        // 连局都开不出来（比如抄在存档里的派系记录现在的清单不认了）：算作第 1 步之前就坏了，不让整个列表跟着出错
+        const seats = Math.max(saved.options.playerCount, ...saved.seats.map((s) => s.seat + 1));
+        return {
+            status: "broken", round: 0, phase: "setup", brokenAt: 0, error: e instanceof Error ? e.message : String(e),
+            factions: Array.from({ length: seats }, () => null), scores: Array.from({ length: seats }, () => null),
+        };
+    }
     let brokenAt: number | undefined;
     let error: string | undefined;
     for (const [i, { seat, move }] of saved.moves.entries()) {

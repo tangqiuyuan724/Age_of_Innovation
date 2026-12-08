@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import { ColyseusTestServer, boot } from "@colyseus/testing";
-import { ALL_FACTION_IDS, getLegalMoves, isSetupPlacement, type GameState, type Move, type OfficialFactionId, type Seat } from "@aoi/engine/aoi";
+import { ALL_FACTION_IDS, clearFactions, factionModule, getLegalMoves, isSetupPlacement, type GameState, type Move, type OfficialFactionId, type Seat } from "@aoi/engine/aoi";
+import { emptyRecord, normalizeRecord, recordId, registerCommunity, type FactionRecord } from "@aoi/community";
 import { matchMaker } from "colyseus";
 import appConfig from "../src/app.config.js";
 import { GameRoom, SEAT_TAKEN, type Snapshot, type SyncReply, type Undone } from "../src/rooms/GameRoom.js";
@@ -218,6 +219,83 @@ describe("GameRoom", () => {
         // 存档重放出来的局面和房间里的一样
         expect(replay(store.load(code)!).state.finalScores).toEqual(state.finalScores);
         expect(replay(store.load(code)!).state.players.map((p) => p.faction)).toEqual(state.players.map((p) => p.faction));
+    }, 120_000);
+
+    // ---------- 自制派系（M7-2）：记录存在服务器的数据库里，编号 u-… ----------
+
+    /** 往服务器的数据库里存一个自制派系（相当于在派系工坊里点了保存），返回它的编号和规整过的记录 */
+    function saveCustom(name: string, extra: Partial<FactionRecord> = {}) {
+        const record = normalizeRecord({ ...emptyRecord(name), start: { coins: 2 }, abilities: [{ item: "perSpade", params: { gain: { coins: 1 } } }], ...extra });
+        const id = recordId(record);
+        store.saveFaction(id, record, "Alice");
+        return { id, record };
+    }
+
+    it("自制派系：服务器上存着的能进随机池，记录抄进开局设置；没存过的、删掉的、记录坏了的不开局", async () => {
+        const a = saveCustom("沙漠商队");
+        const b = saveCustom("雪山矿工", { startScience: { engineering: 2 } });
+        const first = await roomWith("Alice", "Bob");
+        await first.clients[0].request("start", { setupMode: "draftAll", communityFactions: [a.id, "c-lava", b.id] });
+        const on = (await first.clients[0].request("sync")).state!;
+        expect(on.options.communityFactions).toEqual([a.id, "c-lava", b.id]);
+        // 快照：只有自制派系的记录，顺序和名单一样；内置的民间派系（c-…）在代码里，不用抄
+        expect(on.options.customFactions).toEqual([a.record, b.record]);
+        expect(on.board.draft!.faction.slice(-3)).toEqual([a.id, "c-lava", b.id]);
+        expect(store.load(first.room.roomId)!.options.customFactions).toEqual([a.record, b.record]);
+        expect(factionModule(a.id as `u-${string}`)!.text.name).toBe("沙漠商队");
+
+        // 没勾自制派系的局：不写这一项
+        const second = await roomWith("Carol", "Dave");
+        await second.clients[0].request("start", { setupMode: "draftAll", communityFactions: ["c-lava"] });
+        expect("customFactions" in (await second.clients[0].request("sync")).state!.options).toBe(false);
+
+        const third = await roomWith("Erin", "Frank");
+        // 数据库里没有的编号
+        await expect(third.clients[0].request("start", { setupMode: "sets", communityFactions: ["u-0000000000000000"] })).rejects.toMatchObject({ reason: "unknown-faction" });
+        // 删掉了的：就算这台服务器以前登记过它，也不开局
+        store.deleteFaction(b.id);
+        await expect(third.clients[0].request("start", { setupMode: "sets", communityFactions: [b.id] })).rejects.toMatchObject({ reason: "unknown-faction" });
+        // 数据库里的记录不合法（现在的清单不认）、编号和内容对不上
+        store.saveFaction("u-1111111111111111", { ...a.record, abilities: [{ item: "nope", params: {} }] }, "Alice");
+        store.saveFaction("u-2222222222222222", a.record, "Alice");
+        for (const id of ["u-1111111111111111", "u-2222222222222222"]) {
+            await expect(third.clients[0].request("start", { setupMode: "sets", communityFactions: [id] })).rejects.toMatchObject({ reason: "unknown-faction" });
+        }
+        expect(third.room.state.phase).toBe("waiting");
+        await third.clients[0].request("start", { setupMode: "sets", communityFactions: [a.id] }); // 被拒绝以后还能照常开局
+    });
+
+    it("自制派系：三个人打完一整局；之后服务器上那份删掉、服务器重启过（登记表清空），存档照样能读、能重放", async () => {
+        const custom = saveCustom("沙漠商队", { scienceChoices: 1, abilities: [
+            { item: "perSpade", params: { gain: { coins: 1, power: 1 } } },
+            { item: "city", params: { levels: 1, books: 0, power: 2, spadeAndWorkshop: false, freeGuild: true, schoolGuildVp: 0 } },
+        ] });
+        const { room, clients } = await roomWith("Alice", "Bob", "Carol");
+        const code = room.roomId;
+        await clients[0].request("start", { setupMode: "draftAll", communityFactions: [custom.id] });
+        const bySeat = new Map(clients.map((c) => [room.state.players.get(c.sessionId)!.seat, c]));
+        const random = randomFrom(29);
+        let state = (await clients[0].request("sync")).state!;
+        // 第一个轮到拿的人拿这个自制派系；别的随机
+        const take = (m: Move) => m.t === "decide" && m.choice.kind === "draftPick" && m.choice.item.category === "faction" && m.choice.item.id === custom.id;
+        for (let i = 0; state.phase !== "ended"; i++) {
+            const seat = actingSeat(state);
+            const moves = getLegalMoves(state, seat);
+            await bySeat.get(seat)!.request("move", { move: moves.find(take) ?? pick(state, moves, random), version: state.version });
+            state = (await clients[0].request("sync")).state!;
+            expect(i).toBeLessThan(5000);
+        }
+        expect(state.players.map((p) => p.faction)).toContain(custom.id);
+
+        store.deleteFaction(custom.id);
+        clearFactions();
+        registerCommunity();
+        expect(factionModule(custom.id as `u-${string}`)).toBeUndefined();
+        const again = replay(store.load(code)!).state;
+        expect(again.finalScores).toEqual(state.finalScores);
+        expect(again.players.map((p) => p.faction)).toEqual(state.players.map((p) => p.faction));
+        // 重放的时候照快照又登记上了
+        expect(factionModule(custom.id as `u-${string}`)!.text.name).toBe("沙漠商队");
     }, 120_000);
 
     it("只有一个人不能开局", async () => {

@@ -88,3 +88,111 @@ describe("GameStore：存档", () => {
         expect(store.load("ABCDE")!.moves).toHaveLength(2);
     });
 });
+describe("GameStore：自制派系（M7-2）", () => {
+    const rec = (name: string, board?: string) => ({ v: 1, name, art: board === undefined ? null : { board, avatar: { x: 0.5, y: 0.5 } } });
+    const bytes = (n: number) => new Uint8Array([n, n + 1, n + 2]);
+
+    it("存一份、读回来；名单按存进来的先后排；没有的编号是 null", () => {
+        const store = new GameStore(":memory:");
+        store.saveFaction("u-a", rec("甲"), "Alice");
+        store.saveFaction("u-b", rec("乙"), "Bob");
+        expect(store.getFaction("u-a")).toEqual({ id: "u-a", record: rec("甲"), author: "Alice", owner: "", adopted: false, supersededBy: null, createdAt: expect.any(String) });
+        expect(store.listFactions().map((f) => f.id)).toEqual(["u-a", "u-b"]);
+        expect(store.getFaction("u-none")).toBeNull();
+        expect(store.countFactions()).toBe(2);
+    });
+    it("同一个编号再存一次：不多出一行，作者还是第一次存的人", () => {
+        const store = new GameStore(":memory:");
+        store.saveFaction("u-a", rec("甲"), "Alice");
+        store.saveFaction("u-a", rec("甲"), "Bob");
+        expect(store.countFactions()).toBe(1);
+        expect(store.getFaction("u-a")!.author).toBe("Alice");
+    });
+    it("改一个派系：存成新的一份，旧的从名单里换下来但还读得到；收录的状态跟着新的走", () => {
+        const store = new GameStore(":memory:");
+        store.saveFaction("u-a1", rec("甲"), "Alice");
+        expect(store.setFactionAdopted("u-a1", true)).toBe(true);
+        store.saveFaction("u-a2", rec("甲改"), "Alice", "u-a1");
+        expect(store.listFactions().map((f) => [f.id, f.adopted])).toEqual([["u-a2", true]]);
+        expect(store.getFaction("u-a1")).toMatchObject({ supersededBy: "u-a2", adopted: true });
+        // 再改回原来的内容：原来那一份重新成为最新的
+        store.saveFaction("u-a1", rec("甲"), "Alice", "u-a2");
+        expect(store.listFactions().map((f) => f.id)).toEqual(["u-a1"]);
+        expect(store.getFaction("u-a2")!.supersededBy).toBe("u-a1");
+        // 要换下的那一份不存在：照常存成新的
+        store.saveFaction("u-c", rec("丙"), "Carol", "u-gone");
+        expect(store.listFactions().map((f) => f.id)).toEqual(["u-a1", "u-c"]);
+    });
+    it("收录、取消收录；没有这一份返回 false", () => {
+        const store = new GameStore(":memory:");
+        store.saveFaction("u-a", rec("甲"), "Alice");
+        expect(store.setFactionAdopted("u-a", true)).toBe(true);
+        expect(store.getFaction("u-a")!.adopted).toBe(true);
+        expect(store.setFactionAdopted("u-a", false)).toBe(true);
+        expect(store.getFaction("u-a")!.adopted).toBe(false);
+        expect(store.setFactionAdopted("u-none", true)).toBe(false);
+    });
+    it("图：存、取；同一个文件名只存一份", () => {
+        const store = new GameStore(":memory:");
+        store.saveArt("aa.webp", bytes(1));
+        store.saveArt("aa.webp", bytes(9));
+        expect([...store.getArt("aa.webp")!]).toEqual([1, 2, 3]);
+        expect(store.hasArt("aa.webp")).toBe(true);
+        expect(store.getArt("bb.webp")).toBeNull();
+        expect(store.countArt()).toBe(1);
+    });
+    it("删除：这一份和它以前的各版都删；没人用的图一起删，别的派系还在用的图留着", () => {
+        const store = new GameStore(":memory:");
+        for (const [file, n] of [["old.webp", 1], ["new.webp", 2], ["shared.webp", 3]] as const) store.saveArt(file, bytes(n));
+        store.saveFaction("u-a1", rec("甲", "old.webp"), "Alice");
+        store.saveFaction("u-a2", rec("甲", "shared.webp"), "Alice", "u-a1");
+        store.saveFaction("u-a3", rec("甲", "new.webp"), "Alice", "u-a2");
+        store.saveFaction("u-b", rec("乙", "shared.webp"), "Bob");
+        expect(store.deleteFaction("u-a3")).toEqual({ records: 3, art: 2 });
+        expect(store.listFactions().map((f) => f.id)).toEqual(["u-b"]);
+        expect(store.getFaction("u-a1")).toBeNull();
+        expect(store.hasArt("old.webp")).toBe(false);
+        expect(store.hasArt("new.webp")).toBe(false);
+        expect(store.hasArt("shared.webp")).toBe(true);
+        // 没有这一份：什么都不删
+        expect(store.deleteFaction("u-a3")).toEqual({ records: 0, art: 0 });
+        expect(store.deleteFaction("u-b")).toEqual({ records: 1, art: 1 });
+        expect(store.countArt()).toBe(0);
+    });
+    it("刚传上来、还没有记录用的图：删别的派系时不会被顺带删掉", () => {
+        const store = new GameStore(":memory:");
+        store.saveArt("fresh.webp", bytes(1));
+        store.saveFaction("u-a", rec("甲"), "Alice");
+        store.deleteFaction("u-a");
+        expect(store.hasArt("fresh.webp")).toBe(true);
+    });
+
+    it("修改记录：新的在前；名单里不带记录内容，单独读一条才有；能翻页；超过上限去掉最老的", () => {
+        const store = new GameStore(":memory:");
+        expect(store.logFaction({ action: "create", by: "Alice", factionId: "u-a1", name: "甲", record: rec("甲") })).toBe(1);
+        store.logFaction({ action: "edit", by: "Bob", factionId: "u-a2", name: "甲改", previous: "u-a1", record: rec("甲改") });
+        store.logFaction({ action: "adopt", by: "", factionId: "u-a2", name: "甲改" });
+        store.logFaction({ action: "delete", by: "Carol", factionId: "u-a2", name: "甲改", removed: { records: 2, art: 1 }, record: rec("甲改") });
+        const list = store.listFactionLog(10);
+        expect(list.map((e) => [e.seq, e.action, e.by, e.factionId])).toEqual([[4, "delete", "Carol", "u-a2"], [3, "adopt", "", "u-a2"], [2, "edit", "Bob", "u-a2"], [1, "create", "Alice", "u-a1"]]);
+        expect(list[0]).toEqual({ seq: 4, at: expect.any(String), action: "delete", by: "Carol", factionId: "u-a2", name: "甲改", removed: { records: 2, art: 1 } });
+        expect(list[2].previous).toBe("u-a1");
+        expect(list.some((e) => "record" in e)).toBe(false);
+        expect(store.getFactionLog(4)!.record).toEqual(rec("甲改"));
+        expect("record" in store.getFactionLog(3)!).toBe(false);
+        expect(store.getFactionLog(99)).toBeNull();
+        // 翻页
+        expect(store.listFactionLog(2).map((e) => e.seq)).toEqual([4, 3]);
+        expect(store.listFactionLog(2, 3).map((e) => e.seq)).toEqual([2, 1]);
+        // 只留最新的 3 条
+        store.logFaction({ action: "create", by: "", factionId: "u-b", name: "乙" }, 3);
+        expect(store.listFactionLog(10).map((e) => e.seq)).toEqual([5, 4, 3]);
+    });
+    it("删掉派系，它的修改记录还在", () => {
+        const store = new GameStore(":memory:");
+        store.saveFaction("u-a", rec("甲"), "Alice");
+        store.logFaction({ action: "create", by: "Alice", factionId: "u-a", name: "甲", record: rec("甲") });
+        store.deleteFaction("u-a");
+        expect(store.listFactionLog(10)).toHaveLength(1);
+    });
+});

@@ -1,0 +1,230 @@
+// 自制派系（M7-2）的接口：派系工坊把做好的派系存到服务器上，开局设置、图鉴从这里拿名单。
+//
+//   GET    /factions              名单：每个派系最新的那一份（记录、作者、收录了没有）
+//   GET    /factions/:id          一份记录（被换下来的旧版也读得到）
+//   GET    /faction-art/:file     一张派系板图
+//   POST   /factions              保存一份记录，可以说明它换下哪一份
+//   PUT    /faction-art           上传一张图（请求体就是图本身），返回文件名
+//   POST   /factions/:id/adopt    收录、取消收录
+//   DELETE /factions/:id          删除（连它以前的各版、没人用的图）
+//   GET    /factions/log          修改记录：谁、什么时候、对哪个派系做了什么（新的在前）
+//   GET    /factions/log/:seq     其中一条，带当时的记录内容（看改了什么、把删掉的找回来用）
+//
+// 修改记录：新建、改、收录、取消收录、删除，每做成一次记一条。谁都能改，所以要留个底：
+// 记录里带着当时的派系记录，被别人改坏、删掉的，可以照着重新存回去（图要是跟着删了，得重新传）。
+// "谁做的"是网页报上来的名字（没有账户），只能当参考。
+//
+// 谁能用：**能进网站的人都能用**（过了网站密码的），不另设管理密钥。没过网站密码的人读也读不到。
+// 网站密码是服务器上的 Caddy 查的（tools/deploy/Caddyfile.template）：
+//   - https://网址/factions…、/faction-art… 这条路带网站密码，Caddy 核对以后转给这里，并在请求头里加上 X-Site-User；
+//   - https://网址/colyseus/… 那条不设密码的路，Caddy 不放行这几个地址，还会把请求里自带的 X-Site-User 去掉。
+// 这里再守一道（部署以后才守，NODE_ENV=production；开发、测试时不守）：
+//   - 只接受本机来的请求（Caddy 和游戏服务器在同一台机器上）：万一 2567 端口被直接暴露到外面，从外面连进来的一律不认；
+//   - 请求头里要有 X-Site-User：没走"带网站密码"那条路的一律不认。
+//
+// 服务器不信任网页：保存时照能力清单逐项查（packages/community 的 validateRecord），编号自己算；
+// 图只收 webp、png，查文件头，限制大小；记录和图的总数有上限。
+import { createHash } from "node:crypto";
+import express, { type Application, type ErrorRequestHandler, type Request, type RequestHandler, type Response } from "express";
+import { ART_FILE, normalizeRecord, recordId, validateRecord, type FactionRecord } from "@aoi/community";
+import { store as defaultStore, type FactionLogAction, type FactionLogEntry, type GameStore, type SavedFaction } from "./rooms/store.js";
+
+/** 上限。图在浏览器里缩小以后一张 60~100 KB，1 MB 足够 */
+export const FACTION_LIMITS = {
+    /** 一共最多存几份记录（被换下来的旧版也算） */
+    records: 2000,
+    /** 一共最多存几张图 */
+    art: 500,
+    /** 一张图最多多少字节 */
+    artBytes: 1024 * 1024,
+    /** 作者名最多几个字 */
+    author: 12,
+};
+export type FactionLimits = typeof FACTION_LIMITS;
+
+/** 名单里的一个派系 */
+export interface FactionEntry {
+    id: string;
+    record: FactionRecord;
+    author: string;
+    adopted: boolean;
+    /** 存进来的时间，ISO 格式（UTC，带 Z） */
+    createdAt: string;
+    /** 被哪一份换下来了；名单里的都是最新的，没有这一项 */
+    supersededBy?: string;
+}
+
+export interface FactionList {
+    factions: FactionEntry[];
+}
+
+/** 修改记录里的一条（时间是 ISO 格式）。名单里不带 record，单独读一条时才有 */
+export type FactionLogItem = Omit<FactionLogEntry, "record"> & { record?: FactionRecord };
+export interface FactionLog {
+    entries: FactionLogItem[];
+}
+export type { FactionLogAction };
+
+/** 出错时回的内容：一句说明；记录不合法时 problems 里是每一处问题 */
+export interface FactionApiError {
+    error: string;
+    problems?: string[];
+}
+
+/** 自制派系的编号：u- 加 16 位十六进制（packages/community 的 recordId 算出来的样子） */
+const CUSTOM_ID = /^u-[0-9a-f]{16}$/;
+
+const iso = (sqliteTime: string) => sqliteTime.replace(" ", "T") + "Z";
+const logItem = (e: FactionLogEntry): FactionLogItem => ({ ...e, at: iso(e.at) } as FactionLogItem);
+const nameOf = (record: unknown): string => {
+    const name = (record as { name?: unknown } | null)?.name;
+    return typeof name === "string" ? name : "";
+};
+
+function entry(f: SavedFaction): FactionEntry {
+    return {
+        id: f.id, record: f.record as FactionRecord, author: f.author, adopted: f.adopted,
+        createdAt: iso(f.createdAt),
+        ...(f.supersededBy !== null ? { supersededBy: f.supersededBy } : {}),
+    };
+}
+
+/** 是不是本机来的请求（服务器上的 Caddy 转过来的） */
+export function isLocalAddress(address: string | undefined): boolean {
+    return address === "127.0.0.1" || address === "::1" || address === "::ffff:127.0.0.1";
+}
+
+/** 看文件头认图的格式：webp、png 以外的都不收 */
+export function imageKind(data: Uint8Array): "webp" | "png" | null {
+    const at = (offset: number, text: string) => [...text].every((c, i) => data[offset + i] === c.charCodeAt(0));
+    if (data.length >= 12 && at(0, "RIFF") && at(8, "WEBP")) return "webp";
+    if (data.length >= 8 && [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((b, i) => data[i] === b)) return "png";
+    return null;
+}
+
+function fail(res: Response, status: number, error: string, problems?: string[]) {
+    const body: FactionApiError = { error, ...(problems !== undefined ? { problems } : {}) };
+    res.status(status).json(body);
+}
+
+/** Caddy 核对过网站密码以后加在请求上的记号（值是登录用的用户名） */
+export const SITE_USER_HEADER = "x-site-user";
+
+/**
+ * 把接口挂到 express 上。db、limits 只有测试会传别的。
+ * guard：要不要守"本机来的、带着过了网站密码的记号"这一道。部署以后守，开发和测试时不守
+ */
+export function factionRoutes(
+    app: Application, db: GameStore = defaultStore, limits: FactionLimits = FACTION_LIMITS, guard: boolean = process.env.NODE_ENV === "production",
+) {
+    const api = express.Router();
+    const siteOnly: RequestHandler = (req, res, next) => {
+        if (!guard) return next();
+        if (!isLocalAddress(req.socket.remoteAddress)) return fail(res, 403, "这个接口只能从服务器本机访问");
+        const user = req.headers[SITE_USER_HEADER];
+        if (typeof user !== "string" || user === "") return fail(res, 403, "要先输入网站密码");
+        next();
+    };
+    api.use(["/factions", "/faction-art"], siteOnly);
+    const json = express.json({ limit: "64kb" });
+    /** 谁做的：请求里报上来的名字（请求体的 by 或 author，或者地址后面的 ?by=），最多留 12 个字 */
+    const actor = (req: Request): string => {
+        const body = (req.body ?? {}) as { by?: unknown; author?: unknown };
+        const raw = [body.by, body.author, req.query.by].find((v) => typeof v === "string" && v.trim() !== "");
+        return typeof raw === "string" ? [...raw.trim()].slice(0, limits.author).join("") : "";
+    };
+
+    // 修改记录（要写在 /factions/:id 前面，不然 "log" 会被当成编号）
+    api.get("/factions/log", (req, res) => {
+        const limit = Math.min(Math.max(Math.trunc(Number(req.query.limit)) || 100, 1), 500);
+        const before = Math.trunc(Number(req.query.before));
+        const log: FactionLog = { entries: db.listFactionLog(limit, before > 0 ? before : undefined).map(logItem) };
+        res.json(log);
+    });
+
+    api.get("/factions/log/:seq", (req, res) => {
+        const found = /^\d{1,15}$/.test(String(req.params.seq)) ? db.getFactionLog(Number(req.params.seq)) : null;
+        if (found === null) return fail(res, 404, "没有这一条修改记录");
+        res.json(logItem(found));
+    });
+
+    api.get("/factions", (_req, res) => {
+        const list: FactionList = { factions: db.listFactions().map(entry) };
+        res.json(list);
+    });
+
+    api.get("/factions/:id", (req, res) => {
+        const saved = db.getFaction(String(req.params.id));
+        if (saved === null) return fail(res, 404, "没有这个派系");
+        res.json(entry(saved));
+    });
+
+    api.get("/faction-art/:file", (req, res) => {
+        const file = String(req.params.file);
+        const data = ART_FILE.test(file) ? db.getArt(file) : null;
+        if (data === null) return fail(res, 404, "没有这张图");
+        // 文件名是图的内容算出来的，同一个名字永远是同一张图，浏览器可以一直留着
+        res.set("Cache-Control", "private, max-age=31536000, immutable");
+        res.type(file.endsWith(".png") ? "image/png" : "image/webp").send(Buffer.from(data));
+    });
+
+    api.post("/factions", json, (req: Request, res) => {
+        const body = (req.body ?? {}) as { record?: unknown; author?: unknown; replaces?: unknown };
+        const problems = validateRecord(body.record);
+        if (problems.length > 0) return fail(res, 400, "派系记录不合法", problems);
+        const record = normalizeRecord(body.record as FactionRecord);
+        const id = recordId(record);
+        if (record.art !== null && !db.hasArt(record.art.board)) return fail(res, 400, "记录里的派系板图服务器上没有，先上传图再保存");
+        if (body.replaces !== undefined && (typeof body.replaces !== "string" || !CUSTOM_ID.test(body.replaces))) return fail(res, 400, "要换下的那一份的编号不对");
+        const before = db.getFaction(id);
+        if (before === null && db.countFactions() >= limits.records) return fail(res, 409, `服务器上的派系记录已经到上限了（${limits.records} 份），先删掉一些不用的`);
+        const replaces = typeof body.replaces === "string" && body.replaces !== id && db.getFaction(body.replaces) !== null ? body.replaces : undefined;
+        const author = actor(req);
+        db.saveFaction(id, record, author, replaces);
+        // 修改记录：换下了别的一份是"改"；全新的是"新建"；内容一模一样又存了一次（什么都没变）不记
+        if (replaces !== undefined) db.logFaction({ action: "edit", by: author, factionId: id, name: record.name, previous: replaces, record });
+        else if (before === null) db.logFaction({ action: "create", by: author, factionId: id, name: record.name, record });
+        res.json(entry(db.getFaction(id)!));
+    });
+
+    api.put("/faction-art", express.raw({ type: () => true, limit: limits.artBytes }), (req: Request, res) => {
+        const data: unknown = req.body;
+        if (!Buffer.isBuffer(data) || data.length === 0) return fail(res, 400, "没有收到图");
+        const kind = imageKind(data);
+        if (kind === null) return fail(res, 400, "只收 webp、png 格式的图");
+        const file = `${createHash("sha256").update(data).digest("hex")}.${kind}`;
+        if (!db.hasArt(file) && db.countArt() >= limits.art) return fail(res, 409, `服务器上的图已经到上限了（${limits.art} 张），先删掉一些不用的派系`);
+        db.saveArt(file, data);
+        res.json({ file });
+    });
+
+    api.post("/factions/:id/adopt", json, (req: Request, res) => {
+        const adopted = (req.body as { adopted?: unknown } | undefined)?.adopted;
+        if (typeof adopted !== "boolean") return fail(res, 400, "要写明收录（true）还是取消收录（false）");
+        const id = String(req.params.id);
+        const before = db.getFaction(id);
+        if (before === null || !db.setFactionAdopted(id, adopted)) return fail(res, 404, "没有这个派系");
+        if (before.adopted !== adopted) db.logFaction({ action: adopted ? "adopt" : "unadopt", by: actor(req), factionId: id, name: nameOf(before.record) });
+        res.json(entry(db.getFaction(id)!));
+    });
+
+    api.delete("/factions/:id", (req, res) => {
+        const id = String(req.params.id);
+        const before = db.getFaction(id);
+        const removed = db.deleteFaction(id);
+        if (before === null || removed.records === 0) return fail(res, 404, "没有这个派系");
+        // 被删掉的那一份的内容留在修改记录里，想找回来可以照着重新存
+        db.logFaction({ action: "delete", by: actor(req), factionId: id, name: nameOf(before.record), removed, record: before.record });
+        res.json(removed);
+    });
+
+    // 请求体读不了（太大、不是 JSON）：回一句看得懂的话，不要 express 默认的那一页
+    const bodyError: ErrorRequestHandler = (err: { type?: string; status?: number }, _req, res, next) => {
+        if (err.type === "entity.too.large") return fail(res, 413, `太大了：图最多 ${Math.round(limits.artBytes / 1024)} KB，记录最多 64 KB`);
+        if (err.type === "entity.parse.failed") return fail(res, 400, "请求的内容不是合法的 JSON");
+        next(err);
+    };
+    api.use(["/factions", "/faction-art"], bodyError);
+
+    app.use(api);
+}
