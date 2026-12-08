@@ -15,4 +15,5 @@ export const NAV_ITEMS: NavItem[] = [
     { label: "本地试玩", route: { name: "local" }, active: ["local"] },
     { label: "组件图鉴", route: { name: "codex", category: null, item: null }, active: ["codex"] },
     { label: "规则速查", route: { name: "rules", book: null, page: null }, active: ["rules"] },
+    { label: "BP 模拟器", route: { name: "bp" }, active: ["bp"] },
 ];
