@@ -1,0 +1,29 @@
+/* BP 模拟器：上面一条标题栏（写明来自 @月海），下面 iframe 占满剩下的屏幕。
+   模拟器本身按视口高度（vh）排版、自己不滚动，所以 iframe 要给一个确定的高度 */
+.bp-page { display: flex; flex-direction: column; gap: 10px; }
+
+.bp-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+.bp-head h1 { font-size: 22px; }
+.bp-credit {
+    padding: 2px 10px; border-radius: 999px; font-weight: 700; font-size: 13px;
+    color: var(--pick); background: rgba(245, 196, 81, .1); border: 1px solid rgba(245, 196, 81, .4);
+}
+.bp-sub { font-size: 13px; }
+.bp-open { margin-left: auto; }
+
+.bp-frame {
+    display: block; width: 100%;
+    /* 屏幕高度 - 导航栏 - 页面上下留白（22 + 32 缩到 12 + 12）- 标题栏 */
+    height: calc(100dvh - var(--nav-h) - 24px - 46px);
+    min-height: 480px;
+    border: 1px solid var(--line); border-radius: 12px; background: #161d2b;
+}
+.site-main:has(.bp-page) { max-width: none; padding-top: 12px; padding-bottom: 12px; }
+
+.bp-missing { padding: 24px; display: grid; gap: 10px; max-width: 640px; }
+.bp-missing code { word-break: break-all; }
+
+@media (max-width: 720px) {
+    .bp-sub { display: none; }
+    .bp-frame { height: calc(100dvh - var(--nav-h) - 24px - 40px); border-radius: 8px; }
+}

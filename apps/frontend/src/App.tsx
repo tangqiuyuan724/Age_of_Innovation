@@ -3,6 +3,7 @@ import { Shell } from "./app/Shell.tsx";
 import { href, navigate, useRoute } from "./app/router.ts";
 import { resumeAfterReload, useOnline } from "./net.ts";
 import { AoiPreview } from "./aoi/AoiPreview.tsx";
+import { BpPage } from "./pages/bp/BpPage.tsx";
 import { CodexPage } from "./pages/codex/CodexPage.tsx";
 import { GamesPage } from "./pages/games/GamesPage.tsx";
 import { ReplayPage } from "./pages/games/ReplayPage.tsx";
@@ -42,6 +43,7 @@ export function App() {
         case "codex": return <CodexPage category={route.category} item={route.item} />;
         case "rules": return <RulesPage book={route.book} page={route.page} />;
         case "workshop": return <WorkshopPage />;
+        case "bp": return <BpPage />;
         case "preview": return <AoiPreview />;
         case "games": return <GamesPage />;
         case "replay": return <ReplayPage code={route.code} />;

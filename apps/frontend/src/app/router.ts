@@ -10,6 +10,7 @@
 //   #/rules                    规则速查（默认第一本：基础规则）
 //   #/rules/future-past-zh/3   规则速查：扩展规则中文版，翻到第 3 页
 //   #/workshop                 派系工坊（自己做派系）
+//   #/bp                       BP 模拟器（来自 @月海，iframe 打开 game-assets/bp-simulator.html）
 //   #/preview                  界面预览（假数据）
 //   #/games                    历史对局（管理页，不在导航栏上；要管理密钥才能看到数据）
 //   #/games/22TFE              回放 22TFE 这一局
@@ -26,6 +27,7 @@ export type Route =
     | { name: "codex"; category: string | null; item: string | null }
     | { name: "rules"; book: string | null; page: number | null }
     | { name: "workshop" }
+    | { name: "bp" }
     | { name: "preview" }
     | { name: "games" }
     | { name: "replay"; code: string }
@@ -47,6 +49,7 @@ export function parseRoute(hash: string): Route {
         case "codex": return { name: "codex", category: a ?? null, item: b ?? null };
         case "rules": return { name: "rules", book: a ?? null, page: b && /^\d+$/.test(b) ? Number(b) : null };
         case "workshop": return { name: "workshop" };
+        case "bp": return { name: "bp" };
         case "preview": return { name: "preview" };
         case "games": return a ? { name: "replay", code: a.toUpperCase() } : { name: "games" };
         case "stats": return { name: "stats" };
@@ -63,6 +66,7 @@ export function href(route: Route): string {
         case "codex": return "#/codex" + (route.category ? `/${route.category}` + (route.item ? `/${encodeURIComponent(route.item)}` : "") : "");
         case "rules": return "#/rules" + (route.book ? `/${route.book}` + (route.page ? `/${route.page}` : "") : "");
         case "workshop": return "#/workshop";
+        case "bp": return "#/bp";
         case "preview": return "#/preview";
         case "games": return "#/games";
         case "replay": return `#/games/${route.code}`;
