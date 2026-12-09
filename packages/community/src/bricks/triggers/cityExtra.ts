@@ -3,13 +3,27 @@
 //  - 能力板块：白拿，或者花几分换。花分的问一次"要不要换"（专属决策 cityCompetency）；分不够就不问（分数不会变成负数）
 //  - 城里每座自己的桥（一头连着这座城市，另一头是空地也算；和组城时的算法一样）：一份资源、任选学科前进几次
 // 要选的都排在这座城市"选城市板块"的决策后面
-import { competencyOptions, type Decision, type GameEvent, type GameState, type Seat } from "@aoi/engine/aoi";
+// 宫殿板块 11（建宫殿时免费拿一个城市板块）也算组成了一座城市（12-10）：和引擎给官方派系组城奖励的做法一样（palace.ts）。
+// 一个人只有一座宫殿、一块宫殿板块，所以一局最多一次，做过了记在 ext 里
+import { competencyOptions, palaceTileDef, type Decision, type GameEvent, type GameState, type Seat } from "@aoi/engine/aoi";
 import type { Params } from "../../catalog/index.js";
 import { afterCityTile, describeEffect, effectOf, giveEffect, isEmptyEffect, scaleEffect } from "../effects.js";
 import type { Brick } from "../part.js";
 
 /** 专属决策的 key */
 const BUY = "cityCompetency";
+/** 记在玩家的 ext 里：宫殿板块 11 的那座"城市"已经给过了 */
+const PALACE_DONE = "cityExtraPalace";
+
+/**
+ * 宫殿板块 11 的奖励这一步给了没有：手上的宫殿板块是"拿一个城市板块"的那种，宫殿已经从规划板上拿出来了，还没给过。
+ * 固定组合开局是升宫殿以后选到这块时；轮抽开局是带着这块升宫殿时；开局变体"最后放宫殿"是开局摆放结束时
+ */
+function palaceCity(state: GameState, seat: Seat): boolean {
+    const p = state.players[seat];
+    if (state.phase === "setup" || p.palaceTile === null || p.buildingsLeft.palace > 0 || p.ext?.[PALACE_DONE] === true) return false;
+    return palaceTileDef(p.palaceTile, state.options).bonusExtra === "cityTile";
+}
 
 export const cityExtra: Brick = (p: Params) => {
     const effect = effectOf(p);
@@ -27,6 +41,30 @@ export const cityExtra: Brick = (p: Params) => {
         return options.length === 0 ? [] : [{ id, seat, kind: "competency", options }];
     };
 
+    /** 组成了城市 cityId（-1 是宫殿板块 11 给的，地图上没有这座城市）：给这一项的东西 */
+    const reward = (state: GameState, seat: Seat, cityId: number, id: string): { state: GameState; events: GameEvent[] } => {
+        let next = state;
+        const out: GameEvent[] = [];
+        const place = afterCityTile(cityId);
+        const decisions: Decision[] = [];
+        const r = giveEffect(next, seat, effect, id, place);
+        next = r.state;
+        out.push(...r.events);
+        if (competency && cost === 0) decisions.push(...tile(next, seat, `${id}-competency`));
+        if (competency && cost > 0 && next.players[seat].vp >= cost && competencyOptions(next, seat).length > 0) {
+            decisions.push({ id: `${id}-buy`, seat, kind: "faction", key: BUY, data: { cost } });
+        }
+        if (decisions.length > 0) next = { ...next, pending: place(next.pending, decisions) };
+        const city = next.cities.find((c) => c.id === cityId);
+        const n = city === undefined ? 0 : next.bridges.filter((b) => b.owner === seat && (city.hexes.includes(b.a) || city.hexes.includes(b.b))).length;
+        if (n > 0) {
+            const b = giveEffect(next, seat, scaleEffect(bridge, n), `${id}-bridge`, place);
+            next = b.state;
+            out.push(...b.events);
+        }
+        return { state: next, events: out };
+    };
+
     return {
         lines,
         afterMove: (state, seat, { events }) => {
@@ -34,24 +72,15 @@ export const cityExtra: Brick = (p: Params) => {
             const out: GameEvent[] = [];
             for (const [i, e] of events.entries()) {
                 if (e.type !== "cityFounded" || e.seat !== seat) continue;
-                const id = `brick-${state.version}-cityExtra-${i}`;
-                const place = afterCityTile(e.cityId);
-                const decisions: Decision[] = [];
-                const r = giveEffect(next, seat, effect, id, place);
+                const r = reward(next, seat, e.cityId, `brick-${state.version}-cityExtra-${i}`);
                 next = r.state;
                 out.push(...r.events);
-                if (competency && cost === 0) decisions.push(...tile(next, seat, `${id}-competency`));
-                if (competency && cost > 0 && next.players[seat].vp >= cost && competencyOptions(next, seat).length > 0) {
-                    decisions.push({ id: `${id}-buy`, seat, kind: "faction", key: BUY, data: { cost } });
-                }
-                if (decisions.length > 0) next = { ...next, pending: place(next.pending, decisions) };
-                const city = next.cities.find((c) => c.id === e.cityId);
-                const n = city === undefined ? 0 : next.bridges.filter((b) => b.owner === seat && (city.hexes.includes(b.a) || city.hexes.includes(b.b))).length;
-                if (n > 0) {
-                    const b = giveEffect(next, seat, scaleEffect(bridge, n), `${id}-bridge`, place);
-                    next = b.state;
-                    out.push(...b.events);
-                }
+            }
+            if (palaceCity(next, seat)) {
+                next = { ...next, players: next.players.map((q) => (q.seat === seat ? { ...q, ext: { ...q.ext, [PALACE_DONE]: true } } : q)) };
+                const r = reward(next, seat, -1, `brick-${state.version}-cityExtra-palace`);
+                next = r.state;
+                out.push(...r.events);
             }
             return { state: next, events: out };
         },

@@ -123,6 +123,31 @@ describe("狸猫族", () => {
         expect(after.state.cities.filter((c) => c.owner === seat)).toHaveLength(1);
         expect(after.state.players[seat].annexes).toBe(before.players[seat].annexes + 1);
     });
+    it("宫殿板块 11（免费拿一个城市板块）也算组成城市（12-10）：固定组合开局升宫殿以后选到 11 号，手上多 1 个附楼；以后不再给", () => {
+        const id = registerRecord(RACCOON);
+        const { before, after, seat } = scene(id, ["guild"], (_s, row) => ({ t: "upgrade", hex: row[0], to: "palace" }), {
+            edit: (state) => ({ ...state, board: { ...state.board, palaceTilesAvailable: [11, 17] } }),
+        });
+        // 升宫殿这一步还没拿板块：不给
+        expect(after.state.players[seat].annexes).toBe(before.players[seat].annexes);
+        const d = after.state.pending.find((x) => x.seat === seat && x.kind === "palaceTile")!;
+        const picked = applyMove(after.state, seat, { t: "decide", id: d.id, choice: { kind: "palaceTile", tile: 11 } });
+        expect(picked.state.players[seat].annexes).toBe(before.players[seat].annexes + 1);
+        // 城市板块照常选；选完再走一步也不会再给
+        const city = picked.state.pending.find((x) => x.seat === seat && x.kind === "cityTile")!;
+        expect(city).toMatchObject({ cityId: -1 });
+        const chosen = applyMove(picked.state, seat, { t: "decide", id: city.id, choice: { kind: "cityTile", tile: (city as Extract<Decision, { kind: "cityTile" }>).options[0] } });
+        expect(chosen.state.players[seat].annexes).toBe(before.players[seat].annexes + 1);
+    });
+    it("宫殿板块 11：轮抽开局带着这块升宫殿，升的这一步就给；别的宫殿板块不给", () => {
+        const id = registerRecord(RACCOON);
+        for (const [tile, more] of [[11, 1], [17, 0]] as const) {
+            const { before, after, seat } = scene(id, ["guild"], (_s, row) => ({ t: "upgrade", hex: row[0], to: "palace" }), {
+                edit: (state, seat) => withPlayer(state, seat, { palaceTile: tile }),
+            });
+            expect(after.state.players[seat].annexes, `宫殿板块 ${tile}`).toBe(before.players[seat].annexes + more);
+        }
+    });
 });
 
 describe("树精族", () => {
