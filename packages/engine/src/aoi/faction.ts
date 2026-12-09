@@ -33,8 +33,8 @@ function afterCityTile(pending: Decision[], cityId: number, decisions: Decision[
 
 /**
  * 这一步发生的事触发的派系能力：
- *  - 改造了地形：每用一把铲子，得到 perSpade（哥布林）
- *  - 在河边建了工坊：得到 riverWorkshop（航海家，开局放的工坊不算）
+ *  - 改造了地形：每用一把铲子，得到 perSpade（哥布林）；再任选学科前进 perSpadeLevels 次（哥布林 pyc）
+ *  - 在河边建了工坊：得到 riverWorkshop（航海家，开局放的工坊不算）；再任选学科前进 riverWorkshopLevels 次（航海家 pyc）
  *  - 组成了城市：任选学科前进几次、几本任选颜色的书（猫人族）；
  *    几能量，再来一次改造并建造：1 把免费铲子，建工坊不花钱（蜥蜴）
  *  - 拿了能力板块：另外拿 1 本这一列学科的书（哲学家）；再选一块专属能力板块（蜻蜓人，前 4 次）
@@ -46,6 +46,15 @@ function afterCityTile(pending: Decision[], cityId: number, decisions: Decision[
 export function factionTriggers(state: GameState, events: GameEvent[]): Applied {
     let next = state;
     const out: GameEvent[] = [];
+    // 任选学科前进 count 次（每次 1 级）：排在队列最前面，和这个人手上别的决定并列（自己挑先做哪个）。
+    // 编号里带上这是这一步的第几件事（index），同一步里两件事各排各的也不会重号
+    const levelChoices = (seat: Seat, count: number, index: number, source: string) => {
+        if (count <= 0) return;
+        const decisions: Decision[] = Array.from({ length: count }, (_, i) => (
+            { id: `faction-${state.version}-${index}-${source}-level-${i}`, seat, kind: "scienceLevels", levels: 1 }
+        ));
+        next = { ...next, pending: [...decisions, ...next.pending] };
+    };
     const gain = (seat: Seat, bundle: ResourceBundle, id: string) => {
         const gained = gainResources(next.players[seat], bundle);
         const pending: Decision[] = gained.bookChoices > 0
@@ -54,16 +63,23 @@ export function factionTriggers(state: GameState, events: GameEvent[]): Applied 
         next = { ...next, players: next.players.map((p) => (p.seat === seat ? gained.player : p)), pending };
         out.push({ type: "resources", seat, delta: bundle, reason: "faction" });
     };
-    for (const e of events) {
+    for (const [index, e] of events.entries()) {
         if (!("seat" in e)) continue;
         const def = factionOf(next, e.seat);
         const id = `faction-${state.version}-${out.length}`;
         if (e.type === "terraformed" && def.perSpade !== undefined) {
             gain(e.seat, scaleBundle(def.perSpade, terrainDistance(e.from, e.to)), id);
         }
+        if (e.type === "terraformed" && def.perSpadeLevels !== undefined) {
+            levelChoices(e.seat, def.perSpadeLevels * terrainDistance(e.from, e.to), index, "spade");
+        }
         if (e.type === "built" && e.structure === "workshop" && def.riverWorkshop !== undefined
             && next.phase !== "setup" && isRiverside(geometryOf(next), e.hex)) {
             gain(e.seat, def.riverWorkshop, id);
+        }
+        if (e.type === "built" && e.structure === "workshop" && def.riverWorkshopLevels !== undefined
+            && next.phase !== "setup" && isRiverside(geometryOf(next), e.hex)) {
+            levelChoices(e.seat, def.riverWorkshopLevels, index, "river");
         }
         if (e.type === "built" && e.structure === "workshop" && def.allWorkshopsCompetency === true) {
             const p = next.players[e.seat];

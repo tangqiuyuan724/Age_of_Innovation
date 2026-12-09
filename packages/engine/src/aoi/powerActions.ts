@@ -49,9 +49,10 @@ export function powerActionCost(state: GameState, seat: Seat, id: PowerActionId)
 
 /**
  * occupied 为真：魔术师、机械人（DIY）的特殊行动，做一个这轮已经有人做过的能量行动。
- * 要有这个能力、这轮还没用过特殊行动（"faction"），而且这一格确实已经有人做过
+ * 要有这个能力、这轮还没用过特殊行动（"faction"），而且这一格确实已经有人做过。
+ * pay 是 "coins"：改用金币付（派系数值表的 powerActionCoins，通灵者 pyc）。要有这个能力，付的金币数和要花的能量数一样；不写就是付能量
  */
-export function validatePowerAction(state: GameState, seat: Seat, id: PowerActionId, occupied = false): RuleError | null {
+export function validatePowerAction(state: GameState, seat: Seat, id: PowerActionId, occupied = false, pay?: "coins"): RuleError | null {
     const error = checkMainAction(state, seat);
     if (error !== null) return error;
     if (!Object.hasOwn(POWER_ACTION_COST, id)) return "bad-move"; // 不用 in：in 会把 "toString" 这种也算进去
@@ -63,17 +64,22 @@ export function validatePowerAction(state: GameState, seat: Seat, id: PowerActio
         return "action-taken";
     }
     const p = state.players[seat];
+    if (pay !== undefined) {
+        if (pay !== "coins" || factionOf(state, seat).powerActionCoins !== true) return "bad-move";
+        return payResources(p, { coins: powerActionCost(state, seat, id).power }) === null ? "insufficient-resources" : null;
+    }
     if (payResources(p, { power: powerActionCost(state, seat, id).power }) === null) return "insufficient-power";
     return null;
 }
 
-/** 做能量行动。调用前先用 validatePowerAction 检查 */
-export function applyPowerAction(state: GameState, seat: Seat, id: PowerActionId, occupied = false): Applied {
+/** 做能量行动。pay 是 "coins" 时付金币（数目和要花的能量一样），不动能量碗。调用前先用 validatePowerAction 检查 */
+export function applyPowerAction(state: GameState, seat: Seat, id: PowerActionId, occupied = false, pay?: "coins"): Applied {
     const p = state.players[seat];
     const { power: cost, vp } = powerActionCost(state, seat, id);
     let gain = POWER_ACTION_GAIN[id] ?? {};
     if (id === "scholar" && p.scholarsInSupply === 0) gain = {}; // 7 个学者都拿出来了：行动照做，学者拿不到
-    const { player } = gainResources(payResources(p, { power: cost })!, gain); // 开了"无视资源"的电脑不用付
+    const price: ResourceBundle = pay === "coins" ? { coins: cost } : { power: cost };
+    const { player } = gainResources(payResources(p, price)!, gain); // 开了"无视资源"的电脑不用付
 
     const pending: Decision[] = [...state.pending];
     if (id === "spade1" || id === "spade2") {
@@ -82,7 +88,12 @@ export function applyPowerAction(state: GameState, seat: Seat, id: PowerActionId
     }
     if (id === "bridge") pending.push({ id: `bridge-${state.version}`, seat, kind: "bridge" });
 
-    const events: GameEvent[] = [{ type: "resources", seat, delta: addBundles({ power: -cost }, gain), reason: "powerAction" }];
+    // 付能量：花的和得的写在一条事件里（一直是这样）。付金币：花的金币单独一条，
+    // 不然"7 金币"这一格花 4 得 7 会并成"+3 金币"，看不出付了多少
+    const events: GameEvent[] = pay === "coins"
+        ? [{ type: "resources", seat, delta: { coins: -cost }, reason: "powerAction" }]
+        : [{ type: "resources", seat, delta: addBundles({ power: -cost }, gain), reason: "powerAction" }];
+    if (pay === "coins" && Object.keys(gain).length > 0) events.push({ type: "resources", seat, delta: gain, reason: "powerAction" });
     if (vp > 0) events.push({ type: "resources", seat, delta: { vp }, reason: "faction" });
     return {
         state: {

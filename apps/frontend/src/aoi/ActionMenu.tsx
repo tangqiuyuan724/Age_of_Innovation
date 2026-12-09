@@ -14,7 +14,7 @@ import {
     DISCIPLINE_NAME, POWER_ACTION_LABEL, STRUCTURE_NAME, TERRAIN_NAME, bookActionLabel, innovationLabel,
     reasonText,
 } from "./labels.ts";
-import { bookOccupied, factionActionChoices, hexChoices, passChoices, powerPlans, sacrificeText, specialActionChoices, type Choice } from "./options.ts";
+import { bookOccupied, factionActionChoices, hexChoices, passChoices, powerPayText, powerPlans, sacrificeText, specialActionChoices, type Choice } from "./options.ts";
 
 interface Props {
     state: GameState;
@@ -306,11 +306,12 @@ function KindOptions({ state, me, hexName, send, sendSeq, legal, kind, onMenu }:
             return (
                 <>
                     {/* 碗 III 不够、但先牺牲几次能量就够的也列出来，点了先自动牺牲再做 */}
+                    {/* 能改用金币付的派系（通灵者 pyc）：每个行动多一个"付 N 金币"的按钮 */}
                     {powerPlans(state, me).map(({ move: m, plan, times }) => (
-                        <button key={`${m.id}${m.occupied ? "-occupied" : ""}`} type="button" className="btn btn-small" onClick={() => sendSeq(plan)}
-                            title={[m.occupied ? "派系特殊行动（每轮一次）：这一格这轮已经有人做过，照样能做" : "", times > 0 ? `碗 III 不够：点了${sacrificeText(times)}，再做这个行动` : ""].filter(Boolean).join("；") || undefined}>
+                        <button key={`${m.id}${m.occupied ? "-occupied" : ""}${m.pay ? `-${m.pay}` : ""}`} type="button" className="btn btn-small" onClick={() => sendSeq(plan)}
+                            title={[m.occupied ? "派系特殊行动（每轮一次）：这一格这轮已经有人做过，照样能做" : "", m.pay === "coins" ? "派系能力：改用金币付，能量碗不动" : "", times > 0 ? `碗 III 不够：点了${sacrificeText(times)}，再做这个行动` : ""].filter(Boolean).join("；") || undefined}>
                             {POWER_ACTION_LABEL[m.id]}{m.occupied ? "（已有人做过）" : ""}
-                            <small>花 {powerActionCost(state, me, m.id).power} 能量{times > 0 ? `，先牺牲 ${times} 次` : ""}</small>
+                            <small>{powerPayText(powerActionCost(state, me, m.id).power, m.pay, times)}</small>
                         </button>
                     ))}
                 </>
@@ -321,10 +322,10 @@ function KindOptions({ state, me, hexName, send, sendSeq, legal, kind, onMenu }:
             return (
                 <>
                     {powerPlans(state, me).filter((x) => x.move.occupied === true).map(({ move: m, plan, times }) => (
-                        <button key={`power-${m.id}`} type="button" className="btn btn-small" onClick={() => sendSeq(plan)}
+                        <button key={`power-${m.id}${m.pay ? `-${m.pay}` : ""}`} type="button" className="btn btn-small" onClick={() => sendSeq(plan)}
                             title={times > 0 ? `碗 III 不够：点了${sacrificeText(times)}，再做这个行动` : undefined}>
                             能量行动：{POWER_ACTION_LABEL[m.id]}
-                            <small>花 {powerActionCost(state, me, m.id).power} 能量{times > 0 ? `，先牺牲 ${times} 次` : ""}</small>
+                            <small>{powerPayText(powerActionCost(state, me, m.id).power, m.pay, times)}</small>
                         </button>
                     ))}
                     {books.map((id) => (

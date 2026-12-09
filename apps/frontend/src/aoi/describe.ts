@@ -236,7 +236,7 @@ export function describeMove(m: Move, n: Namer, noPay = false): string {
                 ? `派学者：${DISCIPLINE_NAME[m.discipline]}，学者退回供应区`
                 : `派学者：${DISCIPLINE_NAME[m.discipline]}第 ${m.space + 1} 格`;
         case "developInnovation": return `研发创新板块「${innovationLabel(m.tile, { diyBalance: n.diy }).name}」${paid(m.books)}`;
-        case "powerAction": return `能量行动：${POWER_ACTION_LABEL[m.id]}${m.occupied ? "（派系特殊行动：这一格已经有人做过）" : ""}`;
+        case "powerAction": return `能量行动：${POWER_ACTION_LABEL[m.id]}${m.occupied ? "（派系特殊行动：这一格已经有人做过）" : ""}${m.pay === "coins" ? "（用金币付）" : ""}`;
         case "toolBridge": return `付 1 工具，在 ${n.hex(m.a)} 和 ${n.hex(m.b)} 之间建桥`;
         case "bookAction": {
             const guild = m.id !== "freeGuild" ? "" : m.hex ? `（${n.hex(m.hex)}）` : "（放弃升级）";
@@ -403,12 +403,24 @@ export function factionAbilityLines(id: FactionId, options: Pick<SetupOptions, "
     if (f.setup === "competency") lines.push("开局：拿一块能力板块");
     if (f.income !== undefined) lines.push(`每轮收入另外得到 ${describeBundle(f.income)}`);
     if (f.scienceBonusLevels !== undefined) lines.push(`轮末学科奖励时，学科等级当作高 ${f.scienceBonusLevels} 级`);
-    if (f.perSpade !== undefined) lines.push(`每用一把铲子改造，得到 ${describeBundle(f.perSpade)}`);
+    // 得到的资源、任选学科的级数写成一行（哥布林 pyc、航海家 pyc 两样都有；官方版只有资源）
+    const gainAndLevels = (gain: ResourceBundle | undefined, levels: number | undefined): string | null => {
+        const parts = [
+            ...(gain !== undefined ? [`得到 ${describeBundle(gain)}`] : []),
+            ...((levels ?? 0) > 0 ? [levels === 1 ? "任选学科前进 1 级" : `任选学科前进 ${levels} 次（每次 1 级）`] : []),
+        ];
+        return parts.length > 0 ? parts.join("，") : null;
+    };
+    const perSpade = gainAndLevels(f.perSpade, f.perSpadeLevels);
+    if (perSpade !== null) lines.push(`每用一把铲子改造，${perSpade}`);
+    if (f.powerActionCoins === true) lines.push("做能量行动可以改用金币付：付的金币数和要花的能量数一样（不能一半能量一半金币）");
+    if ((f.sailingBonus ?? 0) > 0) lines.push(`航行值 +${f.sailingBonus}（够不够得着、终局最大区域都算；航行轨上的标记不动）`);
     if (f.powerAction !== undefined) {
         lines.push(`做能量行动少花 ${f.powerAction.discount} 能量，得 ${f.powerAction.vp[n] ?? 0} 分（${n} 人局）`);
         if (f.powerAction.anyOccupied === true) lines.push("特殊行动（每轮一次）：做一个这轮已经有人做过的能量行动");
     }
-    if (f.riverWorkshop !== undefined) lines.push(`在河边建工坊，得到 ${describeBundle(f.riverWorkshop)}`);
+    const riverWorkshop = gainAndLevels(f.riverWorkshop, f.riverWorkshopLevels);
+    if (riverWorkshop !== null) lines.push(`在河边建工坊，${riverWorkshop}`);
     if (f.city !== undefined) {
         const city: string[] = [];
         if (f.city.power !== undefined) city.push(`${f.city.power} 能量`);

@@ -9,7 +9,7 @@ import { palaceTileDef } from "./content/palaceTiles.js";
 import { activePalace } from "./palace.js";
 import { CONVERSIONS } from "./convert.js";
 import { bridgeOptions } from "./bridge.js";
-import { swapTowerOptions, upgradeWorkshopOptions } from "./faction.js";
+import { factionOf, swapTowerOptions, upgradeWorkshopOptions } from "./faction.js";
 import { futuristSetups } from "./futurist.js";
 import { riverCityOptions } from "./city.js";
 import { competencyHasSpecial } from "./specialActions.js";
@@ -192,9 +192,12 @@ function turnMoves(state: GameState, seat: Seat): Move[] {
     for (const discipline of DISCIPLINES) {
         for (const space of [0, 1, 2, 3, "return"] as const) moves.push({ t: "sendScholar", discipline, space });
     }
+    // 能量行动改用金币付（通灵者 pyc）：有这个能力的派系才多列这两条，别的派系列出来的和以前一样
+    const payCoins = factionOf(state, seat).powerActionCoins === true;
     for (const id of POWER_ACTION_IDS) {
         moves.push({ t: "powerAction", id });
         moves.push({ t: "powerAction", id, occupied: true }); // 魔术师、机械人（DIY）的特殊行动
+        if (payCoins) moves.push({ t: "powerAction", id, pay: "coins" }, { t: "powerAction", id, occupied: true, pay: "coins" });
     }
     // 书本行动：每一种付法；"免费升行会"再配上每个工坊，或者不升
     const workshops = landHexes(state).filter((hex) => state.hexes[hex].structure?.owner === seat && state.hexes[hex].structure?.type === "workshop");

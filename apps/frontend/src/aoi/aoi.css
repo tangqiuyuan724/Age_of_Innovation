@@ -320,6 +320,9 @@ body:has(.aoi-root.table) { overflow: hidden; }
 /* 付书的小面板：行动格在地图最底下，小面板从行动格往上弹到地图上，不然会被下面的抽屉盖住 */
 .actionrow-pay { position: absolute; z-index: 15; pointer-events: auto; }
 .actionrow-pay > .bookform { position: static; }
+/* 右半边的行动格（能量行动怎么付）：小面板靠格子右边对齐，往左展开 */
+.actionrow-pay-end { transform: translateX(-100%); }
+.actionrow-pay-end > .bookform { width: max-content; }
 .slot > button { display: block; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 12px; background: none; cursor: pointer; position: relative; transition: transform .15s; }
 .slot > button:disabled { cursor: not-allowed; }
 .slot-ready > button { box-shadow: 0 0 0 2px var(--pick), 0 0 18px var(--pick-glow); animation: pick-pulse 1.8s ease-in-out infinite; }
@@ -995,6 +998,7 @@ body:has(.aoi-root.table-mobile) { overflow: auto; }
 /* 书本行动付书的小面板：同样从屏幕底下弹上来 */
 .table-mobile .actionrow-pay { position: fixed; z-index: 30; left: 8px !important; right: 8px; bottom: 8px !important; }
 .table-mobile .actionrow-pay > .bookform { width: 100%; box-shadow: 0 -8px 30px rgba(0, 0, 0, .6); }
+.table-mobile .actionrow-pay-end { transform: none; }
 /* 行动面板里弹出的付书、研发创新：手机上不比屏幕宽 */
 .table-mobile .actions .bookform { max-width: calc(100vw - 16px); }
 .table-mobile .bookstepper { gap: 4px; }

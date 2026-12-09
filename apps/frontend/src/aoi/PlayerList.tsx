@@ -64,6 +64,16 @@ export function PlayerList({ state, name, me, meLabel, offline = [], viewed, onV
 }
 
 /**
+ * 航行值比航行等级多出来的那几级是哪来的：派系一直有的 +N（僧侣 pyc）、能力板块「航行 +1」。
+ * 没有多出来的返回空字符串；有的话是"，……再 +N"，接在"航行轨 X 级"后面
+ */
+function sailingExtraText(p: PlayerState): string {
+    const faction = p.sailingBonus ?? 0;
+    const tiles = sailingValue(p) - sailingLevel(p) - faction;
+    return [faction > 0 ? `，派系能力再 +${faction}` : "", tiles > 0 ? `，能力板块「航行 +1」再 +${tiles}` : ""].join("");
+}
+
+/**
  * 下一轮收入阶段会拿的：建筑、宫殿、能力板块、创新板块、学科等。
  * 回合奖励板块要小心：还没 pass 时手上这块是这一轮的，pass 时要还回去，它的收入不算；
  * pass 时拿到的新板块才是下一轮的，所以 pass 以后才算进来
@@ -173,8 +183,8 @@ function Holdings({ p, color, status, on, area, base, note, bonus, botLimit }: {
                 {/* 开了"无视航行轨 / 改造轨"的电脑：航行按 3 级、每铲按 1 工具算（轨道上的标记不动） */}
                 {sailingValue(p) > p.sailing
                     ? <span title={p.free?.tracks === true
-                        ? `开了「无视航行轨 / 改造轨」：航行按 ${sailingLevel(p)} 级算（轨道上的标记在 ${p.sailing} 级）${sailingValue(p) > sailingLevel(p) ? `，能力板块「航行 +1」再 +${sailingValue(p) - sailingLevel(p)}` : ""}`
-                        : `航行轨 ${p.sailing} 级，能力板块「航行 +1」再 +${sailingValue(p) - p.sailing}`}>航行 <b className="num">{sailingValue(p)}</b></span>
+                        ? `开了「无视航行轨 / 改造轨」：航行按 ${sailingLevel(p)} 级算（轨道上的标记在 ${p.sailing} 级）${sailingExtraText(p)}`
+                        : `航行轨 ${p.sailing} 级${sailingExtraText(p)}`}>航行 <b className="num">{sailingValue(p)}</b></span>
                     : <span title="航行轨等级">航行 <b className="num">{p.sailing}</b></span>}
                 <span title={p.free?.tracks === true
                     ? `开了「无视航行轨 / 改造轨」：每铲按 ${toolsPerSpade(p)} 个工具算（轨道上的标记在 ${p.terraforming} 级）`

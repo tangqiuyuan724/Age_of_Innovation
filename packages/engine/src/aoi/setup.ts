@@ -377,6 +377,8 @@ export function createPlayer(seat: Seat, choice: SetupChoice, rules: FactionRule
         passed: false,
         // 蜻蜓人（过去与未来扩展）：4 块专属能力板块放在身边
         ...(faction.libellas === true ? { libellasTiles: [...LIBELLAS_TILE_IDS] } : {}),
+        // 派系一直有的航行值 +N（僧侣 pyc）：记在玩家身上，算航行值时加（reach.ts 的 sailingValue）。没有这一项的派系不写
+        ...((faction.sailingBonus ?? 0) > 0 ? { sailingBonus: faction.sailingBonus } : {}),
         ...botFree(rules.bots, seat),
     };
     // 开局的学科等级（规划板 + 派系，比如航海家法律 3 级）也算"升上去的"：经过 3、5、7 级的能量格照样拿（startSciencePower）

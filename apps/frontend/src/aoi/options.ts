@@ -292,18 +292,29 @@ export const POWER_ACTIONS: PowerActionId[] = ["bridge", "scholar", "tools2", "c
 
 /**
  * 能量行动：每个一个选项，花多少能量（魔术师少花 1 个）。
- * 魔术师、机械人（DIY）这一格这轮已经有人做过的话，再加一个"派系特殊行动：照样做"的选项
+ * 魔术师、机械人（DIY）这一格这轮已经有人做过的话，再加一个"派系特殊行动：照样做"的选项。
+ * 能改用金币付的派系（通灵者 pyc）：上面每一个选项后面再跟一个"用金币付"的（move.pay 是 "coins"）；别的派系没有
  */
 export function powerActionChoices(state: GameState, seat: Seat): Choice[] {
     const result: Choice[] = [];
+    const payCoins = canPayPowerActionWithCoins(state, seat);
+    const add = (label: string, move: Extract<Move, { t: "powerAction" }>, power: number) => {
+        result.push(choice(state, seat, label, move, { power }));
+        if (payCoins) result.push(choice(state, seat, `${label}（用金币付）`, { ...move, pay: "coins" }, { coins: power }));
+    };
     for (const id of POWER_ACTIONS) {
-        const cost = { power: powerActionCost(state, seat, id).power };
-        result.push(choice(state, seat, POWER_ACTION_LABEL[id], { t: "powerAction", id }, cost));
+        const power = powerActionCost(state, seat, id).power;
+        add(POWER_ACTION_LABEL[id], { t: "powerAction", id }, power);
         if (hasOccupiedSpecial(state, seat, "power") && state.board.powerActionsUsed.includes(id)) {
-            result.push(choice(state, seat, `${POWER_ACTION_LABEL[id]}（派系特殊行动：已经有人做过也能做）`, { t: "powerAction", id, occupied: true }, cost));
+            add(`${POWER_ACTION_LABEL[id]}（派系特殊行动：已经有人做过也能做）`, { t: "powerAction", id, occupied: true }, power);
         }
     }
     return result;
+}
+
+/** seat 的派系做能量行动能不能改用金币付（通灵者 pyc） */
+export function canPayPowerActionWithCoins(state: GameState, seat: Seat): boolean {
+    return state.players[seat] !== undefined && factionOf(state, seat).powerActionCoins === true;
 }
 
 /**
@@ -332,17 +343,23 @@ export interface PowerPlan {
 
 /**
  * 现在能做的能量行动，包括牺牲几次能量以后才够的。
- * 魔术师（DIY）"已经有人做过也能做"的那种也在里面（move.occupied 为真）
+ * 魔术师（DIY）"已经有人做过也能做"的那种也在里面（move.occupied 为真）；
+ * 用金币付的（move.pay 是 "coins"，通灵者 pyc）也在里面，金币够才有（牺牲能量帮不上忙）
  */
 export function powerPlans(state: GameState, seat: Seat): PowerPlan[] {
     const out: PowerPlan[] = [];
     for (const c of powerActionChoices(state, seat)) {
         if (c.move.t !== "powerAction") continue;
-        const plan = withSacrifice(state, seat, c.move);
+        const plan = c.move.pay === "coins" ? (c.error === null ? [c.move] : null) : withSacrifice(state, seat, c.move);
         if (plan === null) continue;
         out.push({ move: c.move, plan, times: plan[0].t === "sacrificePower" ? plan[0].times : 0 });
     }
     return out;
+}
+
+/** 能量行动按钮下面那行小字：付 n 金币，或者花 n 能量（先牺牲几次） */
+export function powerPayText(cost: number, pay: "coins" | undefined, times: number): string {
+    return pay === "coins" ? `付 ${cost} 金币` : `花 ${cost} 能量${times > 0 ? `，先牺牲 ${times} 次` : ""}`;
 }
 
 /** 牺牲 n 次能量的说明（碗 II 里 2n 个：n 个移出游戏、n 个进碗 III） */

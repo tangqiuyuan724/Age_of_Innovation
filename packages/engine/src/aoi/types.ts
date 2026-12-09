@@ -5,7 +5,7 @@
 // 所有类型都必须能直接 JSON 序列化：不用 class、Map、Set、Date。
 // ============================================================
 
-export const CONTRACT_VERSION = 42; // 27、28 在分支 feat/bot-handicap 上（电脑的开关和强度）；39 在分支 feat/community-factions 上；42 起在分支 feat/diy-pyc 上（DIY@pyc）
+export const CONTRACT_VERSION = 43; // 27、28 在分支 feat/bot-handicap 上（电脑的开关和强度）；39 在分支 feat/community-factions 上；42 起在分支 feat/diy-pyc 上（DIY@pyc）
 
 // ---------- 基础 ----------
 
@@ -339,6 +339,8 @@ export interface PlayerState {
     /** 剩余可建的桥（每人 3 座） */
     bridges: number;
     sailing: number;    // 航行等级
+    /** 派系一直有的航行值 +N（派系数值表的 sailingBonus，僧侣 pyc）：算航行值时加上，航行轨上的标记不动。别的派系没有这一项 */
+    sailingBonus?: number;
     terraforming: number;   // 改造等级
     /** 学科等级 0 ~ 12 */
     science: Record<Discipline, number>;
@@ -767,8 +769,11 @@ export type Move =
     | { t: "sendScholar"; discipline: Discipline; space: number | "return" }    // 学者爬轨
     /** 研发创新：tile 是展示区上的哪一块；books 写清楚每种颜色付几本（规划板那一格要加的书也算在里面） */
     | { t: "developInnovation"; tile: InnovationId; books: BookPayment }
-    /** 能量行动。occupied：魔术师、机械人（DIY）的派系特殊行动，做一个这轮已经有人做过的能量行动；平常不写 */
-    | { t: "powerAction"; id: PowerActionId; occupied?: boolean }
+    /**
+     * 能量行动。occupied：魔术师、机械人（DIY）的派系特殊行动，做一个这轮已经有人做过的能量行动；平常不写。
+     * pay："coins" 是改用金币付，付的金币数和要花的能量数一样（派系数值表的 powerActionCoins，通灵者 pyc）；不写就是付能量
+     */
+    | { t: "powerAction"; id: PowerActionId; occupied?: boolean; pay?: "coins" }
     /** freeGuild（免费把工坊升成行会）要用 hex 说明升哪一个；别的书本行动不填 hex */
     /** 书本行动。occupied：机械人（DIY）的派系特殊行动，做一个这轮已经有人做过的书本行动；平常不写 */
     | { t: "bookAction"; id: BookActionId; books: BookPayment; hex?: HexId; occupied?: boolean }

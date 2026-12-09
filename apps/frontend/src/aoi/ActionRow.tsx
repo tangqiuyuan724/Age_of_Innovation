@@ -5,7 +5,9 @@ import {
 } from "@aoi/engine/aoi";
 import { bookActionArt } from "./assets.ts";
 import { BOOK_NAME, POWER_ACTION_LABEL, bookActionLabel, reasonText } from "./labels.ts";
-import { POWER_ACTIONS, autoBooks, bookActionChoices, bookOccupied, powerActionChoices, withSacrifice, type Choice } from "./options.ts";
+import {
+    POWER_ACTIONS, autoBooks, bookActionChoices, bookOccupied, canPayPowerActionWithCoins, powerActionChoices, sacrificeText, withSacrifice, type Choice,
+} from "./options.ts";
 import { BOARD_PX, boardBox } from "./mapView.ts";
 import { Art } from "./pieces.tsx";
 import { PlayContext } from "./specials.tsx";
@@ -30,26 +32,35 @@ interface Props {
  *  - 书本行动每局翻开的不一样，摆上这一局的 3 个（盖住图上原来的）
  *  - 能量行动 6 个是固定的，用图上画好的，只在上面放按钮
  * 本轮用过的盖一个 X 标记。轮到你时，能做的格子会亮起来：能量行动点了直接做，书本行动点了先选付哪几本书。
- * 能量行动碗 III 里不够、但牺牲几次能量就够了的，也亮起来（角上标"−n"：牺牲 n 次），点了先自动牺牲再做
+ * 能量行动碗 III 里不够、但牺牲几次能量就够了的，也亮起来（角上标"−n"：牺牲 n 次），点了先自动牺牲再做。
+ * 能改用金币付的派系（通灵者 pyc）：能量或金币够一样就亮，点了先问付能量还是付金币（PowerPayForm）；别的派系和以前一样
  */
 export function ActionRow({ state, actor, hexName, send, sendSeq }: Props) {
     const { board } = state;
     const powerChoices = actor !== null ? powerActionChoices(state, actor) : [];
+    /** 能量行动 id 的某一种做法：occupied 是不是"有人做过也能做"的那种，coins 是不是用金币付的那种（通灵者 pyc 才有） */
+    const powerVariant = (id: PowerActionId, occupied: boolean, coins: boolean): Choice | undefined =>
+        powerChoices.find((c) => c.move.t === "powerAction" && c.move.id === id && (c.move.occupied === true) === occupied && (c.move.pay === "coins") === coins);
     /**
-     * 能量行动格 id 上的那个选项。这一格这轮有人做过、魔术师（DIY）的派系特殊行动还能做时
-     * （包括先牺牲几次能量才够的），用"已经有人做过也能做"的那一个
+     * 能量行动格 id 上的那个选项（付能量的）。这一格这轮有人做过、魔术师（DIY）的派系特殊行动还能做时
+     * （包括先牺牲几次能量才够的；能改用金币付的派系金币够也算），用"已经有人做过也能做"的那一个
      */
     const powerChoice = (id: PowerActionId): Choice | undefined => {
-        const of = (occupied: boolean) => powerChoices.find((c) => c.move.t === "powerAction" && c.move.id === id && (c.move.occupied === true) === occupied);
+        const of = (occupied: boolean) => powerVariant(id, occupied, false);
         const occupied = of(true);
-        const doable = occupied !== undefined && (occupied.error === null || (actor !== null && withSacrifice(state, actor, occupied.move) !== null));
+        const doable = occupied !== undefined && (occupied.error === null || (actor !== null && withSacrifice(state, actor, occupied.move) !== null)
+            || powerVariant(id, true, true)?.error === null);
         return doable ? occupied : of(false);
     };
+    /** 能操作的人做能量行动能不能改用金币付 */
+    const payCoins = actor !== null && canPayPowerActionWithCoins(state, actor);
+    /** 正在问"付能量还是付金币"的那一格 */
+    const [payingPower, setPayingPower] = useState<PowerActionId | null>(null);
     /** 花几个能量：能操作的人是魔术师的话少 1 个 */
     const cost = (id: PowerActionId) => (actor === null ? POWER_ACTION_COST[id] : powerActionCost(state, actor, id).power);
     const bookChoices = actor !== null ? bookActionChoices(state, actor) : [];
     const [paying, setPaying] = useState<BookActionId | null>(null);
-    useEffect(() => setPaying(null), [state.version]);
+    useEffect(() => { setPaying(null); setPayingPower(null); }, [state.version]);
     /** 盖着叉、能用解锁拿掉的格（过去与未来扩展）：点了就用 1 个解锁拿掉叉，这回合就能做 */
     const unlockOf = (space: ActionSpace): (() => void) | undefined => {
         if (actor === null || send === undefined) return undefined;
@@ -72,7 +83,7 @@ export function ActionRow({ state, actor, hexName, send, sendSeq }: Props) {
                             choice={bookChoices[i]}
                             picked={paying === id}
                             hint={`付 ${BOOK_ACTION_COST[id]} 本书：${bookActionLabel(id, state.options)}${occupied ? "（派系特殊行动：已经有人做过也能做）" : ""}（点了以后选付哪几本）`}
-                            onClick={() => setPaying(paying === id ? null : id)}
+                            onClick={() => { setPayingPower(null); setPaying(paying === id ? null : id); }}
                             unlock={occupied ? undefined : unlockOf({ kind: "book", id })}
                         />
                     );
@@ -88,6 +99,24 @@ export function ActionRow({ state, actor, hexName, send, sendSeq }: Props) {
                     const hint = `花 ${cost(id)} 能量：${POWER_ACTION_LABEL[id]}${occupied}`;
                     // 魔术师、机械人（DIY）的派系特殊行动能做时，点格子就是做它（不花解锁）
                     const special = occupied !== "" && (c!.error === null || times > 0);
+                    if (payCoins && c !== undefined) {
+                        // 能改用金币付（通灵者 pyc）：能量（算上牺牲）或金币够一样就亮，点了问怎么付
+                        const coin = powerVariant(id, occupied !== "", true);
+                        const ready = c.error === null || times > 0 || coin?.error === null;
+                        return (
+                            <Slot
+                                key={id}
+                                box={boardBox(POWER_SLOT_X[i], SLOT_Y, SLOT_W, SLOT_H)}
+                                label={`花 ${cost(id)} 能量或 ${cost(id)} 金币：${POWER_ACTION_LABEL[id]}`}
+                                used={board.powerActionsUsed.includes(id)}
+                                choice={ready ? { ...c, error: null } : c}
+                                picked={payingPower === id}
+                                hint={`花 ${cost(id)} 能量，或者付 ${cost(id)} 金币：${POWER_ACTION_LABEL[id]}${occupied}（点了以后选怎么付）`}
+                                onClick={() => { setPaying(null); setPayingPower(payingPower === id ? null : id); }}
+                                unlock={occupied !== "" && ready ? undefined : unlockOf({ kind: "power", id })}
+                            />
+                        );
+                    }
                     return (
                         <Slot
                             key={id}
@@ -105,6 +134,22 @@ export function ActionRow({ state, actor, hexName, send, sendSeq }: Props) {
                     );
                 })}
             </ul>
+            {payingPower !== null && actor !== null && send && sendSeq && (() => {
+                const i = POWER_ACTIONS.indexOf(payingPower);
+                const c = powerChoice(payingPower);
+                if (c === undefined || c.move.t !== "powerAction") return null;
+                // 右边 3 格的小面板靠格子的右边对齐，不伸到地图外面
+                const end = i >= POWER_ACTIONS.length / 2;
+                const left = boardBox(POWER_SLOT_X[i] + (end ? SLOT_W : 0), 0, 0, 0).left;
+                return (
+                    <div className={"actionrow-pay" + (end ? " actionrow-pay-end" : "")} style={{ left, bottom: `calc(${(1 - SLOT_Y / BOARD_PX.h) * 100}% + 8px)` }}>
+                        <PowerPayForm
+                            key={payingPower} state={state} seat={actor} power={c} coins={powerVariant(payingPower, c.move.occupied === true, true)}
+                            send={send} sendSeq={sendSeq} onCancel={() => setPayingPower(null)}
+                        />
+                    </div>
+                );
+            })()}
             {paying !== null && actor !== null && send && (
                 <div
                     className="actionrow-pay"
@@ -157,6 +202,49 @@ function Slot({ box, art, label, used, choice, picked = false, hint, badge, onCl
                 {badge && ok && <span className="slot-badge">{badge}</span>}
             </button>
         </li>
+    );
+}
+
+interface PowerPayFormProps {
+    state: GameState;
+    seat: Seat;
+    /** 付能量的那一种做法 */
+    power: Choice;
+    /** 付金币的那一种做法 */
+    coins: Choice | undefined;
+    send: (move: Move) => void;
+    sendSeq: (moves: Move[]) => void;
+    onCancel: () => void;
+}
+
+/**
+ * 能量行动怎么付（能改用金币付的派系才会弹出来，通灵者 pyc）：付能量，或者付一样多的金币，不能各付一半。
+ * 碗 III 不够、牺牲几次能量就够的，"付能量"照样能点（先自动牺牲）
+ */
+function PowerPayForm({ state, seat, power, coins, send, sendSeq, onCancel }: PowerPayFormProps) {
+    if (power.move.t !== "powerAction") return null;
+    const { id } = power.move;
+    const cost = powerActionCost(state, seat, id).power;
+    const plan = power.error === null ? [power.move] : withSacrifice(state, seat, power.move);
+    const times = plan !== null && plan[0].t === "sacrificePower" ? plan[0].times : 0;
+    const label = `${POWER_ACTION_LABEL[id]}${power.move.occupied === true ? "（派系特殊行动：已经有人做过也能做）" : ""}`;
+    return (
+        <div className="popover bookform" role="dialog" aria-label={`${label}：付能量还是付金币`}>
+            <p className="popover-title">{label}：怎么付？</p>
+            <p className="bookform-row">
+                <button type="button" className="btn btn-primary" disabled={plan === null}
+                    title={plan === null ? reasonText(power.error!) : times > 0 ? `碗 III 不够：点了${sacrificeText(times)}，再做这个行动` : undefined}
+                    onClick={() => sendSeq(plan!)}>
+                    付 {cost} 能量{times > 0 ? `（先牺牲 ${times} 次）` : ""}
+                </button>
+                <button type="button" className="btn btn-primary" disabled={coins === undefined || coins.error !== null}
+                    title={coins === undefined ? undefined : coins.error !== null ? reasonText(coins.error) : "派系能力：改用金币付，能量碗不动"}
+                    onClick={() => send(coins!.move)}>
+                    付 {cost} 金币
+                </button>
+                <button type="button" className="btn" onClick={onCancel}>取消</button>
+            </p>
+        </div>
     );
 }
 

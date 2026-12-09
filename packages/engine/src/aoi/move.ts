@@ -55,7 +55,7 @@ export function validateMove(state: GameState, seat: Seat, original: Move): Rule
         case "decide": return validateDecide(state, seat, move.id, move.choice);
         case "sendScholar": return validateSendScholar(state, seat, move.discipline, move.space);
         case "advanceTrack": return validateAdvanceTrack(state, seat, move.track);
-        case "powerAction": return validatePowerAction(state, seat, move.id, move.occupied);
+        case "powerAction": return validatePowerAction(state, seat, move.id, move.occupied, move.pay);
         case "bookAction": return validateBookAction(state, seat, move.id, move.books, move.hex, move.occupied);
         case "specialAction": return validateSpecialAction(state, seat, move.source, move.hex, move.pick);
         case "placeAnnex": return validatePlaceAnnex(state, seat, move.hex);
@@ -165,7 +165,7 @@ function dispatch(state: GameState, seat: Seat, move: Move): Applied {
         case "decide": return applyDecide(state, seat, move.choice);
         case "sendScholar": return applySendScholar(state, seat, move.discipline, move.space);
         case "advanceTrack": return applyAdvanceTrack(state, seat, move.track);
-        case "powerAction": return applyPowerAction(state, seat, move.id, move.occupied);
+        case "powerAction": return applyPowerAction(state, seat, move.id, move.occupied, move.pay);
         case "bookAction": return applyBookAction(state, seat, move.id, move.books, move.hex, move.occupied);
         case "specialAction": return applySpecialAction(state, seat, move.source, move.hex, move.pick);
         case "placeAnnex": return applyPlaceAnnex(state, seat, move.hex);

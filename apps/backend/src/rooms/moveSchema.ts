@@ -99,7 +99,8 @@ export const MoveSchema = z.discriminatedUnion("t", [
     z.object({ t: z.literal("advanceTrack"), track: z.enum(["sailing", "terraforming"]) }),
     z.object({ t: z.literal("sendScholar"), discipline: Discipline, space: z.union([z.number().int().min(0).max(3), z.literal("return")]) }),
     z.object({ t: z.literal("developInnovation"), tile: z.enum(ALL_INNOVATION_IDS), books: Books }),
-    z.object({ t: z.literal("powerAction"), id: z.enum(POWER_ACTION_IDS), occupied: z.boolean().optional() }),
+    // pay："coins" 是改用金币付（通灵者 pyc）；不写就是付能量
+    z.object({ t: z.literal("powerAction"), id: z.enum(POWER_ACTION_IDS), occupied: z.boolean().optional(), pay: z.literal("coins").optional() }),
     z.object({ t: z.literal("bookAction"), id: z.enum(ALL_BOOK_ACTION_IDS), books: Books, hex: HexId.optional(), occupied: z.boolean().optional() }), // occupied：机械人（DIY）
     z.object({
         t: z.literal("specialAction"), source: z.string().max(40), hex: HexId.optional(),

@@ -42,9 +42,12 @@ export function sailingLevel(p: PlayerState): number {
     return p.free?.tracks === true ? Math.max(p.sailing, FREE_TRACKS_SAILING) : p.sailing;
 }
 
-/** 航行值：航行等级（sailingLevel），加上能力板块"航运"（过去与未来扩展）一直有的 +1。终局区域计分也用这个 */
+/**
+ * 航行值：航行等级（sailingLevel），加上能力板块"航运"（过去与未来扩展）一直有的 +1，
+ * 再加上派系一直有的 +N（玩家身上的 sailingBonus，僧侣 pyc；别的派系没有这一项，加的是 0）。终局区域计分也用这个
+ */
 export function sailingValue(p: PlayerState): number {
-    const base = sailingLevel(p) + p.competencies.reduce((sum, c) => sum + (COMPETENCIES[c].sailingBonus ?? 0), 0);
+    const base = sailingLevel(p) + p.competencies.reduce((sum, c) => sum + (COMPETENCIES[c].sailingBonus ?? 0), 0) + (p.sailingBonus ?? 0);
     return modified("sailingValue", p, base, { player: p }); // 登记的派系（M7-1）可以改
 }
 

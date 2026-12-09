@@ -198,6 +198,16 @@ describe("MoveSchema：指令的格式检查", () => {
         expect(MoveSchema.safeParse({ t: "bookAction", id: "coins6", books: { banking: 2 }, occupied: true }).success).toBe(true);
         expect(MoveSchema.safeParse({ t: "bookAction", id: "coins6", books: { banking: 2 }, occupied: "yes" }).success).toBe(false);
     });
+    it("能量行动可以带 pay: \"coins\"（通灵者 pyc 改用金币付）；别的付法不认", () => {
+        const good: Move[] = [
+            { t: "powerAction", id: "coins7", pay: "coins" },
+            { t: "powerAction", id: "bridge", occupied: true, pay: "coins" },
+        ];
+        for (const move of good) expect(MoveSchema.parse(move)).toEqual(move);
+        expect(MoveSchema.safeParse({ t: "powerAction", id: "coins7", pay: "power" }).success).toBe(false);
+        expect(MoveSchema.safeParse({ t: "powerAction", id: "coins7", pay: true }).success).toBe(false);
+        expect(MoveSchema.parse({ t: "powerAction", id: "coins7" })).toEqual({ t: "powerAction", id: "coins7" });
+    });
     it("二选一的宫殿特殊行动（宫殿板块 2 的 DIY 版）带 pick", () => {
         const good: Move[] = [
             { t: "specialAction", source: "palace:2", pick: "spades" },

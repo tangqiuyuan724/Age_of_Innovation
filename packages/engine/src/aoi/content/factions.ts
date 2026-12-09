@@ -37,10 +37,18 @@ export interface FactionDef {
     scienceBonusLevels?: number;
     /** 每用一把铲子改造，得到这些（哥布林） */
     perSpade?: ResourceBundle;
+    /** 每用一把铲子改造，再任选学科前进这么多次（每次 1 级）（哥布林 pyc） */
+    perSpadeLevels?: number;
     /** 做能量行动：少花 discount 能量，得 vp[人数] 分；anyOccupied 为真时有特殊行动"做一个已经有人做过的能量行动"（魔术师） */
     powerAction?: { discount: number; vp: ByPlayerCount; anyOccupied?: boolean };
     /** 在河边建工坊，得到这些（航海家） */
     riverWorkshop?: ResourceBundle;
+    /** 在河边建工坊，再任选学科前进这么多次（每次 1 级）（航海家 pyc） */
+    riverWorkshopLevels?: number;
+    /** 做能量行动可以改用金币付：付的金币数和要花的能量数一样，不能一半能量一半金币（通灵者 pyc） */
+    powerActionCoins?: boolean;
+    /** 航行值一直 +N（可达范围、终局区域计分都算），航行轨上的标记不动（僧侣 pyc） */
+    sailingBonus?: number;
     /**
      * 组成城市时：任选学科前进 levels 次（每次 1 级）、books 本任选颜色的书（猫人族）；
      * 获得 power 能量，再来一次带 1 把免费铲子的改造和一座免费工坊（蜥蜴）；
@@ -218,6 +226,33 @@ export const DIY_EXPANSION_FACTIONS: Partial<Record<FactionId, Partial<FactionDe
  * PDF 里一共 12 个，分几步做；还没做到的不在这张表里，先按官方算。做完一个往这里加一个，界面上的名单看的就是这张表
  */
 export const PYC_FACTIONS: Partial<Record<OfficialFactionId, FactionDef>> = {
+    // 通灵者：每轮收入 3 金币；做能量行动可以改用金币付；没有特殊行动了
+    psychics: faction("psychics", {
+        start: { tools: 1 },
+        startScience: { banking: 1, medicine: 1 },
+        income: { coins: 3 },
+        powerActionCoins: true,
+    }),
+    // 僧侣：开局同官方（法律 1，不放工坊放大学）；航行值 +1；第一次有 9 座工坊时拿一块能力板块（和 DIY@洛瑞 的是同一项）
+    monks: faction("monks", {
+        startScience: { law: 1 },
+        setup: "university",
+        sailingBonus: 1,
+        allWorkshopsCompetency: true,
+    }),
+    // 航海家：开局同官方（法律 3）；在河边建工坊 1 分、1 金币、任选学科 1 级
+    navigators: faction("navigators", {
+        startScience: { law: 3 },
+        riverWorkshop: { vp: 1, coins: 1 },
+        riverWorkshopLevels: 1,
+    }),
+    // 哥布林：开局同官方；每用一把铲子 1 能量、1 金币、任选学科 1 级
+    goblins: faction("goblins", {
+        start: { tools: 1 },
+        startScience: { banking: 1, engineering: 1 },
+        perSpade: { power: 1, coins: 1 },
+        perSpadeLevels: 1,
+    }),
     // 魔术师：能量行动少花 1 能量、得 2 分；派系特殊行动能做有人做过的能量行动，也能做书本行动
     illusionists: faction("illusionists", {
         startScience: { medicine: 2 },

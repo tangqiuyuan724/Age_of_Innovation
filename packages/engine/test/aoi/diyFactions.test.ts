@@ -134,7 +134,9 @@ describe("factionDef：写了 diyFactions 就照它逐个派系取", () => {
         const rules = { ...PYC_ONLY, enhanced: true };
         expect(factionDef("illusionists", rules)).toBe(PYC_FACTIONS.illusionists);
         expect(factionDef("moles", rules)).toEqual({ ...FACTIONS.moles, ...ENHANCED_FACTIONS.moles });
-        expect(factionDef("navigators", { ...BOTH_ON, enhanced: true })).toEqual(factionDef("navigators", { enhanced: true, diyBalance: true, diyTiles: true }));
+        // 航海家第 2 步起两套都改了（默认 pyc），这里要看的是洛瑞版，所以写明选洛瑞
+        const luorui = diyOptions(true, true, { navigators: "luorui" });
+        expect(factionDef("navigators", { ...luorui, enhanced: true })).toEqual(factionDef("navigators", { enhanced: true, diyBalance: true, diyTiles: true }));
     });
     it("两个都开、房主把魔术师选成洛瑞：魔术师是洛瑞版，机械人还是 pyc 版", () => {
         const rules = diyOptions(true, true, { illusionists: "luorui" });
