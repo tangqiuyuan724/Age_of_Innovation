@@ -2,7 +2,7 @@
 // M7-1 时还没有派系工坊，这两个写成了代码（packages/community 的 c-bison、c-lava）。M7-3 起它们能用能力清单拼出来，
 // 服务器第一次启动时把这两份记录（packages/community 的 BUILTIN_RECORDS）存进存档：标成收录，作者"内置"，
 // 修改记录里记一条"新建"；派系板图从网页的贴图文件夹里读，一起存进存档。以后和别的自制派系一样在工坊里改、存、删。
-// 存档里记一个"已经搬过"的标记（meta 表），以后不再搬：删了也不会因为重启又冒出来，要找回来用修改记录。
+// 存档里记一个"已经搬过"的标记（meta 表），以后不再搬：删了也不会因为重启又冒出来。
 // 写成代码的 c-bison、c-lava 还登记着（community.ts），带它们的老对局照常读、照常重放
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";

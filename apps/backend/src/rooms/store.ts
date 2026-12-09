@@ -78,7 +78,7 @@ export interface FactionLogEntry {
     previous?: string;
     /** delete：连旧版一共删了几份记录、几张图 */
     removed?: { records: number; art: number };
-    /** 当时的记录内容（create、edit 是存进去的那一份，delete 是被删掉的那一份）。名单里不带，单独读一条时才有 */
+    /** 当时的记录内容（create、edit 是存进去的那一份；delete 以前存被删掉的那一份，12-10 起不存了：删了就是删了）。名单里默认不带 */
     record?: unknown;
 }
 
@@ -422,12 +422,20 @@ export class GameStore {
         return seq;
     }
 
-    /** 修改记录，新的在前，不带记录内容。before：只要比这一条更早的（翻页用） */
-    listFactionLog(limit: number, before?: number): FactionLogEntry[] {
+    /** 修改记录，新的在前。before：只要比这一条更早的（翻页用）。withRecord：带不带当时的记录内容（默认不带） */
+    listFactionLog(limit: number, before?: number, withRecord = false): FactionLogEntry[] {
         const rows = this.db
-            .prepare("SELECT seq, at, action, by, faction_id, name, previous, removed, NULL AS record FROM faction_log WHERE seq < ? ORDER BY seq DESC LIMIT ?")
+            .prepare(`SELECT seq, at, action, by, faction_id, name, previous, removed, ${withRecord ? "record" : "NULL AS record"} FROM faction_log WHERE seq < ? ORDER BY seq DESC LIMIT ?`)
             .all(before ?? Number.MAX_SAFE_INTEGER, limit) as unknown as FactionLogRow[];
-        return rows.map((r) => this.logRow(r, false));
+        return rows.map((r) => this.logRow(r, withRecord));
+    }
+
+    /** 修改记录里这个编号最近一次新建或改成的记录内容；没有是 null（12-10：派系连旧版一起删了以后，算"改了哪些地方"要用） */
+    loggedFactionRecord(factionId: string): unknown {
+        const row = this.db
+            .prepare("SELECT record FROM faction_log WHERE faction_id = ? AND action IN ('create', 'edit') AND record IS NOT NULL ORDER BY seq DESC LIMIT 1")
+            .get(factionId) as { record: string } | undefined;
+        return row === undefined ? null : JSON.parse(row.record);
     }
 
     /** 读一条修改记录，带当时的记录内容；没有是 null */

@@ -10,7 +10,7 @@ import { Shell } from "../../app/Shell.tsx";
 import { askName, useProfile } from "../../app/profile.ts";
 import { navigate } from "../../app/router.ts";
 import {
-    artUrl, composeBoard, deleteFaction, fetchLog, fetchLogEntry, loadCustomFactions, placeholderBoard, useCustomFactions,
+    artUrl, composeBoard, deleteFaction, fetchLog, loadCustomFactions, placeholderBoard, useCustomFactions,
     type FactionEntry, type FactionLogItem,
 } from "../../aoi/customFactions.ts";
 import { shortTime } from "../games/data.ts";
@@ -150,7 +150,7 @@ export function WorkshopHome() {
         ];
         setWorkshopNotice(failed.length > 0
             ? { text: `有 ${failed.length} 个没删掉${parts.length > 0 ? `（删掉了${parts.join("、")}）` : ""}`, problems: failed, bad: true, page: "home" }
-            : { text: `删掉了 ${parts.join("、")}。${pickedServer.length > 0 ? "服务器上的想找回来：点“修改记录”，那条“删除”点“载入”再保存" : ""}`, page: "home" });
+            : { text: `删掉了 ${parts.join("、")}`, page: "home" });
     };
 
     return (
@@ -205,7 +205,7 @@ export function WorkshopHome() {
                         {confirming && (
                             <p className="ws-warn">
                                 要删：{picked.map((c) => (c.kind === "server" ? c.entry.record.name : `${c.draft.record.name}（草稿）`)).join("、")}。
-                                {pickedServer.length > 0 && "服务器上的连以前的各版一起删，没有别的派系在用的图也一起删；带它们的老对局不受影响，修改记录里留着内容，能载回来。"}
+                                {pickedServer.length > 0 && "服务器上的连以前的各版一起删，没有别的派系在用的图也一起删；带它们的老对局不受影响。删了就找不回来了。"}
                                 {pickedDrafts.length > 0 && "草稿只在这个浏览器里，删了就找不回来了。"}
                             </p>
                         )}
@@ -229,13 +229,13 @@ export function WorkshopHome() {
                 ))}
                 {loaded && all.length === 0 && <p className="muted codex-empty">还没有派系。点“新增派系”做第一个</p>}
             </div>
-            {showLog && <LogDialog entries={entries} onClose={() => setShowLog(false)} />}
+            {showLog && <LogDialog onClose={() => setShowLog(false)} />}
         </Shell>
     );
 }
 
-/** 修改记录：谁、什么时候、对哪个派系做了什么；新建、改、删除的可以"载入"，到改派系那一页接着改或者存回去 */
-function LogDialog({ entries, onClose }: { entries: FactionEntry[]; onClose: () => void }) {
+/** 修改记录：谁、什么时候、对哪个派系做了什么；"改了"的下面列出改了哪些地方。删了就是删了，不能从这里载入、找回（12-10） */
+function LogDialog({ onClose }: { onClose: () => void }) {
     const dialog = useRef<HTMLDialogElement>(null);
     const [log, setLog] = useState<FactionLogItem[] | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -243,20 +243,6 @@ function LogDialog({ entries, onClose }: { entries: FactionEntry[]; onClose: () 
         if (dialog.current && !dialog.current.open) dialog.current.showModal();
         void fetchLog().then((reply) => (reply.ok ? setLog(reply.data.entries) : setError(reply.message)));
     }, []);
-
-    /** 把当时的内容载到改派系那一页。保存时它换下的是这个派系现在最新的那一份（顺着"改了"的记录往后找）；那个派系已经不在了就算新建 */
-    const load = async (item: FactionLogItem) => {
-        const reply = await fetchLogEntry(item.seq);
-        if (!reply.ok || reply.data.record === undefined) return setError(`读不到这一条：${reply.ok ? "它没有带内容" : reply.message}`);
-        let current: string | null = item.action === "edit" || item.action === "create" ? item.factionId : null;
-        for (let i = 0; i < 100 && current !== null && !entries.some((f) => f.id === current); i++) {
-            current = (log ?? []).find((e) => e.action === "edit" && e.previous === current)?.factionId ?? null;
-        }
-        const when = `${shortTime(item.at)} ${item.by || "有人"}${ACTION_NAME[item.action]}的“${item.name}”`;
-        setWorkshopDraft({ record: reply.data.record, base: current, key: null });
-        setWorkshopNotice({ text: current === null ? `载入了 ${when}。这个派系现在不在名单里，点保存就把它存回来` : `载入了 ${when}。点保存，就用这一版换下现在的` });
-        navigate({ name: "workshop", edit: true });
-    };
 
     return (
         <dialog ref={dialog} className="ws-log-dialog" onClose={onClose} onClick={(e) => { if (e.target === dialog.current) dialog.current?.close(); }}>
@@ -272,10 +258,10 @@ function LogDialog({ entries, onClose }: { entries: FactionEntry[]; onClose: () 
                             <span className="ws-log-text">
                                 <small>{shortTime(e.at)}</small>
                                 <span><b>{e.by || "有人"}</b> {ACTION_NAME[e.action]} <b>{e.name}</b></span>
+                                {e.changes !== undefined && e.changes.length > 0 && (
+                                    <ul className="ws-log-changes">{e.changes.map((c) => <li key={c}>{c}</li>)}</ul>
+                                )}
                             </span>
-                            {(e.action === "create" || e.action === "edit" || e.action === "delete") && (
-                                <button type="button" className="ui-btn ui-btn-sm ui-btn-quiet" title="把当时的内容载到改派系那一页，再点保存就恢复成这一版" onClick={() => void load(e)}>载入</button>
-                            )}
                         </li>
                     ))}
                 </ol>

@@ -1,6 +1,6 @@
 // 派系的导出、导入：一个派系存成一个 .json 文件，派系板图也装在里面（base64），一个文件就是全部。
 // 用处：存不了服务器的时候（部署的版本现在只能试玩）自己留一份；线上做的派系拿到本地开发时看；发给别人。
-// 导入只是把内容填回表单，和"从修改记录载入"一样，要存到服务器还得点保存。
+// 导入只是把内容填回表单，要存到服务器还得点保存。
 import { ART_KINDS, artKind, normalizeRecord, recordId, sha256Bytes, validateRecord, type FactionRecord } from "@aoi/community";
 import { artUrl, keepLocalArt } from "../../aoi/customFactions.ts";
 

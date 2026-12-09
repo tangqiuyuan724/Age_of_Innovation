@@ -239,10 +239,8 @@ export async function uploadArt(image: Blob): Promise<Reply<{ file: string }>> {
 }
 export const setAdopted = (id: string, adopted: boolean, who: string) => call<FactionEntry>("POST", `/factions/${id}/adopt`, { adopted, by: who });
 export const deleteFaction = (id: string, who: string) => call<{ records: number; art: number }>("DELETE", `/factions/${id}${by(who)}`);
-/** 修改记录，新的在前（不带当时的记录内容） */
+/** 修改记录，新的在前（"改了"的带着改了哪些地方） */
 export const fetchLog = (limit = 200) => call<FactionLog>("GET", `/factions/log?limit=${limit}`);
-/** 修改记录里的一条，带当时的记录内容 */
-export const fetchLogEntry = (seq: number) => call<FactionLogItem>("GET", `/factions/log/${seq}`);
 
 // ---------- 名单 ----------
 

@@ -9,7 +9,7 @@ import express from "express";
 import { emptyRecord, recordId, type FactionRecord } from "@aoi/community";
 import {
     ADOPTED_LOCKED_MESSAGE, ADOPT_OFF_MESSAGE, FACTION_LIMITS, WRITES_OFF_MESSAGE, factionAdoptOn, factionRoutes, factionWritesOn, isLocalAddress,
-    type FactionEntry, type FactionLimits, type FactionList, type FactionLog, type FactionLogItem,
+    type FactionEntry, type FactionLimits, type FactionList, type FactionLog,
 } from "../src/factionApi.js";
 import { GameStore } from "../src/rooms/store.js";
 
@@ -211,20 +211,21 @@ describe("自制派系接口：修改记录", () => {
         expect(log.entries[3].previous).toBe(v1);
         expect(log.entries[0].at).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
         expect(log.entries.some((e) => "record" in e)).toBe(false);
+        // "改了"的那一条带着改了哪些地方；别的不带
+        expect(log.entries[3].changes).toEqual(["名字：甲 → 甲改", "开局多拿金币：2 → 3"]);
+        expect(log.entries.filter((e) => e.changes !== undefined)).toHaveLength(1);
     });
-    it("单独读一条：带着当时的记录内容；删掉的派系照着它能原样存回来", async () => {
-        const { call, save } = await serve();
-        const id = (await save(record("甲"), { author: "秋源" })).data.id as string;
-        await call("DELETE", `/factions/${id}`);
-        expect((await call("GET", `/factions/${id}`)).status).toBe(404);
+    it("删了就是删了（12-10）：删除那一条不留内容，也没有单独读一条的接口；改了哪些地方照样算得出来", async () => {
+        const { db, base, call, save } = await serve();
+        const v1 = (await save(record("甲"), { author: "秋源" })).data.id as string;
+        const v2 = (await save(record("甲", { start: { tools: 1 } }), { author: "秋源", replaces: v1 })).data.id as string;
+        await call("DELETE", `/factions/${v2}`);
         const log = (await call("GET", "/factions/log")).data as unknown as FactionLog;
-        const deleted = (await call("GET", `/factions/log/${log.entries[0].seq}`)).data as unknown as FactionLogItem;
-        expect(deleted).toMatchObject({ action: "delete", factionId: id, record: { name: "甲", start: { coins: 2 } } });
-        // 照着记录里的内容重新存：编号和原来一样
-        const back = await save(deleted.record, { author: "秋源" });
-        expect(back.data.id).toBe(id);
-        expect(((await call("GET", "/factions/log")).data as unknown as FactionLog).entries.map((e) => e.action)).toEqual(["create", "delete", "create"]);
-        for (const seq of ["999", "0", "abc", "1.5", "-1"]) expect((await call("GET", `/factions/log/${seq}`)).status, seq).toBe(404);
+        expect(log.entries.map((e) => e.action)).toEqual(["delete", "edit", "create"]);
+        expect(db.getFactionLog(log.entries[0].seq)!.record).toBeUndefined();
+        // 两版都删了：改之前那一份从修改记录里找
+        expect(log.entries[1].changes).toEqual(["开局多拿金币：2 → 0", "开局多拿工具：0 → 1"]);
+        for (const seq of [String(log.entries[0].seq), "1"]) expect((await fetch(`${base}/factions/log/${seq}`)).status, seq).toBe(404);
     });
     it("什么都没变的不记：一模一样的内容又存一次、已经收录了再点收录；没做成的也不记", async () => {
         const { call, save } = await serve();
@@ -268,7 +269,7 @@ describe("自制派系接口：部署以后游戏服务器自己守的那一道"
         db.saveFaction("u-1234567890abcdef", record("甲"), "Alice");
         const tries: [string, string, unknown?][] = [
             ["GET", "/factions"], ["GET", "/factions/u-1234567890abcdef"], ["GET", `/faction-art/${sha(PNG)}.png`],
-            ["GET", "/factions/log"], ["GET", "/factions/log/1"],
+            ["GET", "/factions/log"],
             ["POST", "/factions", { record: record("乙") }], ["PUT", "/faction-art", WEBP],
             ["POST", "/factions/u-1234567890abcdef/adopt", { adopted: true }], ["DELETE", "/factions/u-1234567890abcdef"],
         ];

@@ -16,7 +16,7 @@ import { useLocalGame } from "../../aoi/localGame.ts";
 export interface Draft {
     /** 现在填的内容（没规整过：0 也留着、能力按添加的先后排） */
     record: FactionRecord;
-    /** 它是从服务器上哪一份改出来的；新建的、从官方复制的、从修改记录载回来而原来那个已经不在了的，是 null */
+    /** 它是从服务器上哪一份改出来的；新建的、从官方复制的、从文件导入的，是 null */
     base: string | null;
     /** 它是哪一份草稿；还不算草稿（没改过）的是 null */
     key: string | null;
@@ -183,7 +183,7 @@ export function backToWorkshop(): void {
 
 // ---------- 提示 ----------
 
-/** 派系工坊顶上的一条提示（首页和改派系那一页共用：比如在首页"载入"了修改记录里的一条，到改派系那一页还看得到） */
+/** 派系工坊顶上的一条提示（首页和改派系那一页共用一个地方存：比如改派系那一页删掉派系以后，跳回首页还看得到"删掉了"） */
 export interface WorkshopNotice {
     text: string;
     problems?: string[];

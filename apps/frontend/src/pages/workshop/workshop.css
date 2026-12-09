@@ -13,6 +13,8 @@
 .ws-log li { display: flex; align-items: center; gap: 6px; padding: 4px 2px; border-bottom: 1px solid var(--line); }
 .ws-log-text { display: grid; min-width: 0; margin-right: auto; }
 .ws-log-text small { color: var(--text-3); font-size: 11px; }
+.ws-log-changes { margin: 2px 0 0; padding-left: 16px; color: var(--text-2); font-size: 12px; }
+.ws-log .ws-log-changes li { display: list-item; padding: 1px 0; border: 0; list-style: disc; }
 
 /* 上面那一条：标题和按钮 */
 .ws-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }

@@ -7,11 +7,10 @@
 //   PUT    /faction-art           上传一张图（请求体就是图本身），返回文件名
 //   POST   /factions/:id/adopt    收录、取消收录
 //   DELETE /factions/:id          删除（连它以前的各版、没人用的图）
-//   GET    /factions/log          修改记录：谁、什么时候、对哪个派系做了什么（新的在前）
-//   GET    /factions/log/:seq     其中一条，带当时的记录内容（看改了什么、把删掉的找回来用）
+//   GET    /factions/log          修改记录：谁、什么时候、对哪个派系做了什么（新的在前）；"改了"的带上改了哪些地方
 //
-// 修改记录：新建、改、收录、取消收录、删除，每做成一次记一条。谁都能改，所以要留个底：
-// 记录里带着当时的派系记录，被别人改坏、删掉的，可以照着重新存回去（图要是跟着删了，得重新传）。
+// 修改记录：新建、改、收录、取消收录、删除，每做成一次记一条。谁都能改，所以要留个底。
+// 新建、改的那一条里存着当时的派系记录，用来算"改了哪些地方"；不再能从修改记录载入、找回（12-10：删了就是删了）。
 // "谁做的"是网页报上来的名字（没有账户），只能当参考。
 //
 // 谁能用：**能进网站的人都能用**（过了网站密码的），不另设管理密钥。没过网站密码的人读也读不到。
@@ -26,7 +25,7 @@
 // 图只收 webp、png、jpg，查文件头，限制大小；记录和图的总数有上限。
 import { createHash } from "node:crypto";
 import express, { type Application, type ErrorRequestHandler, type Request, type RequestHandler, type Response } from "express";
-import { ART_FILE, artKind, artMime, normalizeRecord, recordId, validateRecord, type FactionRecord } from "@aoi/community";
+import { ART_FILE, artKind, artMime, normalizeRecord, recordChanges, recordId, validateRecord, type FactionRecord } from "@aoi/community";
 import { store as defaultStore, type FactionLogAction, type FactionLogEntry, type GameStore, type SavedFaction } from "./rooms/store.js";
 
 /** 上限。图在浏览器里缩小以后一张 60~100 KB，1 MB 足够 */
@@ -89,8 +88,8 @@ export const ADOPT_OFF_MESSAGE = "服务器上关掉了收录：现在不能收�
 /** 收录关着时，收录了的派系不能改、不能删（12-10）：收录了的会默认进大家的随机池，线上谁都能改就管不住了 */
 export const ADOPTED_LOCKED_MESSAGE = "收录了的派系现在不能改、不能删（服务器上关掉了收录）";
 
-/** 修改记录里的一条（时间是 ISO 格式）。名单里不带 record，单独读一条时才有 */
-export type FactionLogItem = Omit<FactionLogEntry, "record"> & { record?: FactionRecord };
+/** 修改记录里的一条（时间是 ISO 格式）。"改了"的那一条带着改了哪些地方（一处一句；算不出来就没有） */
+export type FactionLogItem = Omit<FactionLogEntry, "record"> & { changes?: string[] };
 export interface FactionLog {
     entries: FactionLogItem[];
 }
@@ -106,7 +105,7 @@ export interface FactionApiError {
 const CUSTOM_ID = /^u-[0-9a-f]{16}$/;
 
 const iso = (sqliteTime: string) => sqliteTime.replace(" ", "T") + "Z";
-const logItem = (e: FactionLogEntry): FactionLogItem => ({ ...e, at: iso(e.at) } as FactionLogItem);
+const logItem = ({ record: _record, ...e }: FactionLogEntry, changes?: string[]): FactionLogItem => ({ ...e, at: iso(e.at), ...(changes !== undefined ? { changes } : {}) });
 const nameOf = (record: unknown): string => {
     const name = (record as { name?: unknown } | null)?.name;
     return typeof name === "string" ? name : "";
@@ -168,15 +167,22 @@ export function factionRoutes(
     api.get("/factions/log", (req, res) => {
         const limit = Math.min(Math.max(Math.trunc(Number(req.query.limit)) || 100, 1), 500);
         const before = Math.trunc(Number(req.query.before));
-        const log: FactionLog = { entries: db.listFactionLog(limit, before > 0 ? before : undefined).map(logItem) };
+        const entries = db.listFactionLog(limit, before > 0 ? before : undefined, true);
+        const log: FactionLog = { entries: entries.map((e) => logItem(e, e.action === "edit" ? changesOf(e) : undefined)) };
         res.json(log);
     });
 
-    api.get("/factions/log/:seq", (req, res) => {
-        const found = /^\d{1,15}$/.test(String(req.params.seq)) ? db.getFactionLog(Number(req.params.seq)) : null;
-        if (found === null) return fail(res, 404, "没有这一条修改记录");
-        res.json(logItem(found));
-    });
+    /** "改了"的那一条改了哪些地方：改之前那一份（还在库里就从库里拿，连旧版删了就从修改记录里找）比改之后那一份 */
+    const changesOf = (e: FactionLogEntry): string[] | undefined => {
+        if (e.previous === undefined || e.record === undefined) return undefined;
+        const before = db.getFaction(e.previous)?.record ?? db.loggedFactionRecord(e.previous);
+        if (before === null || before === undefined) return undefined;
+        try {
+            return recordChanges(before as FactionRecord, e.record as FactionRecord);
+        } catch {
+            return undefined; // 格式认不得的旧记录：不写改了哪些
+        }
+    };
 
     api.get("/factions", (_req, res) => {
         const list: FactionList = { factions: db.listFactions().map(entry), writable, adoptable: writable && adoptable };
@@ -248,8 +254,8 @@ export function factionRoutes(
         if (before !== null && before.adopted && !adoptable) return fail(res, 403, ADOPTED_LOCKED_MESSAGE);
         const removed = db.deleteFaction(id);
         if (before === null || removed.records === 0) return fail(res, 404, "没有这个派系");
-        // 被删掉的那一份的内容留在修改记录里，想找回来可以照着重新存
-        db.logFaction({ action: "delete", by: actor(req), factionId: id, name: nameOf(before.record), removed, record: before.record });
+        // 删了就是删了（12-10）：修改记录里只记谁删了哪个，不再留被删掉的内容
+        db.logFaction({ action: "delete", by: actor(req), factionId: id, name: nameOf(before.record), removed });
         res.json(removed);
     });
 

@@ -9,6 +9,7 @@ import {
 import { sha256 } from "./sha256.js";
 
 export { sha256, sha256Bytes } from "./sha256.js";
+export { CHANGES_MAX, recordChanges } from "./diff.js";
 
 /** 记录里的一项能力：清单里的哪一项 + 参数 */
 export interface RecordAbility {

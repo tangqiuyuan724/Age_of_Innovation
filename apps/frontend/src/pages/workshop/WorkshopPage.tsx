@@ -306,7 +306,7 @@ export function WorkshopPage() {
     // 草稿放在页面外面（draft.ts）：去试玩再回来，填到一半的内容还在
     const draft = useWorkshopDraft((s) => s.draft);
     const setDraft = setWorkshopDraft;
-    // 顶上的提示放在页面外面（draft.ts）：首页"载入"了修改记录里的一条，到这里还看得到
+    // 顶上的提示放在页面外面（draft.ts）：改派系那一页删掉派系以后，跳回首页还看得到"删掉了"
     /** 写给首页的提示（比如“删掉了”）不在这一页显示 */
     const notice = useWorkshopNotice((s) => (s.notice?.page === "home" ? null : s.notice));
     const setNotice = setWorkshopNotice;
@@ -508,7 +508,7 @@ export function WorkshopPage() {
         setBusy(false);
         if (!reply.ok) return setNotice({ text: `没删掉：${reply.message}`, bad: true });
         open({ record: emptyRecord(), base: null, key: draft.key });
-        setNotice({ text: `删掉了“${factionName(saved.id as FactionId)}”（连以前的各版一共 ${reply.data.records} 份）。想找回来：点“修改记录”，那条“删除”点“载入”再保存`, page: "home" });
+        setNotice({ text: `删掉了“${factionName(saved.id as FactionId)}”（连以前的各版一共 ${reply.data.records} 份）`, page: "home" });
         void reload();
         navigate({ name: "workshop" });
     };
@@ -566,7 +566,7 @@ export function WorkshopPage() {
                         ))}
                     </div>
                     {locked && <p className="ws-warn">这个派系是收录的。服务器上关掉了收录，收录了的派系现在不能改、不能删；可以试玩、自检、导出。</p>}
-                    {confirmDelete && <p className="ws-warn">删除会把“{saved?.record.name}”和它以前的各版都从服务器上拿掉，没有别的派系在用的图也一起拿掉。带它的老对局不受影响。修改记录里会留着它的内容。</p>}
+                    {confirmDelete && <p className="ws-warn">删除会把“{saved?.record.name}”和它以前的各版都从服务器上拿掉，没有别的派系在用的图也一起拿掉。带它的老对局不受影响。删了就找不回来了。</p>}
                 </section>
 
                 {notice !== null && (
