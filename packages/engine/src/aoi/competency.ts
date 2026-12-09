@@ -26,6 +26,26 @@ export function competencyOptions(state: GameState, seat: Seat): CompetencyId[] 
         .filter((id) => (state.board.competenciesLeft[id] ?? 0) > 0 && !owned.includes(id));
 }
 
+/**
+ * 等着的"选能力板块"决策，能选哪几块是排决策那一刻算好、写在决策里的。同一个人同时等着两个时（比如升学校给一块，
+ * 同一步组城、民间派系"组成城市时另外得到"又给一块），先选的那块拿走以后，另一个决策里还列着它，会拿到两块一样的（12-10 查出来）。
+ * applyMove 每一步做完都调用这里：照现在的局面把选项重新筛一遍，自己已经有的、供应区拿完了的去掉；一块都不剩的决策直接去掉。
+ * 没有要筛的时候原样返回
+ */
+export function refreshCompetencyDecisions(state: GameState): GameState {
+    if (!state.pending.some((d) => d.kind === "competency")) return state;
+    let changed = false;
+    const pending = state.pending.flatMap((d): Decision[] => {
+        if (d.kind !== "competency") return [d];
+        const owned = state.players[d.seat]?.competencies ?? [];
+        const options = d.options.filter((id) => (state.board.competenciesLeft[id] ?? 0) > 0 && !owned.includes(id));
+        if (options.length === d.options.length) return [d];
+        changed = true;
+        return options.length === 0 ? [] : [{ ...d, options }];
+    });
+    return changed ? { ...state, pending } : state;
+}
+
 // ---------- 决策：选能力板块 ----------
 
 export function validateCompetency(state: GameState, seat: Seat, tile: CompetencyId): RuleError | null {

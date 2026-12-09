@@ -5,6 +5,7 @@ import { applyBookAction, validateBookAction } from "./bookActions.js";
 import { applyToolBridge, validateToolBridge } from "./bridge.js";
 import { applyTerraformAndBuild, validateTerraformAndBuild } from "./build.js";
 import { resolveChronos } from "./chrono.js";
+import { refreshCompetencyDecisions } from "./competency.js";
 import { applyRiverCity, updateCities, validateRiverCity } from "./city.js";
 import { DISCIPLINES } from "./constants.js";
 import { dropFreeCosts } from "./resources.js";
@@ -75,7 +76,8 @@ export function validateMove(state: GameState, seat: Seat, original: Move): Rule
  * 执行指令。调用前必须先用 validateMove 检查。执行完以后：
  *  0. 在自己的时间旅行板块上建了建筑的，板块拿走、学者回到手上
  *  1. 建了建筑、升级了建筑、建了桥、放了附楼的人，整理城市（可能组成新城市）
- *  2. 派系能力：看这一步发生了哪些事，给派系的奖励（faction.ts）
+ *  2. 派系能力：看这一步发生了哪些事，给派系的奖励（faction.ts）；登记进来的派系的 afterMove（extension.ts）。
+ *     然后把等着的"选能力板块"决策照现在的局面重新筛一遍选项（拿过的、拿完了的去掉，competency.ts）
  *  3. 按这一步发生的事件加行动分（回合计分板块、回合奖励板块）
  *  4. 未来人的利润板块（分数第一次到 30 / 40 分）；派系的"建筑能量值合计每到 N 的倍数"（milestone.ts，猫人族、蜥蜴、城市规划师 pyc）；
  *     自动推进（开始第 1 轮、一轮结束、进入下一轮……）
@@ -96,7 +98,9 @@ export function applyMove(before: GameState, seat: Seat, original: Move): Applie
     const faction = factionTriggers(cities.state, [...result.events, ...cities.events]);
     // 登记进来的派系（extension.ts）：看这一步的指令和事件，给奖励、排决策。没登记时什么都不做
     const hooks = afterMoveHooks(faction.state, seat, move, [...result.events, ...cities.events, ...faction.events]);
-    const points = actionPoints(hooks.state, [...result.events, ...cities.events]);
+    // 等着的"选能力板块"决策：这一步拿走的板块，别的决策里不能再选（12-10）。在自动推进之前：一块都不剩的决策去掉以后，游戏能接着往下走
+    const refreshed = refreshCompetencyDecisions(hooks.state);
+    const points = actionPoints(refreshed, [...result.events, ...cities.events]);
     // 未来人的利润板块：这一步里分数到了 30 / 40 分。先于自动推进检查（排出来的决策要在一轮结束、游戏结束之前做）；
     // 自动推进里也可能得分（收入给的分），推进完再查一次
     const profit = futuristProfits(points.state);

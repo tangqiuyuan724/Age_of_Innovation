@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
-    COMPETENCY_IDS, applyCompetency, applyDecide, applyUpgrade, competencyOptions, competencyPosition, createGame,
-    validateCompetency, validateDecide, type GameState,
+    COMPETENCY_IDS, applyCompetency, applyDecide, applyMove, applyUpgrade, competencyOptions, competencyPosition, createGame,
+    refreshCompetencyDecisions, validateCompetency, validateDecide, validateMove, type Decision, type GameState,
 } from "../../src/aoi/index.ts";
 import { readyGame, seatOf, turnOf, withPlayer, withStructure } from "./fixtures.ts";
 
@@ -114,5 +114,40 @@ describe("选能力板块", () => {
         const d = waiting.pending[0];
         expect(validateDecide(waiting, plains, d.id, { kind: "competency", tile: grid.law[0] })).toBeNull();
         expect(applyDecide(waiting, plains, { kind: "competency", tile: grid.law[0] }).state).toEqual(take("law", 0));
+    });
+});
+// 12-10：同一个人同时等着两个"选能力板块"的决策（升学校给一块，同一步又从别处给一块），选项是排决策那一刻算的。
+// 先选的那块拿走以后，另一个决策里不能再列着它（不然能拿到两块一样的）；每一步做完照现在的局面重新筛一遍（move.ts 调 refreshCompetencyDecisions）
+describe("同时等着两个选能力板块的决策", () => {
+    const options = competencyOptions(base, plains);
+    const two: Decision[] = [
+        { id: "c-a", seat: plains, kind: "competency", options },
+        { id: "c-b", seat: plains, kind: "competency", options },
+    ];
+    const waiting: GameState = { ...base, phase: "actions", turn: { seat: plains, mainActionDone: true, builtHexes: [] }, pending: two };
+    const tile = grid.law[0];
+
+    it("先在一个里拿了，另一个里就没有它了，选它不行", () => {
+        const after = applyMove(waiting, plains, { t: "decide", id: "c-a", choice: { kind: "competency", tile } }).state;
+        const left = after.pending.find((d) => d.id === "c-b") as Extract<Decision, { kind: "competency" }>;
+        expect(left.options).toHaveLength(options.length - 1);
+        expect(left.options).not.toContain(tile);
+        expect(validateMove(after, plains, { t: "decide", id: "c-b", choice: { kind: "competency", tile } })).toBe("invalid-choice");
+        // 别的照常能选
+        expect(validateMove(after, plains, { t: "decide", id: "c-b", choice: { kind: "competency", tile: grid.law[1] } })).toBeNull();
+    });
+    it("供应区拿完了的也去掉（别人拿走最后一张）", () => {
+        const empty = { ...waiting, board: { ...waiting.board, competenciesLeft: { ...waiting.board.competenciesLeft, [tile]: 0 } } };
+        const refreshed = refreshCompetencyDecisions(empty);
+        expect(refreshed.pending.every((d) => d.kind === "competency" && !d.options.includes(tile))).toBe(true);
+    });
+    it("一块都不剩的决策直接去掉；别的决策不动", () => {
+        const only: Decision[] = [{ id: "c-a", seat: plains, kind: "competency", options: [tile] }, { id: "lvl", seat: plains, kind: "scienceLevels", levels: 1 }];
+        const owned = withPlayer({ ...waiting, pending: only }, plains, { competencies: [tile] });
+        expect(refreshCompetencyDecisions(owned).pending.map((d) => d.id)).toEqual(["lvl"]);
+    });
+    it("没有要筛的：原样返回（同一个对象）", () => {
+        expect(refreshCompetencyDecisions(waiting)).toBe(waiting);
+        expect(refreshCompetencyDecisions(base)).toBe(base);
     });
 });
