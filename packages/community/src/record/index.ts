@@ -181,7 +181,7 @@ export function validateRecord(input: unknown): string[] {
             seen.add(result.item.key);
             if (result.item.usesSpecial?.(result.params) === true) specials++;
         }
-        if (specials > 1) errors.push("“派系特殊行动”只有一个位置：得到资源、做别人做过的能量行动、做别人做过的书本行动或能量行动，这几样只能选一样");
+        if (specials > 1) errors.push("“派系特殊行动”只有一个位置：得到资源、做别人做过的能量行动、做别人做过的书本行动或能量行动、立刻拿学科奖励，这几样只能选一样");
     }
 
     if (errors.length === 0 && new TextEncoder().encode(JSON.stringify(input)).length > RECORD_LIMITS.bytes) errors.push("记录太大了");

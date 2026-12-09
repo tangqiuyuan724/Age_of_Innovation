@@ -1,8 +1,8 @@
 // 能力清单 v0（M7-2）：派系工坊的表单里能选的每一项能力，有哪些参数、每个参数能填多大、哪些项不能同时选。
-// v0 里的都是引擎已经会处理的能力，也就是官方派系用到的那些：每一项对应派系数值表（FactionDef）里的一个字段，
+// v0 里的都是引擎已经会处理的能力，也就是官方派系用到的那些（DIY@pyc 第 5 步又加了 pyc 版用到的 8 项）：每一项对应派系数值表（FactionDef）里的一个字段，
 // toDef 把填的参数变成那个字段的值，fromDef 反过来（"从官方派系复制"用）。
 // 表单照这份清单自动画，服务器照它校验；以后加积木就是往 CATALOG 里加项（M7-3、M7-4）。
-import type { ByPlayerCount, FactionDef, ResourceBundle } from "@aoi/engine/aoi";
+import type { ByPlayerCount, FactionDef, ResourceBundle, StructureType } from "@aoi/engine/aoi";
 
 // ---------- 一份资源 ----------
 
@@ -22,6 +22,8 @@ export const BUNDLE_LABEL: Record<BundleKey, string> = {
 export const START_MAX: BundleLimits = { coins: 10, tools: 5, scholars: 3, power: 8, books: 4, unlocks: 3 };
 /** 能力里"得到一份资源"的上限 */
 export const GAIN_MAX: BundleLimits = { coins: 8, tools: 4, scholars: 2, power: 8, books: 3, vp: 6, unlocks: 2 };
+/** pass 时"每座中立建筑得到"的上限：中立建筑可能有好几座，每座给的比一次性的少 */
+export const PER_NEUTRAL_MAX: BundleLimits = { coins: 3, tools: 2, power: 4, books: 1, vp: 3 };
 
 /** 记录里的一份资源 → 引擎的写法（书写成"任选颜色的书"） */
 export function toEngineBundle(bundle: RecordBundle): ResourceBundle {
@@ -127,14 +129,62 @@ type PowerAction = NonNullable<FactionDef["powerAction"]>;
 type Tunnel = NonNullable<FactionDef["tunnel"]>;
 type BigBuilding = NonNullable<FactionDef["bigBuilding"]>;
 type BookAction = NonNullable<FactionDef["bookAction"]>;
+type Milestone = NonNullable<FactionDef["milestone"]>;
+type BridgeEnd = NonNullable<FactionDef["bridgeEndIncome"]>;
+
+/** 收入看桥两头时，七种建筑的写法顺序和名字 */
+const BRIDGE_END_TYPES: readonly [StructureType, string][] = [
+    ["workshop", "工坊"], ["guild", "行会"], ["school", "学校"], ["university", "大学"], ["palace", "宫殿"], ["tower", "塔楼"], ["monument", "纪念碑"],
+];
+
+/** "再任选学科前进几次"的项（DIY@pyc 的哥布林、航海家）：数值表里直接是次数 */
+function levelsItem(key: CatalogItem["key"], label: string, from: string): CatalogItem {
+    return {
+        key, group: "ability", label, from,
+        params: [{ key: "levels", label: "几次", kind: "int", min: 1, max: 3, default: 1 }],
+        toDef: (p) => p.levels,
+        fromDef: (v) => ({ levels: v as number }),
+    };
+}
 
 /** 清单 v0。顺序就是表单里、记录里的顺序 */
 export const CATALOG: readonly CatalogItem[] = [
     flagItem("setupBridge", "opening", "开局所有人放完以后，免费建一座桥", "河流守卫"),
     gainItem("income", "每轮收入另外得到", "奥马尔"),
     gainItem("incomePerBridge", "收入时，版图上自己的每座桥得到", "河流守卫"),
+    {
+        key: "bridgeEndIncome", group: "ability", label: "收入时，自己的每座桥（白桥也算）两头格子上的建筑，不管是谁的，每一种只算一次", from: "河流守卫（DIY@pyc）",
+        params: BRIDGE_END_TYPES.flatMap(([type, name]): ParamSpec[] => [
+            { key: type, label: `${name}：得到`, kind: "bundle", max: GAIN_MAX },
+            { key: `${type}Levels`, label: `${name}：任选学科前进几次（每次 1 级）`, kind: "int", min: 0, max: 2, default: 0 },
+        ]),
+        check: (p) => (BRIDGE_END_TYPES.some(([t]) => Object.keys(p[t] as RecordBundle).length > 0 || (p[`${t}Levels`] as number) > 0) ? null : "至少要有一种建筑给东西"),
+        toDef: (p): BridgeEnd => {
+            const out: BridgeEnd = {};
+            for (const [t] of BRIDGE_END_TYPES) {
+                const gain = p[t] as RecordBundle;
+                const levels = p[`${t}Levels`] as number;
+                if (Object.keys(gain).length === 0 && levels === 0) continue;
+                out[t] = { ...(Object.keys(gain).length > 0 ? { gain: toEngineBundle(gain) } : {}), ...(levels > 0 ? { levels } : {}) };
+            }
+            return out;
+        },
+        fromDef: (v) => {
+            const ends = v as BridgeEnd;
+            const out: Params = {};
+            for (const [t] of BRIDGE_END_TYPES) {
+                const gain = ends[t]?.gain === undefined ? {} : fromEngineBundle(ends[t]!.gain!);
+                if (gain === null) return null;
+                out[t] = gain;
+                out[`${t}Levels`] = ends[t]?.levels ?? 0;
+            }
+            return Object.keys(ends).every((t) => BRIDGE_END_TYPES.some(([x]) => x === t)) ? out : null;
+        },
+    },
     gainItem("perSpade", "每用 1 把铲子改造得到", "哥布林"),
+    levelsItem("perSpadeLevels", "每用 1 把铲子改造，再任选学科前进几次（每次 1 级）", "哥布林（DIY@pyc）"),
     gainItem("riverWorkshop", "在河边建工坊得到", "航海家"),
+    levelsItem("riverWorkshopLevels", "在河边建工坊，再任选学科前进几次（每次 1 级）", "航海家（DIY@pyc）"),
     {
         key: "city", group: "ability", label: "组成城市时", from: "猫人族、蜥蜴、城市规划师",
         params: [
@@ -163,6 +213,47 @@ export const CATALOG: readonly CatalogItem[] = [
             return {
                 levels: c.levels ?? 0, books: c.books ?? 0, power: c.power ?? 0,
                 spadeAndWorkshop: c.spadeAndWorkshop === true, freeGuild: c.freeGuild === true, schoolGuildVp: c.schoolGuildVp ?? 0,
+            };
+        },
+    },
+    {
+        key: "milestone", group: "ability", label: "版图上自己的建筑（中立的也算）能量值合计（附楼 +1）第一次到达或越过 N 的每个倍数时", from: "猫人族、蜥蜴、城市规划师（DIY@pyc）",
+        params: [
+            { key: "every", label: "N（每几点）", kind: "int", min: 4, max: 14, default: 7 },
+            { key: "levels", label: "任选学科前进几次（每次 1 级）", kind: "int", min: 0, max: 6, default: 0 },
+            { key: "books", label: "得几本任选颜色的书", kind: "int", min: 0, max: 3, default: 0 },
+            { key: "power", label: "得几点能量", kind: "int", min: 0, max: 8, default: 0 },
+            { key: "spadeAndWorkshop", label: "再来一次带 1 把免费铲子的改造，并免费建一座工坊（可以不在同一格）", kind: "bool" },
+            { key: "reach", label: "这一次铲子和工坊的可达范围再 +几", kind: "int", min: 0, max: 2, default: 0 },
+            { key: "freeGuild", label: "可以免费把一座工坊升成行会", kind: "bool" },
+            { key: "schoolGuild", label: "也可以改成把一座学校降成行会", kind: "bool" },
+            { key: "schoolGuildVp", label: "学校降成行会时得几分", kind: "int", min: 0, max: 5, default: 0 },
+        ],
+        check: (p) => {
+            if (p.schoolGuild === true && p.freeGuild !== true) return "“学校降成行会”是“工坊升成行会”的另一种选法，要先勾上后者";
+            if ((p.schoolGuildVp as number) > 0 && p.schoolGuild !== true) return "要先勾上“学校降成行会”，才能填降学校得几分";
+            if ((p.reach as number) > 0 && p.spadeAndWorkshop !== true) return "要先勾上“免费铲子和免费工坊”，才能填范围";
+            const any = (p.levels as number) > 0 || (p.books as number) > 0 || (p.power as number) > 0 || p.spadeAndWorkshop === true || p.freeGuild === true;
+            return any ? null : "至少要有一样效果";
+        },
+        toDef: (p): Milestone => ({
+            every: p.every as number,
+            reward: {
+                ...((p.levels as number) > 0 ? { levels: p.levels as number } : {}),
+                ...((p.books as number) > 0 ? { books: p.books as number } : {}),
+                ...((p.power as number) > 0 ? { power: p.power as number } : {}),
+                ...(p.spadeAndWorkshop === true ? { spadeAndWorkshop: true } : {}),
+                ...((p.reach as number) > 0 ? { reach: p.reach as number } : {}),
+                ...(p.freeGuild === true ? { freeGuild: true } : {}),
+                // 和"组成城市时"不一样：降学校可以不得分（城市规划师 pyc），所以有没有这个选法单独一个勾
+                ...(p.schoolGuild === true ? { schoolGuildVp: p.schoolGuildVp as number } : {}),
+            },
+        }),
+        fromDef: (v) => {
+            const { every, reward: r } = v as Milestone;
+            return {
+                every, levels: r.levels ?? 0, books: r.books ?? 0, power: r.power ?? 0, spadeAndWorkshop: r.spadeAndWorkshop === true, reach: r.reach ?? 0,
+                freeGuild: r.freeGuild === true, schoolGuild: r.schoolGuildVp !== undefined, schoolGuildVp: r.schoolGuildVp ?? 0,
             };
         },
     },
@@ -197,6 +288,14 @@ export const CATALOG: readonly CatalogItem[] = [
             return { discount: a.discount, vp: fromByCount(a.vp), anyOccupied: a.anyOccupied === true };
         },
     },
+    flagItem("powerActionCoins", "ability", "做能量行动可以改用金币付（付的金币和要花的能量一样多，不能一半一半）", "通灵者（DIY@pyc）"),
+    {
+        key: "scienceBonusAction", group: "ability", label: "派系特殊行动（每轮一次，算主行动）：立刻拿这一轮回合计分板块上的学科奖励（第 6 轮从第 1~5 轮里任选一份）；轮末不再拿", from: "圣者（DIY@pyc）",
+        params: [{ key: "levels", label: "学科等级当作高几级", kind: "int", min: 0, max: 6, default: 4 }],
+        usesSpecial: () => true,
+        toDef: (p) => ({ levels: p.levels as number }),
+        fromDef: (v) => ({ levels: (v as NonNullable<FactionDef["scienceBonusAction"]>).levels }),
+    },
     {
         key: "scienceBonusLevels", group: "ability", label: "轮末学科奖励时，学科等级当作高几级", from: "圣者",
         params: [{ key: "levels", label: "高几级", kind: "int", min: 1, max: 6, default: 3 }],
@@ -217,10 +316,30 @@ export const CATALOG: readonly CatalogItem[] = [
         },
     },
     flagItem("toolBridge", "ability", "主行动：付 1 工具建一座桥，桥可以跨过陆地格", "鼹鼠"),
+    {
+        key: "sailingBonus", group: "ability", label: "航行值一直 +N（够不够得着、终局最大区域都算；航行轨上的标记不动）", from: "僧侣（DIY@pyc）",
+        params: [{ key: "n", label: "N", kind: "int", min: 1, max: 2, default: 1 }],
+        toDef: (p) => p.n,
+        fromDef: (v) => ({ n: v as number }),
+    },
     flagItem("allWorkshopsCompetency", "ability", "版图上第一次有 9 座工坊时（中立工坊也算），拿一块能力板块", "僧侣（DIY@洛瑞）"),
     flagItem("swapTowerOnUniversity", "ability", "建出大学时，可以把自己的一座行会和一座塔楼对调位置", "奥马尔（DIY@洛瑞）", {
         check: (_p, record) => (record.setup === "tower" ? null : "要先把开局变体选成“多放一座中立塔楼”，不然没有塔楼可以对调"),
     }),
+    {
+        key: "passPerNeutral", group: "ability", label: "pass 时，自己的每座中立建筑从两样里挑一样（可以一部分拿这样、一部分拿那样）", from: "奥马尔（DIY@pyc）",
+        params: [
+            { key: "first", label: "第一样", kind: "bundle", max: PER_NEUTRAL_MAX },
+            { key: "second", label: "第二样", kind: "bundle", max: PER_NEUTRAL_MAX },
+        ],
+        check: (p) => (Object.keys(p.first as RecordBundle).length > 0 && Object.keys(p.second as RecordBundle).length > 0 ? null : "两样都要填"),
+        toDef: (p) => [toEngineBundle(p.first as RecordBundle), toEngineBundle(p.second as RecordBundle)],
+        fromDef: (v) => {
+            const [a, b] = v as NonNullable<FactionDef["passPerNeutral"]>;
+            const first = fromEngineBundle(a), second = fromEngineBundle(b);
+            return first === null || second === null ? null : { first, second };
+        },
+    },
     {
         key: "bigBuilding", group: "ability", label: "每建成一座宫殿或大学", from: "贵族",
         params: [

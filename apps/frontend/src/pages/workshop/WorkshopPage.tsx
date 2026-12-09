@@ -11,7 +11,7 @@
 // 第 4 步再加：拖框裁图、右上角白底变透明、导出导入、自检。现在图只能传现成的（webp、png、jpg，1 MB 以内）
 import "./workshop.css";
 import { useEffect, useMemo, useState } from "react";
-import { ALL_FACTION_IDS, DISCIPLINES, factionDef, type FactionId, type Json, type OfficialFactionId, type SetupOptions } from "@aoi/engine/aoi";
+import { ALL_FACTION_IDS, DISCIPLINES, diyFactionIds, diyFactionsOf, factionDef, type FactionId, type FactionRules, type Json, type OfficialFactionId } from "@aoi/engine/aoi";
 import {
     ART_KINDS, BUNDLE_KEYS, BUNDLE_LABEL, CATALOG, OPENING_LIMITS, RECORD_LIMITS, SETUP_VARIANTS, SETUP_VARIANT_LABEL, START_MAX,
     artKind, catalogItem, defToRecord, defaultParams, emptyRecord, normalizeRecord, recordId, sha256Bytes, validateRecord,
@@ -33,10 +33,12 @@ import { shortTime } from "../games/data.ts";
 import { setWorkshopDraft, useWorkshopDraft, type Draft } from "./draft.ts";
 
 const ART_MAX_BYTES = 1024 * 1024;
-const VERSIONS: { id: string; name: string; rules: Pick<SetupOptions, "enhanced" | "diyBalance" | "diyTiles"> }[] = [
+const VERSIONS: { id: string; name: string; rules: FactionRules }[] = [
     { id: "official", name: "官方版", rules: {} },
     { id: "enhanced", name: "派系强化包版", rules: { enhanced: true } },
     { id: "diy", name: "DIY@洛瑞 版", rules: { diyBalance: true, diyTiles: true } },
+    // 只开 DIY@pyc 时的写法：pyc 改过的 12 个派系用 pyc 版
+    { id: "pyc", name: "DIY@pyc 版", rules: { diyBalance: true, diyTiles: true, diyFactions: diyFactionsOf({ luorui: false, pyc: true }) } },
 ];
 /** 能复制的官方派系（蜻蜓人、未来人的能力和自己的专属板块绑在一起，清单里没有，复制不了） */
 const COPYABLE: OfficialFactionId[] = ALL_FACTION_IDS.filter((id) => defToRecord(factionDef(id), "x") !== null);
@@ -204,6 +206,10 @@ export function WorkshopPage() {
 
     const copyOfficial = () => {
         const version = VERSIONS.find((v) => v.id === copyVersion)!;
+        // DIY@pyc 没改的派系（鼹鼠、发明家……），"pyc 版"就是官方版：说一声，免得以为复制到了另一个版本
+        if (version.id === "pyc" && !diyFactionIds("pyc").includes(copyFrom)) {
+            return setNotice({ text: `DIY@pyc 没改过${factionName(copyFrom)}，它在 pyc 局里用的就是官方版。要复制请选“官方版”`, bad: true });
+        }
         const copied = defToRecord(factionDef(copyFrom, version.rules), `${factionName(copyFrom)}改`.slice(0, RECORD_LIMITS.name));
         if (copied === null) return setNotice({ text: `${factionName(copyFrom)}的${version.name}有清单里写不了的能力，复制不了`, bad: true });
         open({ record: copied, base: null }, `复制了${factionName(copyFrom)}（${version.name}）。改好以后点保存，它是一个新的派系，原版不会变`);

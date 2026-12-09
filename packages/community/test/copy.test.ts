@@ -4,7 +4,7 @@
 // 这同时确认了清单里每一项官方能力，放在登记进来的派系上也照常生效。
 import { afterAll, describe, expect, it } from "vitest";
 import {
-    ALL_FACTION_IDS, applyMove, clearFactions, createGame, factionDef, getLegalMoves, pickRandomMove, validateMove,
+    ALL_FACTION_IDS, applyMove, clearFactions, createGame, diyFactionsOf, factionDef, getLegalMoves, pickRandomMove, validateMove,
     type Applied, type FactionId, type GameState, type OfficialFactionId, type SetupOptions,
 } from "@aoi/engine/aoi";
 import { CATALOG, canonicalJson, defToRecord, recordId, recordToModule, registerRecord, validateRecord } from "../src/index.ts";
@@ -14,16 +14,18 @@ import { FULL, answerAll, placeAll, randomFrom, seatOf, setsGame, turnOf, withPl
 const NOT_COPYABLE: OfficialFactionId[] = ["libellas", "futurists"];
 const COPYABLE = ALL_FACTION_IDS.filter((id) => !NOT_COPYABLE.includes(id));
 
-const VERSIONS: { name: string; rules: Pick<SetupOptions, "enhanced" | "diyBalance" | "diyTiles"> }[] = [
+const VERSIONS: { name: string; rules: Pick<SetupOptions, "enhanced" | "diyBalance" | "diyTiles" | "diyFactions"> }[] = [
     { name: "官方", rules: {} },
     { name: "强化包", rules: { enhanced: true } },
     { name: "DIY 平衡", rules: { diyBalance: true, diyTiles: true } },
+    // DIY@pyc：只开这一套时的写法（pyc 没改的派系是官方版，和"官方"那一份一样，下面的对照测试平常只打一局）
+    { name: "DIY@pyc", rules: { diyBalance: true, diyTiles: true, diyFactions: diyFactionsOf({ luorui: false, pyc: true }) } },
 ];
 
 afterAll(() => clearFactions());
 
 describe("数值表 ↔ 记录", () => {
-    it("16 个官方派系 × 3 个版本都能翻成记录，翻回来的数值表和原来的一样", () => {
+    it("16 个官方派系 × 4 个版本都能翻成记录，翻回来的数值表和原来的一样", () => {
         expect(COPYABLE).toHaveLength(16);
         for (const id of COPYABLE) {
             for (const { name, rules } of VERSIONS) {
@@ -150,6 +152,42 @@ describe("对照测试：组成城市时的能力", () => {
                 expect(a.state.cities.filter((c) => c.owner === seat)).toHaveLength(1);
                 const fromFaction = a.state.pending.some((d) => d.id.startsWith("faction-")) || a.events.some((e) => "reason" in e && e.reason === "faction");
                 expect(fromFaction).toBe(true);
+                expect(JSON.stringify(b.state).replaceAll(copyId, id)).toBe(JSON.stringify(a.state));
+                expect(canonicalJson(JSON.parse(JSON.stringify(b.events).replaceAll(copyId, id)))).toBe(canonicalJson(a.events));
+            });
+        }
+    }
+});
+
+// 随机对局里不一定有人刚好到 7 点，上面那一组不一定走得到"建筑能量值每到 N 的倍数"（DIY@pyc 的猫人族、蜥蜴、城市规划师）。
+// 这里直接摆一个差 1 点就到 7 的局面，两边各建那一座工坊
+describe("对照测试：建筑能量值到 N 的倍数时的能力", () => {
+    const ROW = ["F8", "F9", "F10", "F11"];
+    /** faction 在 F8~F10 有行会、学校、行会（能量值 6），轮到它，在 F11 建一座工坊：合计 7 */
+    function reachSeven(faction: FactionId, options: Partial<SetupOptions>): Applied {
+        let state = answerAll(placeAll(setsGame([faction, "goblins"], options)).state).state;
+        const seat = seatOf(state, faction);
+        const home = state.players[seat].homeTerrain;
+        for (const [id, h] of Object.entries(state.hexes)) if (h.structure !== null && (h.structure.owner === seat || ROW.includes(id))) state = withoutStructure(state, id);
+        state = { ...state, hexes: { ...state.hexes, ...Object.fromEntries(ROW.map((id) => [id, { ...state.hexes[id], terrain: home }])) } };
+        (["guild", "school", "guild"] as const).forEach((type, i) => { state = withStructure(state, ROW[i], seat, type); });
+        state = turnOf(withPlayer(state, seat, { coins: 30, tools: 20 }), seat);
+        const move = { t: "terraformAndBuild" as const, hex: ROW[3], spades: 0, build: true };
+        expect(validateMove(state, seat, move)).toBeNull();
+        return applyMove(state, seat, move);
+    }
+    for (const id of COPYABLE) {
+        for (const { name, rules } of VERSIONS) {
+            const def = factionDef(id, rules);
+            if (def.milestone === undefined) continue;
+            it(`${id}（${name}）：${JSON.stringify(def.milestone)}`, () => {
+                const copyId = registerRecord(defToRecord(def, "复制品")!);
+                const options = { expansion: true, ...rules };
+                const a = reachSeven(id, options);
+                const b = reachSeven(copyId, options);
+                const seat = seatOf(a.state, id);
+                expect(a.events).toContainEqual({ type: "milestone", seat, value: 7 });
+                expect(a.state.pending.some((d) => d.id.includes("-milestone-"))).toBe(true);
                 expect(JSON.stringify(b.state).replaceAll(copyId, id)).toBe(JSON.stringify(a.state));
                 expect(canonicalJson(JSON.parse(JSON.stringify(b.events).replaceAll(copyId, id)))).toBe(canonicalJson(a.events));
             });
