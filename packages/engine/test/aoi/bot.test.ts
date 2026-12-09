@@ -4,7 +4,11 @@ import {
     applyMove, createGame, getLegalMoves, isSetupPlacement, pickRandomMove,
     type Decision, type GameState, type Move,
 } from "../../src/aoi/index.ts";
-import { readyGame } from "./fixtures.ts";
+import { neighbors } from "../../src/aoi/map.ts";
+import { geometryOf } from "../../src/aoi/reach.ts";
+import { terrainDistance } from "../../src/aoi/terrain.ts";
+import type { HexId, Seat } from "../../src/aoi/types.ts";
+import { readyGame, withPlayer, withStructure } from "./fixtures.ts";
 
 /** 测试自己用的随机数：同一个种子每次挑的都一样 */
 function randomFrom(seed: number): () => number {
@@ -105,6 +109,96 @@ describe("pickRandomMove：从能走的指令里挑一条", () => {
             state = applyMove(state, seat, pickRandomMove(state, getLegalMoves(state, seat), random)).state;
         }
         expect(state.finalScores).toHaveLength(2);
+    });
+});
+
+describe("电脑的两条偏好：铲地挑铲得少的、能建就建；升级挑挨着别人多的", () => {
+    /** 资源给够，什么都做得起 */
+    const rich = (): GameState => {
+        const game = readyGame();
+        const seat = game.turn!.seat;
+        return withPlayer(game, seat, { coins: 40, tools: 40, scholars: 5 });
+    };
+    const need = (state: GameState, seat: Seat, hex: HexId) => terrainDistance(state.hexes[hex].terrain, state.players[seat].homeTerrain);
+    /** 这一格挨着几座别人的建筑（测试里没有桥） */
+    const nearby = (state: GameState, seat: Seat, hex: HexId) => neighbors(geometryOf(state), hex)
+        .filter((n) => { const o = state.hexes[n]?.structure?.owner; return o !== undefined && o !== seat; }).length;
+
+    it("改造并建造：只挑要铲得最少的格子；能建造时不只改造", () => {
+        const game = rich();
+        const seat = game.turn!.seat;
+        const moves = getLegalMoves(game, seat);
+        const builds = moves.filter((m) => m.t === "terraformAndBuild" && m.build);
+        const needs = new Set(builds.map((m) => need(game, seat, (m as { hex: HexId }).hex)));
+        expect(needs.size).toBeGreaterThan(1); // 真的有铲得多、铲得少的可比
+        const fewest = Math.min(...needs);
+        const random = randomFrom(21);
+        let picked = 0;
+        for (let i = 0; i < 400; i++) {
+            const m = pickRandomMove(game, moves, random);
+            if (m.t !== "terraformAndBuild") continue;
+            picked++;
+            expect(m.build).toBe(true);
+            expect(need(game, seat, m.hex)).toBe(fewest);
+        }
+        expect(picked).toBeGreaterThan(20);
+    });
+    it("免费铲子：挑要铲得最少、还能顺手建工坊的格子；不只用一部分铲子", () => {
+        const game = rich();
+        const seat = game.turn!.seat;
+        const state: GameState = { ...game, pending: [{ id: "d-1", seat, kind: "spades", spades: 2, canBuild: true }] };
+        const moves = getLegalMoves(state, seat);
+        expect(moves.some((m) => m.t === "decide" && m.choice.kind === "spades" && "use" in m.choice && m.choice.use !== undefined)).toBe(true);
+        const random = randomFrom(22);
+        for (let i = 0; i < 100; i++) {
+            const m = pickRandomMove(state, moves, random);
+            expect(m.t === "decide" && m.choice.kind === "spades" && "hex" in m.choice).toBe(true);
+            if (m.t !== "decide" || m.choice.kind !== "spades" || !("hex" in m.choice)) continue;
+            expect(m.choice.build).toBe(true);
+            expect(m.choice.use).toBeUndefined();
+        }
+        // 只剩不能建的选项（比如只能改造）时：挑铲得最少的那些格子
+        const digOnly = moves.filter((m) => m.t === "decide" && m.choice.kind === "spades" && "hex" in m.choice && !m.choice.build);
+        const fewest = Math.min(...digOnly.map((m) => need(state, seat, (m as { choice: { hex: HexId } }).choice.hex)));
+        for (let i = 0; i < 100; i++) {
+            const m = pickRandomMove(state, digOnly, random) as { choice: { hex: HexId; use?: number } };
+            expect(need(state, seat, m.choice.hex)).toBe(fewest);
+            expect(m.choice.use).toBeUndefined();
+        }
+    });
+    it("升级：只挑挨着别人建筑最多的那座", () => {
+        let game = rich();
+        const seat = game.turn!.seat;
+        const other = ((seat + 1) % game.players.length) as Seat;
+        const mine = Object.keys(game.hexes).filter((h) => game.hexes[h].structure?.owner === seat);
+        expect(mine.length).toBeGreaterThan(1);
+        // 第一座工坊旁边放 1 座别人的，第二座旁边放 2 座
+        const emptyAround = (hex: HexId) => neighbors(geometryOf(game), hex).filter((n) => game.hexes[n] !== undefined && game.hexes[n].structure === null);
+        game = withStructure(game, emptyAround(mine[0])[0], other, "workshop");
+        for (const n of emptyAround(mine[1]).slice(0, 2)) game = withStructure(game, n, other, "workshop");
+        const counts = mine.map((h) => nearby(game, seat, h));
+        const most = Math.max(...counts);
+        expect(most).toBeGreaterThanOrEqual(2);
+        const moves = getLegalMoves(game, seat);
+        const random = randomFrom(23);
+        let upgrades = 0;
+        for (let i = 0; i < 300; i++) {
+            const m = pickRandomMove(game, moves, random);
+            if (m.t !== "upgrade") continue;
+            upgrades++;
+            expect(nearby(game, seat, m.hex)).toBe(most);
+        }
+        expect(upgrades).toBeGreaterThan(100);
+    });
+    it("升级：都不挨着别人时，哪座都可能升", () => {
+        const game = rich();
+        const seat = game.turn!.seat;
+        const moves = getLegalMoves(game, seat).filter((m) => m.t === "upgrade");
+        const hexes = new Set(moves.map((m) => (m as { hex: HexId }).hex));
+        if (![...hexes].every((h) => nearby(game, seat, h) === 0)) return; // 开局摆放挨着别人的话这条不适用
+        const random = randomFrom(24);
+        const picked = new Set(Array.from({ length: 200 }, () => (pickRandomMove(game, moves, random) as { hex: HexId }).hex));
+        expect(picked.size).toBe(hexes.size);
     });
 });
 

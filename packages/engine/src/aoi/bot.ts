@@ -3,6 +3,7 @@
 import { LAST_ROUND } from "./constants.js";
 import { neighbors } from "./map.js";
 import { geometryOf } from "./reach.js";
+import { terrainDistance } from "./terrain.js";
 import type { BotStrength, GameState, HexId, Move, Seat } from "./types.js";
 
 /** 还没做主行动时：能升级的话多大机会去升级；建造和升级加起来多大机会 */
@@ -40,7 +41,7 @@ export interface BotTuning {
 /**
  * 从能走的指令 moves（getLegalMoves 给的，不能是空的）里挑一条：
  *  - 在做决定：不放弃好处（吸能一定吸，学科前进、建桥、铲子等不选"放弃"），在剩下的里随便挑；
- *    铲子能顺手建工坊就建
+ *    铲子能顺手建工坊就建，挑要铲得最少的格子，不只用一部分铲子（见下面的"两条偏好"）
  *  - 主行动做完了：结束回合
  *  - 还没做主行动：能建造、升级时多半去建造、升级（地图上东西多，城市、吸能都会出现）。
  *    能升级时 60% 去升级（原来升级和建造混在一起随便挑，只有一半左右），剩下的到 80% 为止去建造
@@ -50,7 +51,10 @@ export interface BotTuning {
  *      - 别的轮：还有"有意义的行动"（建造、升级、推轨道、能量行动、书本行动、研发、特殊行动）时不主动 pass；
  *        只剩派学者、只改造不建造这类小动作时 30% pass
  *      - 一个主行动都做不了：只能 pass
- *    不 pass 就从主行动里随便挑
+ *    不 pass 就从主行动里随便挑（能建造时不挑只改造不建造的）
+ *  - 两条偏好（开没开开关的电脑都有）：
+ *      - 铲地：在能选的格子里只挑要铲得最少的（家园地形的格子 0 铲，最先挑）；能建就建，不只改造
+ *      - 升级：只挑挨着别人建筑最多的那些建筑升级（都不挨着就随便挑）。免费升行会的书本行动也一样
  * random 是 [0, 1) 的随机数，不传就用 Math.random；测试里传一个带种子的，每次挑的都一样
  */
 export function pickRandomMove(state: GameState, moves: Move[], random: () => number = Math.random, tuning: BotTuning = {}): Move {
@@ -58,11 +62,12 @@ export function pickRandomMove(state: GameState, moves: Move[], random: () => nu
     // 开了开关的电脑另有一套挑法；没开的（还有本地试玩的"随机走"）和以前一模一样
     const seat = state.pending[0]?.seat ?? state.turn?.seat;
     if (seat !== undefined && state.players[seat]?.free !== undefined) return pickWithSwitches(state, seat, moves, random, tuning);
+    const better = (list: Move[]) => (seat === undefined ? list : preferBetter(state, seat, list));
     if (state.pending.length > 0) {
         const useful = moves.filter((m) => !isDecline(m));
         const pool = useful.length > 0 ? useful : moves;
         const withBuild = pool.filter((m) => m.t === "decide" && m.choice.kind === "spades" && "build" in m.choice && m.choice.build);
-        return any(withBuild.length > 0 ? withBuild : pool);
+        return any(better(finishSpades(withBuild.length > 0 ? withBuild : pool)));
     }
     const end = moves.find((m) => m.t === "endTurn");
     if (end) return end;
@@ -71,15 +76,20 @@ export function pickRandomMove(state: GameState, moves: Move[], random: () => nu
     const main = moves.filter((m) => m.t !== "pass" && m.t !== "endTurn" && !FREE.includes(m.t))
         .filter((m) => !(m.t === "bookAction" && m.id === "freeGuild" && m.hex === undefined
             && moves.some((x) => x.t === "bookAction" && x.id === "freeGuild" && x.hex !== undefined)));
-    const upgrades = main.filter((m) => m.t === "upgrade");
-    const builds = main.filter((m) => m.t === "terraformAndBuild" && m.build);
+    const upgrades = better(main.filter((m) => m.t === "upgrade"));
+    const builds = better(main.filter((m) => m.t === "terraformAndBuild" && m.build));
     const r = random();
     if (upgrades.length > 0 && r < UPGRADE_CHANCE) return any(upgrades);
     if (builds.length > 0 && r < BUILD_OR_UPGRADE_CHANCE) return any(builds);
     if (upgrades.length > 0 && r < BUILD_OR_UPGRADE_CHANCE) return any(upgrades);
     if (main.length === 0) return any(passes.length > 0 ? passes : moves);
     if (passes.length > 0 && state.round !== LAST_ROUND && !main.some(isMeaningful) && random() < PASS_WHEN_ONLY_MINOR) return any(passes);
-    return any(main);
+    // 铲完尽量建：能建造时不挑只改造不建造的
+    const rest = builds.length > 0 ? main.filter((m) => !(m.t === "terraformAndBuild" && !m.build)) : main;
+    const picked = any(rest);
+    // 挑中的是铲地、升级这一类：在同一类里再按偏好挑一次
+    const same = rest.filter((m) => groupOf(m) !== undefined && groupOf(m) === groupOf(picked));
+    return same.length > 1 ? any(better(same)) : picked;
 }
 
 /**
@@ -94,6 +104,7 @@ export function pickRandomMove(state: GameState, moves: Move[], random: () => nu
  *  - 两个都一样的：只改造不建造的不做（只剩它能做的话就 pass）；
  *    建造 50%、升级到 80%（普通电脑是先 60% 升级；它升级随时升得起，那样几乎不出新建筑）；剩下的先随机挑一类行动，再在这一类里随机挑一条
  *    （不按条数挑：研发创新、书本行动一类里有很多条，按条数挑会老是挑到它们）
+ *  - 两条偏好和普通电脑一样（铲地挑铲得少的、能建就建，升级挑挨着别人多的），排在"70% 挑挨着别人"之后
  */
 function pickWithSwitches(state: GameState, seat: Seat, moves: Move[], random: () => number, tuning: BotTuning): Move {
     const any = <T>(list: T[]): T => list[Math.floor(random() * list.length)];
@@ -105,6 +116,8 @@ function pickWithSwitches(state: GameState, seat: Seat, moves: Move[], random: (
         const near = list.filter((m) => { const hex = hexOf(m); return hex !== undefined && isNearOthers(state, seat, hex); });
         return near.length > 0 && random() < NEAR_OTHERS_CHANCE ? near : list;
     };
+    /** 两条偏好（铲地挑铲得少的，升级挑挨着别人多的），放在"挨着别人"之后 */
+    const better = (list: Move[]) => preferBetter(state, seat, list);
 
     if (state.pending.length > 0) {
         // 无视资源：要扣分的吸能不吸（对这些吸能来说"不要"才是该选的）。
@@ -115,7 +128,7 @@ function pickWithSwitches(state: GameState, seat: Seat, moves: Move[], random: (
         const useful = moves.filter((m) => (m.t === "decide" && m.choice.kind === "leech" && paidLeech.has(m.id) ? !m.choice.accept : !isDecline(m)));
         const pool = useful.length > 0 ? useful : moves;
         const withBuild = pool.filter((m) => m.t === "decide" && m.choice.kind === "spades" && "build" in m.choice && m.choice.build);
-        return any(preferNearOthers(withBuild.length > 0 ? withBuild : pool));
+        return any(better(preferNearOthers(finishSpades(withBuild.length > 0 ? withBuild : pool))));
     }
     const end = moves.find((m) => m.t === "endTurn");
     if (end) return end;
@@ -140,17 +153,21 @@ function pickWithSwitches(state: GameState, seat: Seat, moves: Move[], random: (
             return any(spaces.filter((m) => spaceKey(m) === key));
         }
     }
-    const upgrades = main.filter((m) => m.t === "upgrade");
+    const upgrades = better(main.filter((m) => m.t === "upgrade"));
     const builds = main.filter((m) => m.t === "terraformAndBuild" && m.build);
     const r = random();
     // 建造排在前面：它升级随时都升得起，照普通电脑"能升级就 60% 升级"的话几乎不出新建筑，占不了地方
-    if (builds.length > 0 && r < SWITCH_BUILD_CHANCE) return any(preferNearOthers(builds));
+    if (builds.length > 0 && r < SWITCH_BUILD_CHANCE) return any(better(preferNearOthers(builds)));
     if (upgrades.length > 0 && r < BUILD_OR_UPGRADE_CHANCE) return any(upgrades);
-    if (builds.length > 0 && r < BUILD_OR_UPGRADE_CHANCE) return any(preferNearOthers(builds));
+    if (builds.length > 0 && r < BUILD_OR_UPGRADE_CHANCE) return any(better(preferNearOthers(builds)));
     // 没开"无视资源"的：和普通电脑一样，只剩小动作时 30% pass
     if (free.resources !== true && passes.length > 0 && state.round !== LAST_ROUND && !main.some(isMeaningful) && random() < PASS_WHEN_ONLY_MINOR) return any(passes);
     const kind = any([...new Set(main.map((m) => m.t))]);
-    return any(preferNearOthers(main.filter((m) => m.t === kind)));
+    const ofKind = main.filter((m) => m.t === kind);
+    const picked = any(preferNearOthers(ofKind));
+    // 挑中的是铲地、升级这一类（书本行动里的免费升行会也算）：在同一类里再按偏好挑一次
+    const same = ofKind.filter((m) => groupOf(m) !== undefined && groupOf(m) === groupOf(picked));
+    return same.length > 1 ? any(better(preferNearOthers(same))) : picked;
 }
 
 /** 这条指令占的是哪个行动格（能量行动、书本行动） */
@@ -171,6 +188,78 @@ function isNearOthers(state: GameState, seat: Seat, hex: HexId): boolean {
         const owner = state.hexes[n]?.structure?.owner;
         return owner !== undefined && owner !== seat;
     });
+}
+
+// ---------- 两条偏好：铲地挑要铲得少的，升级挑挨着别人多的 ----------
+
+/** 这一格改成 seat 的家园地形要几铲 */
+function spadesNeeded(state: GameState, seat: Seat, hex: HexId): number {
+    return terrainDistance(state.hexes[hex].terrain, state.players[seat].homeTerrain);
+}
+
+/** 这一格挨着几座别的玩家的建筑（共用一条边的，加上桥对岸的） */
+function othersNearby(state: GameState, seat: Seat, hex: HexId): number {
+    const around = new Set(neighbors(geometryOf(state), hex));
+    for (const b of state.bridges) {
+        if (b.a === hex) around.add(b.b);
+        if (b.b === hex) around.add(b.a);
+    }
+    let count = 0;
+    for (const n of around) {
+        const owner = state.hexes[n]?.structure?.owner;
+        if (owner !== undefined && owner !== seat) count++;
+    }
+    return count;
+}
+
+/** 铲地的指令（改造并建造、用免费铲子）铲的是哪一格；不是铲地的返回 undefined */
+function digHex(m: Move): HexId | undefined {
+    if (m.t === "terraformAndBuild") return m.hex;
+    if (m.t === "decide" && m.choice.kind === "spades" && "hex" in m.choice) return m.choice.hex;
+    return undefined;
+}
+
+/** 升级的指令（升级、免费升行会）升的是哪一格；不是升级的返回 undefined */
+function upgradeHex(m: Move): HexId | undefined {
+    if (m.t === "upgrade") return m.hex;
+    if (m.t === "bookAction" && m.id === "freeGuild") return m.hex;
+    return undefined;
+}
+
+/** 同一类指令（按偏好挑的时候放在一起比）：铲地分"建 / 不建"两类，升级、免费升行会各一类；别的不分类 */
+function groupOf(m: Move): string | undefined {
+    if (m.t === "terraformAndBuild") return m.build ? "build" : "dig";
+    if (upgradeHex(m) !== undefined) return m.t;
+    return undefined;
+}
+
+/** 只留 score 最小的那些（list 不能是空的） */
+function lowest<T>(list: T[], score: (x: T) => number): T[] {
+    const scores = list.map(score);
+    const best = Math.min(...scores);
+    return list.filter((_, i) => scores[i] === best);
+}
+
+/**
+ * 按两条偏好筛一遍：
+ *  - 全是铲地的：只留要铲得最少的格子
+ *  - 全是升级的：只留挨着别人建筑最多的（都是 0 的话就是全部）
+ * 混着别的指令的不筛（不知道该怎么比），原样返回
+ */
+function preferBetter(state: GameState, seat: Seat, list: Move[]): Move[] {
+    if (list.length < 2) return list;
+    if (list.every((m) => digHex(m) !== undefined)) return lowest(list, (m) => spadesNeeded(state, seat, digHex(m)!));
+    if (list.every((m) => upgradeHex(m) !== undefined)) return lowest(list, (m) => -othersNearby(state, seat, upgradeHex(m)!));
+    return list;
+}
+
+/**
+ * 铲完尽量建：免费铲子的选项里，"只用其中几把"（use，剩下的留给下一格）不挑，
+ * 这样这一格能改到家园地形，之后能建工坊。只剩这种选项时照挑
+ */
+function finishSpades(list: Move[]): Move[] {
+    const whole = list.filter((m) => !(m.t === "decide" && m.choice.kind === "spades" && "use" in m.choice && m.choice.use !== undefined));
+    return whole.length > 0 ? whole : list;
 }
 
 /** 有意义的主行动：有这些可做时电脑不主动 pass。派学者、只改造不建造算"小动作"，不在这里 */
