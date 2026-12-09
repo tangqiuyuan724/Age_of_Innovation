@@ -1,0 +1,115 @@
+// 野牛族、熔岩族（M7-3）：用清单拼出来的记录（src/builtin.ts）和写成代码的版本（src/factions/）一模一样。
+//  1. 记录合法；翻成模块以后数值表和代码版一样（编号除外）
+//  2. 对照测试（differential testing）：代码版打一局随机对局，记录版照同样的指令走，每一步两边的局面、事件都一样（编号换掉再比）。
+//     三种开局方式都打（熔岩族的宫殿在固定组合开局和轮抽开局走的是两条路），2~5 人轮着换
+// 过了这一份，服务器才能把这两份记录当成野牛族、熔岩族搬进存档（M7-3 第 3 步）。
+import { afterAll, describe, expect, it } from "vitest";
+import {
+    ALL_FACTION_IDS, applyMove, clearFactions, createGame, factionModule, getLegalMoves, pickRandomMove, validateMove,
+    type FactionId, type GameState, type SetupMode, type SetupOptions,
+} from "@aoi/engine/aoi";
+import { BUILTIN_RECORDS, canonicalJson, recordToModule, registerCommunity, registerRecord, validateRecord } from "../src/index.ts";
+import { FULL, draftGame, randomFrom } from "./helpers.ts";
+
+afterAll(() => clearFactions());
+
+describe("记录本身", () => {
+    for (const { from, record } of BUILTIN_RECORDS) {
+        it(`${record.name}：记录合法，翻成模块以后数值表和代码版一样`, () => {
+            registerCommunity();
+            expect(validateRecord(record)).toEqual([]);
+            const code = factionModule(from)!;
+            const made = recordToModule(record);
+            expect(made.def).toEqual({ ...code.def, id: made.def.id });
+            expect(made.setup).toEqual(code.setup);
+        });
+    }
+});
+
+/** 第一处不一样的地方（给报错看） */
+function firstDiff(a: unknown, b: unknown, path = ""): string | null {
+    if (JSON.stringify(a) === JSON.stringify(b)) return null;
+    if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return `${path}：${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`;
+    for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
+        const d = firstDiff((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key], `${path}.${key}`);
+        if (d !== null) return d;
+    }
+    return `${path}：不一样`;
+}
+
+const MODES: { name: string; mode: SetupMode }[] = [
+    { name: "固定组合", mode: { kind: "sets" } },
+    { name: "轮抽", mode: { kind: "draft", order: "snake" } },
+    { name: "全摆轮抽", mode: { kind: "draft", order: "snake", all: true } },
+];
+/** 别的座位拿的官方派系 */
+const OTHERS = ALL_FACTION_IDS.slice(0, 4);
+
+/** 开一局，faction 坐第一个选的位置；停在放初始建筑之前 */
+function start(options: SetupOptions, seed: string, faction: FactionId): GameState {
+    if (options.setupMode.kind === "draft") {
+        return draftGame([{ faction }, ...OTHERS.slice(0, options.playerCount - 1).map((f) => ({ faction: f }))], options, seed);
+    }
+    // 固定组合：把第 1 组的派系换成 faction，第一个选的人拿第 1 组
+    const made = createGame(options, seed);
+    let state: GameState = { ...made, board: { ...made.board, setupSets: made.board.setupSets.map((s, i) => (i === 0 ? { ...s, faction } : s)) } };
+    for (let i = 0; i < options.playerCount; i++) {
+        const d = state.pending[0];
+        state = applyMove(state, d.seat, { t: "decide", id: d.id, choice: { kind: "pickSet", set: i } }).state;
+    }
+    return state;
+}
+
+describe("对照测试：记录版和代码版照同样的指令打一局，每一步都一样", () => {
+    let n = 0;
+    for (const { from, record } of BUILTIN_RECORDS) {
+        for (const [m, { name, mode }] of MODES.entries()) {
+            for (let playerCount = 2; playerCount <= 5; playerCount++) {
+                n++;
+                // 平常每种开局方式打一局（人数轮着换），彻底版 2~5 人都打
+                const run = FULL || playerCount === 2 + ((m + (from === "c-lava" ? 1 : 0)) % 4);
+                it.skipIf(!run)(`${record.name}，${name}，${playerCount} 人`, () => {
+                    registerCommunity();
+                    const copyId = registerRecord(record);
+                    const options: SetupOptions = {
+                        playerCount, mapId: "aoi-base", setupMode: mode, expansion: true, communityFactions: [from],
+                    };
+                    // 轮抽（不全摆）时摆出来的派系里不一定有它：换种子直到有（种子是固定的几个，每次跑都一样）
+                    let seed = `builtin-${from}-${m}-${playerCount}`;
+                    let a = start(options, seed, from);
+                    for (let k = 1; !a.players.some((p) => p.faction === from); k++) {
+                        expect(k, "换了 50 个种子都摆不出它").toBeLessThan(50);
+                        seed = `builtin-${from}-${m}-${playerCount}-${k}`;
+                        a = start(options, seed, from);
+                    }
+                    let b = start({ ...options, communityFactions: [copyId] }, seed, copyId);
+                    const same = (x: unknown): string => JSON.stringify(x).replaceAll(copyId, from);
+                    const random = randomFrom(n * 7919);
+                    expect(same(b), "开局摆放之前就不一样了").toBe(JSON.stringify(a));
+                    let steps = 0;
+                    for (; a.phase !== "ended"; steps++) {
+                        expect(steps, "走了太多步").toBeLessThan(6000);
+                        const seat = a.pending[0]?.seat ?? a.turn!.seat;
+                        const move = pickRandomMove(a, getLegalMoves(a, seat), random);
+                        expect(validateMove(b, seat, move), `第 ${steps + 1} 步 ${JSON.stringify(move)}`).toBeNull();
+                        const ra = applyMove(a, seat, move);
+                        const rb = applyMove(b, seat, move);
+                        if (same(rb.state) !== JSON.stringify(ra.state) || canonicalJson(JSON.parse(same(rb.events))) !== canonicalJson(ra.events)) {
+                            const where = firstDiff(JSON.parse(JSON.stringify(ra)), JSON.parse(same(rb)));
+                            throw new Error(`第 ${steps + 1} 步 ${JSON.stringify(move)} 以后两边不一样：${where}`);
+                        }
+                        a = ra.state;
+                        b = rb.state;
+                    }
+                    expect(b.phase).toBe("ended");
+                    expect(b.players.some((p) => p.faction === copyId)).toBe(true);
+                    if (from === "c-lava") {
+                        // 熔岩族的宫殿真的放下了，也接上了宫殿板块
+                        const seat = b.players.findIndex((p) => p.faction === copyId);
+                        expect(b.players[seat].palaceTile).not.toBeNull();
+                    }
+                }, 120_000);
+            }
+        }
+    }
+});

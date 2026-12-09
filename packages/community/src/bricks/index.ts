@@ -1,9 +1,27 @@
-// 解释器（M7-2）：把一份派系记录翻译成引擎认识的派系模块。
-// v0 的清单里都是引擎本来就会处理的能力，所以翻译就是把参数填进派系数值表（FactionDef）；
-// 能力说明不用另写，界面照数值表自己生成。M7-3、M7-4 加的积木会在这里长出触发器、修正项这些真正的代码。
+// 解释器（M7-2 起）：把一份派系记录翻译成引擎认识的派系模块。
+//  - 清单里 "def" 的项（引擎本来就会处理的能力）：把参数填进派系数值表（FactionDef）；能力说明界面照数值表自己生成
+//  - 清单里 "code" 的项（M7-3 起）：每一项一段代码（下面的 CODE_BRICKS），照参数生成模块的一部分：改数、触发器、能力说明，
+//    几项拼成一个模块（part.ts 的 assemble）
+//  - 开局变体：引擎会处理的写进数值表的 setup；"不放工坊，最后放宫殿"也是代码（palaceStart.ts）
 import { registerFaction, type Discipline, type FactionDef, type FactionId, type FactionModule } from "@aoi/engine/aoi";
-import { CATALOG, catalogItem, fromEngineBundle, toEngineBundle, type SetupVariant } from "../catalog/index.js";
+import {
+    CATALOG, ENGINE_SETUP_VARIANTS, catalogItem, fromEngineBundle, toEngineBundle, type EngineSetupVariant, type SetupVariant,
+} from "../catalog/index.js";
 import { normalizeRecord, recordId, validateRecord, type FactionRecord, type RecordAbility } from "../record/index.js";
+import { buildingPower, cityBridges, cityMin } from "./modifiers.js";
+import { palaceStart } from "./palaceStart.js";
+import { assemble, type Brick, type ModulePart } from "./part.js";
+
+export { assemble, type Brick, type ModulePart, type PartDecision } from "./part.js";
+
+/** 清单里每一项 "code" 积木的代码：清单的 key → 照参数生成一部分。和清单对不上由测试查（test/bricks.test.ts） */
+export const CODE_BRICKS: Readonly<Record<string, Brick>> = {
+    buildingPower,
+    cityMin,
+    cityBridges,
+};
+
+const isEngineSetup = (setup: SetupVariant): setup is EngineSetupVariant => (ENGINE_SETUP_VARIANTS as readonly string[]).includes(setup);
 
 /** 一份合法的记录 → 派系模块。id 不传就按内容算 */
 export function recordToModule(record: FactionRecord, id: FactionId = recordId(record)): FactionModule {
@@ -13,18 +31,32 @@ export function recordToModule(record: FactionRecord, id: FactionId = recordId(r
         startScience: { ...record.startScience },
         scienceChoices: record.scienceChoices,
         startAnnexes: record.startAnnexes,
-        ...(record.setup === null ? {} : { setup: record.setup }),
+        ...(record.setup !== null && isEngineSetup(record.setup) ? { setup: record.setup } : {}),
     };
     const fields = def as unknown as Record<string, unknown>;
+    // 开局变体的代码排在最前面，后面按清单的顺序
+    const parts: ModulePart[] = record.setup === "palace" ? [palaceStart()] : [];
     for (const ability of record.abilities) {
         const item = catalogItem(ability.item);
         if (item === undefined) throw new Error(`清单里没有“${ability.item}”这一项`);
-        fields[item.key] = item.toDef(ability.params);
+        if (item.kind === "def") {
+            fields[item.key] = item.toDef(ability.params);
+        } else {
+            const brick = CODE_BRICKS[item.key];
+            if (brick === undefined) throw new Error(`“${item.key}”这一项还没有代码`);
+            parts.push(brick(ability.params));
+        }
     }
+    const { lines, decisions, ...hooks } = assemble(parts);
     return {
         def,
-        // 能力说明由界面照 def 生成，这里不用另写
-        text: { name: record.name, lines: [], ...(record.art === null ? {} : { avatar: { ...record.art.avatar } }) },
+        // "def" 项的能力说明由界面照 def 生成；这里只放代码积木自己写的
+        text: {
+            name: record.name, lines,
+            ...(Object.keys(decisions).length > 0 ? { decisions } : {}),
+            ...(record.art === null ? {} : { avatar: { ...record.art.avatar } }),
+        },
+        ...hooks,
     };
 }
 
@@ -42,7 +74,7 @@ export function defToRecord(def: FactionDef, name: string): FactionRecord | null
     for (const [key, value] of Object.entries(def)) {
         if (BASE_KEYS.includes(key) || value === undefined) continue;
         const item = catalogItem(key);
-        if (item === undefined) return null;
+        if (item === undefined || item.kind !== "def") return null;
         const params = item.fromDef(value);
         if (params === null) return null;
         abilities.push({ item: key, params });

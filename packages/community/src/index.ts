@@ -14,3 +14,5 @@ export * from "./accept/index.js";
 export * from "./catalog/index.js";
 export * from "./record/index.js";
 export * from "./bricks/index.js";
+// 野牛族、熔岩族的记录（M7-3）：服务器搬家用
+export * from "./builtin.js";

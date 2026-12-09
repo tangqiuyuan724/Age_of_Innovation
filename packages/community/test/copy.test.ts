@@ -48,10 +48,11 @@ describe("数值表 ↔ 记录", () => {
         expect(defToRecord({ ...base, start: { spades: 1 } }, "x")).toBeNull();
         expect(defToRecord({ ...base, perSpade: { coins: 99 } }, "x")).toBeNull(); // 超出清单的范围
     });
-    it("官方派系用到的能力，清单里每一项都有；清单里的每一项也都有官方派系在用", () => {
+    it("官方派系用到的能力，清单里每一项都有；清单里引擎会处理的（def）每一项也都有官方派系在用", () => {
         const used = new Set<string>();
         for (const id of COPYABLE) for (const { rules } of VERSIONS) for (const a of defToRecord(factionDef(id, rules), "x")!.abilities) used.add(a.item);
-        expect([...used].sort()).toEqual(CATALOG.map((i) => i.key).sort());
+        // M7-3 起清单里还有代码积木（code），那些是民间派系的能力，官方派系用不到
+        expect([...used].sort()).toEqual(CATALOG.filter((i) => i.kind === "def").map((i) => i.key).sort());
     });
 });
 

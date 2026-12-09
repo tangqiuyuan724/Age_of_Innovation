@@ -156,7 +156,7 @@ describe("校验", () => {
         expect(bad((r) => { r.startScience = { magic: 1 }; })).toEqual(["开局学科等级：没有“magic”这门学科"]);
         expect(bad((r) => { r.scienceChoices = 5; })).toEqual(["开局任选学科要填 0~4 的整数"]);
         expect(bad((r) => { r.startAnnexes = 4; })).toEqual(["开局附楼要填 0~3 的整数"]);
-        expect(bad((r) => { r.setup = "palace"; r.abilities = []; })).toEqual(["开局变体：没有这一种"]);
+        expect(bad((r) => { r.setup = "temple"; r.abilities = []; })).toEqual(["开局变体：没有这一种"]);
     });
     it("能力：不认识的项、选了两次、多出来的参数、参数越界", () => {
         expect(bad((r) => { r.abilities = [{ item: "flight", params: {} }]; })).toEqual(["能力：清单里没有“flight”这一项"]);

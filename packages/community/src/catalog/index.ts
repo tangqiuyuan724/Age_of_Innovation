@@ -1,7 +1,10 @@
-// 能力清单 v0（M7-2）：派系工坊的表单里能选的每一项能力，有哪些参数、每个参数能填多大、哪些项不能同时选。
-// v0 里的都是引擎已经会处理的能力，也就是官方派系用到的那些（DIY@pyc 第 5 步又加了 pyc 版用到的 8 项）：每一项对应派系数值表（FactionDef）里的一个字段，
-// toDef 把填的参数变成那个字段的值，fromDef 反过来（"从官方派系复制"用）。
-// 表单照这份清单自动画，服务器照它校验；以后加积木就是往 CATALOG 里加项（M7-3、M7-4）。
+// 能力清单（M7-2 起）：派系工坊的表单里能选的每一项能力，有哪些参数、每个参数能填多大、哪些项不能同时选。
+// 清单里的项分两种（kind）：
+//  - "def"：引擎已经会处理的能力，也就是官方派系用到的那些（清单 v0；DIY@pyc 第 5 步又加了 pyc 版用到的 8 项）。
+//    每一项对应派系数值表（FactionDef）里的一个字段，toDef 把填的参数变成那个字段的值，fromDef 反过来（"从官方派系复制"用）。
+//  - "code"：引擎不认识、由这个包自己写代码实现的能力（清单 v1，M7-3 起）。每一项在 src/bricks/ 里有一段代码，
+//    照填的参数生成派系模块（FactionModule）的一部分：改数（modify）、某件事发生时给东西（afterMove、roundStart）、能力说明。
+// 表单照这份清单自动画，服务器照它校验；加积木就是往 CATALOG 里加项。
 import type { ByPlayerCount, FactionDef, ResourceBundle, StructureType } from "@aoi/engine/aoi";
 
 // ---------- 一份资源 ----------
@@ -84,10 +87,10 @@ const fromByCount = (v: ByPlayerCount): ByCountValue => [v[2] ?? 0, v[3] ?? 0, v
 
 // ---------- 清单 ----------
 
-/** 清单里的一项 */
-export interface CatalogItem {
-    /** 这一项的名字，也是 FactionDef 里那个字段的名字 */
-    key: keyof FactionDef & string;
+/** 清单里的一项（两种共有的部分） */
+interface ItemBase {
+    /** 这一项的名字（记录里写的就是它）。"def" 项的名字就是 FactionDef 里那个字段的名字 */
+    key: string;
     /** 表单里放在哪一组：开局、能力 */
     group: "opening" | "ability";
     label: string;
@@ -98,16 +101,29 @@ export interface CatalogItem {
     check?(params: Params, record: { setup: string | null }): string | null;
     /** 占不占"派系特殊行动"那一个位置（一个派系只能有一项占） */
     usesSpecial?(params: Params): boolean;
+}
+
+/** 引擎会处理的一项：对应数值表的一个字段 */
+export interface DefItem extends ItemBase {
+    kind: "def";
+    key: keyof FactionDef & string;
     /** 填的参数 → 数值表里这个字段的值 */
     toDef(params: Params): unknown;
     /** 数值表里这个字段的值 → 参数；记录里写不了的返回 null */
     fromDef(value: unknown): Params | null;
 }
 
+/** 这个包自己写代码实现的一项（M7-3 起）：代码在 src/bricks/ 里，按 key 找 */
+export interface CodeItem extends ItemBase {
+    kind: "code";
+}
+
+export type CatalogItem = DefItem | CodeItem;
+
 /** "得到一份资源"的项：只有一个参数 gain，数值表里直接是一份资源 */
-function gainItem(key: CatalogItem["key"], label: string, from: string): CatalogItem {
+function gainItem(key: DefItem["key"], label: string, from: string): DefItem {
     return {
-        key, group: "ability", label, from,
+        kind: "def", key, group: "ability", label, from,
         params: [{ key: "gain", label: "得到", kind: "bundle", max: GAIN_MAX }],
         check: (p) => (Object.keys(p.gain as RecordBundle).length === 0 ? "至少要得到一样东西" : null),
         toDef: (p) => toEngineBundle(p.gain as RecordBundle),
@@ -119,8 +135,8 @@ function gainItem(key: CatalogItem["key"], label: string, from: string): Catalog
 }
 
 /** 没有参数、只是"有这个能力"的项：数值表里是 true */
-function flagItem(key: CatalogItem["key"], group: CatalogItem["group"], label: string, from: string, extra: Partial<CatalogItem> = {}): CatalogItem {
-    return { key, group, label, from, params: [], toDef: () => true, fromDef: (v) => (v === true ? {} : null), ...extra };
+function flagItem(key: DefItem["key"], group: DefItem["group"], label: string, from: string, extra: Partial<DefItem> = {}): DefItem {
+    return { kind: "def", key, group, label, from, params: [], toDef: () => true, fromDef: (v) => (v === true ? {} : null), ...extra };
 }
 
 type City = NonNullable<FactionDef["city"]>;
@@ -138,22 +154,32 @@ const BRIDGE_END_TYPES: readonly [StructureType, string][] = [
 ];
 
 /** "再任选学科前进几次"的项（DIY@pyc 的哥布林、航海家）：数值表里直接是次数 */
-function levelsItem(key: CatalogItem["key"], label: string, from: string): CatalogItem {
+function levelsItem(key: DefItem["key"], label: string, from: string): DefItem {
     return {
-        key, group: "ability", label, from,
+        kind: "def", key, group: "ability", label, from,
         params: [{ key: "levels", label: "几次", kind: "int", min: 1, max: 3, default: 1 }],
         toDef: (p) => p.levels,
         fromDef: (v) => ({ levels: v as number }),
     };
 }
 
-/** 清单 v0。顺序就是表单里、记录里的顺序 */
+/** 官方的建筑能量值（"建筑能量值"这一项的默认值；测试对着引擎的 STRUCTURE_POWER 查过） */
+export const OFFICIAL_POWER = { workshop: 1, guild: 2, school: 2, university: 3, palace: 3 } as const;
+/** "建筑能量值"这一项能改的五种建筑，和它们的名字 */
+export const POWER_TYPES: readonly [keyof typeof OFFICIAL_POWER, string][] = [
+    ["workshop", "工坊"], ["guild", "行会"], ["school", "学校"], ["university", "大学"], ["palace", "宫殿"],
+];
+
+/**
+ * 清单 v1（v0 加上 M7-3 的代码积木）。顺序就是表单里、记录里的顺序。
+ * 新项插在相关的旧项旁边，旧项之间的先后不变：记录的编号照这个顺序排能力算出来，所以以前存的派系编号不变
+ */
 export const CATALOG: readonly CatalogItem[] = [
     flagItem("setupBridge", "opening", "开局所有人放完以后，免费建一座桥", "河流守卫"),
     gainItem("income", "每轮收入另外得到", "奥马尔"),
     gainItem("incomePerBridge", "收入时，版图上自己的每座桥得到", "河流守卫"),
     {
-        key: "bridgeEndIncome", group: "ability", label: "收入时，自己的每座桥（白桥也算）两头格子上的建筑，不管是谁的，每一种只算一次", from: "河流守卫（DIY@pyc）",
+        kind: "def", key: "bridgeEndIncome", group: "ability", label: "收入时，自己的每座桥（白桥也算）两头格子上的建筑，不管是谁的，每一种只算一次", from: "河流守卫（DIY@pyc）",
         params: BRIDGE_END_TYPES.flatMap(([type, name]): ParamSpec[] => [
             { key: type, label: `${name}：得到`, kind: "bundle", max: GAIN_MAX },
             { key: `${type}Levels`, label: `${name}：任选学科前进几次（每次 1 级）`, kind: "int", min: 0, max: 2, default: 0 },
@@ -185,8 +211,28 @@ export const CATALOG: readonly CatalogItem[] = [
     levelsItem("perSpadeLevels", "每用 1 把铲子改造，再任选学科前进几次（每次 1 级）", "哥布林（DIY@pyc）"),
     gainItem("riverWorkshop", "在河边建工坊得到", "航海家"),
     levelsItem("riverWorkshopLevels", "在河边建工坊，再任选学科前进几次（每次 1 级）", "航海家（DIY@pyc）"),
+    // ---- M7-3：改数的代码积木（修正项），代码在 src/bricks/modifiers.ts ----
     {
-        key: "city", group: "ability", label: "组成城市时", from: "猫人族、蜥蜴、城市规划师",
+        kind: "code", key: "buildingPower", group: "ability",
+        label: "建筑能量值：自己的每种建筑各算几点（中立的也算，带附楼的再 +1）；组城、吸能、按能量值算分的板块都用这个数", from: "野牛族（DIY）",
+        params: POWER_TYPES.map(([type, name]): ParamSpec => ({ key: type, label: name, kind: "int", min: 1, max: 4, default: OFFICIAL_POWER[type] })),
+        check: (p) => (POWER_TYPES.some(([type]) => p[type] !== OFFICIAL_POWER[type]) ? null : "至少要有一种建筑和官方的不一样"),
+    },
+    {
+        kind: "code", key: "cityMin", group: "ability",
+        label: "组成城市最少要几座建筑（能量值的要求不变；和宫殿板块 8 的 DIY 版不叠加，取小的）", from: "野牛族、深海领主（DIY）",
+        params: [{ key: "n", label: "几座", kind: "int", min: 2, max: 3, default: 3 }],
+    },
+    {
+        kind: "code", key: "cityBridges", group: "ability", label: "组成城市时，连着这组建筑的每座自己的桥", from: "河精灵（DIY）",
+        params: [
+            { key: "count", label: "算几座建筑", kind: "int", min: 0, max: 1, default: 1 },
+            { key: "power", label: "算几点能量值", kind: "int", min: 0, max: 2, default: 1 },
+        ],
+        check: (p) => ((p.count as number) > 0 || (p.power as number) > 0 ? null : "至少要算一样"),
+    },
+    {
+        kind: "def", key: "city", group: "ability", label: "组成城市时", from: "猫人族、蜥蜴、城市规划师",
         params: [
             { key: "levels", label: "任选学科前进几次（每次 1 级）", kind: "int", min: 0, max: 6, default: 0 },
             { key: "books", label: "得几本任选颜色的书", kind: "int", min: 0, max: 3, default: 0 },
@@ -217,7 +263,7 @@ export const CATALOG: readonly CatalogItem[] = [
         },
     },
     {
-        key: "milestone", group: "ability", label: "版图上自己的建筑（中立的也算）能量值合计（附楼 +1）第一次到达或越过 N 的每个倍数时", from: "猫人族、蜥蜴、城市规划师（DIY@pyc）",
+        kind: "def", key: "milestone", group: "ability", label: "版图上自己的建筑（中立的也算）能量值合计（附楼 +1）第一次到达或越过 N 的每个倍数时", from: "猫人族、蜥蜴、城市规划师（DIY@pyc）",
         params: [
             { key: "every", label: "N（每几点）", kind: "int", min: 4, max: 14, default: 7 },
             { key: "levels", label: "任选学科前进几次（每次 1 级）", kind: "int", min: 0, max: 6, default: 0 },
@@ -259,7 +305,7 @@ export const CATALOG: readonly CatalogItem[] = [
     },
     flagItem("competencyBook", "ability", "拿能力板块时，多拿 1 本那一列学科的书", "哲学家"),
     {
-        key: "special", group: "ability", label: "派系特殊行动（每轮一次）：得到", from: "哲学家、通灵者",
+        kind: "def", key: "special", group: "ability", label: "派系特殊行动（每轮一次）：得到", from: "哲学家、通灵者",
         params: [
             { key: "gain", label: "得到", kind: "bundle", max: GAIN_MAX },
             { key: "freeAction", label: "不算主行动（做完还能做主行动）", kind: "bool" },
@@ -274,7 +320,7 @@ export const CATALOG: readonly CatalogItem[] = [
         },
     },
     {
-        key: "powerAction", group: "ability", label: "做能量行动时", from: "魔术师",
+        kind: "def", key: "powerAction", group: "ability", label: "做能量行动时", from: "魔术师",
         params: [
             { key: "discount", label: "少花几点能量", kind: "int", min: 0, max: 3, default: 1 },
             { key: "vp", label: "得几分", kind: "byCount", min: 0, max: 6, default: 0 },
@@ -290,20 +336,20 @@ export const CATALOG: readonly CatalogItem[] = [
     },
     flagItem("powerActionCoins", "ability", "做能量行动可以改用金币付（付的金币和要花的能量一样多，不能一半一半）", "通灵者（DIY@pyc）"),
     {
-        key: "scienceBonusAction", group: "ability", label: "派系特殊行动（每轮一次，算主行动）：立刻拿这一轮回合计分板块上的学科奖励（第 6 轮从第 1~5 轮里任选一份）；轮末不再拿", from: "圣者（DIY@pyc）",
+        kind: "def", key: "scienceBonusAction", group: "ability", label: "派系特殊行动（每轮一次，算主行动）：立刻拿这一轮回合计分板块上的学科奖励（第 6 轮从第 1~5 轮里任选一份）；轮末不再拿", from: "圣者（DIY@pyc）",
         params: [{ key: "levels", label: "学科等级当作高几级", kind: "int", min: 0, max: 6, default: 4 }],
         usesSpecial: () => true,
         toDef: (p) => ({ levels: p.levels as number }),
         fromDef: (v) => ({ levels: (v as NonNullable<FactionDef["scienceBonusAction"]>).levels }),
     },
     {
-        key: "scienceBonusLevels", group: "ability", label: "轮末学科奖励时，学科等级当作高几级", from: "圣者",
+        kind: "def", key: "scienceBonusLevels", group: "ability", label: "轮末学科奖励时，学科等级当作高几级", from: "圣者",
         params: [{ key: "levels", label: "高几级", kind: "int", min: 1, max: 6, default: 3 }],
         toDef: (p) => p.levels,
         fromDef: (v) => ({ levels: v as number }),
     },
     {
-        key: "tunnel", group: "ability", label: "挖隧道：改造并建造时可以越过一格", from: "鼹鼠",
+        kind: "def", key: "tunnel", group: "ability", label: "挖隧道：改造并建造时可以越过一格", from: "鼹鼠",
         params: [
             { key: "tools", label: "付几个工具", kind: "int", min: 0, max: 3, default: 1 },
             { key: "vp", label: "得几分", kind: "byCount", min: 0, max: 8, default: 4 },
@@ -317,7 +363,7 @@ export const CATALOG: readonly CatalogItem[] = [
     },
     flagItem("toolBridge", "ability", "主行动：付 1 工具建一座桥，桥可以跨过陆地格", "鼹鼠"),
     {
-        key: "sailingBonus", group: "ability", label: "航行值一直 +N（够不够得着、终局最大区域都算；航行轨上的标记不动）", from: "僧侣（DIY@pyc）",
+        kind: "def", key: "sailingBonus", group: "ability", label: "航行值一直 +N（够不够得着、终局最大区域都算；航行轨上的标记不动）", from: "僧侣（DIY@pyc）",
         params: [{ key: "n", label: "N", kind: "int", min: 1, max: 2, default: 1 }],
         toDef: (p) => p.n,
         fromDef: (v) => ({ n: v as number }),
@@ -327,7 +373,7 @@ export const CATALOG: readonly CatalogItem[] = [
         check: (_p, record) => (record.setup === "tower" ? null : "要先把开局变体选成“多放一座中立塔楼”，不然没有塔楼可以对调"),
     }),
     {
-        key: "passPerNeutral", group: "ability", label: "pass 时，自己的每座中立建筑从两样里挑一样（可以一部分拿这样、一部分拿那样）", from: "奥马尔（DIY@pyc）",
+        kind: "def", key: "passPerNeutral", group: "ability", label: "pass 时，自己的每座中立建筑从两样里挑一样（可以一部分拿这样、一部分拿那样）", from: "奥马尔（DIY@pyc）",
         params: [
             { key: "first", label: "第一样", kind: "bundle", max: PER_NEUTRAL_MAX },
             { key: "second", label: "第二样", kind: "bundle", max: PER_NEUTRAL_MAX },
@@ -341,7 +387,7 @@ export const CATALOG: readonly CatalogItem[] = [
         },
     },
     {
-        key: "bigBuilding", group: "ability", label: "每建成一座宫殿或大学", from: "贵族",
+        kind: "def", key: "bigBuilding", group: "ability", label: "每建成一座宫殿或大学", from: "贵族",
         params: [
             { key: "gain", label: "得到", kind: "bundle", max: GAIN_MAX },
             { key: "spades", label: "再来一次带几把免费铲子的改造并建造", kind: "byCount", min: 0, max: 4, default: 0 },
@@ -357,7 +403,7 @@ export const CATALOG: readonly CatalogItem[] = [
         },
     },
     {
-        key: "bookAction", group: "ability", label: "每做一次书本行动", from: "机械人",
+        kind: "def", key: "bookAction", group: "ability", label: "每做一次书本行动", from: "机械人",
         params: [
             { key: "vp", label: "得几分", kind: "int", min: 0, max: 5, default: 0 },
             { key: "levels", label: "任选学科前进几次（每次 1 级）", kind: "int", min: 0, max: 3, default: 0 },
@@ -380,13 +426,17 @@ export function catalogItem(key: string): CatalogItem | undefined {
 
 // ---------- 开局 ----------
 
-/** 开局变体：四选一。null 是没有 */
-export const SETUP_VARIANTS = ["tower", "university", "competency"] as const;
+/** 开局变体：只能选一个。null 是没有。前三个引擎自己会处理（写进数值表的 setup）；"palace" 是这个包写的代码（src/bricks/palaceStart.ts，M7-3） */
+export const SETUP_VARIANTS = ["tower", "university", "competency", "palace"] as const;
 export type SetupVariant = typeof SETUP_VARIANTS[number];
+/** 引擎自己会处理的开局变体 */
+export type EngineSetupVariant = NonNullable<FactionDef["setup"]>;
+export const ENGINE_SETUP_VARIANTS: readonly EngineSetupVariant[] = ["tower", "university", "competency"];
 export const SETUP_VARIANT_LABEL: Record<SetupVariant, string> = {
     tower: "多放一座中立塔楼（奥马尔）",
     university: "不放工坊，只放一座大学（僧侣）",
     competency: "开局选一块能力板块（发明家）",
+    palace: "不放工坊，所有人放完以后放一座宫殿（熔岩族）",
 };
 
 /** 开局几项数的上限 */
