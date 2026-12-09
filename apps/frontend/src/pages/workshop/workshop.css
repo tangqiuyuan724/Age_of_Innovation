@@ -130,8 +130,8 @@
 
 
 /* ---------- 派系工坊首页（12-10）：卡片照组件图鉴的样子（codex.css） ---------- */
-.ws-home-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 20px; }
-.ws-home-head > div:first-child { flex: 1 1 420px; }
+.ws-home-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+.ws-home-head h1 { flex: 1 1 auto; }
 .ws-home-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .ws-home-buttons .is-on { border-color: var(--card-gold); color: var(--card-gold); }
 .ws-group-note { margin-left: 10px; font-size: 12px; font-weight: 400; color: var(--text-3); }

@@ -81,7 +81,6 @@ export function WorkshopHome() {
     const drafts = useWorkshopDraft((s) => s.drafts);
     /** 只显示写给首页的提示（批量删除、在改派系那一页删掉了）；改派系那一页的提示（“图裁好了”之类）不带到首页 */
     const notice = useWorkshopNotice((s) => (s.notice?.page === "home" ? s.notice : null));
-    const tryOnly = loaded && listError === null && !writable;
     /** 批量删除：正在选；选了哪些（卡片的 id：服务器上的是派系编号，草稿是草稿的编号） */
     const [selecting, setSelecting] = useState(false);
     const [selected, setSelected] = useState<string[]>([]);
@@ -157,15 +156,7 @@ export function WorkshopHome() {
         <Shell wide>
             <div className="codex">
                 <header className="page-head ws-home-head">
-                    <div>
-                        <span className="ui-kicker">自己做派系</span>
-                        <h1>派系工坊</h1>
-                        <p className="muted">
-                            把官方派系用过的能力拼成一个新派系，或者复制一个官方派系来改数值。
-                            {tryOnly ? "现在只能试玩：做好了点“试玩”开一局看看，保存、收录、删除先关掉了。" : "做好的存在服务器上，开局设置里打开“民间派系”就能用。能进这个网站的人都能新建、修改、删除，每一次改动都记在修改记录里。"}
-                            {!tryOnly && loaded && listError === null && !adoptable && "收录先关掉了：存好的派系都在“未收录”一栏，开局设置里勾上就能用。"}
-                        </p>
-                    </div>
+                    <h1>派系工坊</h1>
                     <div className="ws-home-buttons">
                         <button type="button" className="ui-btn ui-btn-primary" onClick={create}>新增派系</button>
                         <button type="button" className={selecting ? "ui-btn is-on" : "ui-btn"} disabled={all.length === 0} onClick={() => (selecting ? stopSelecting() : setSelecting(true))}>

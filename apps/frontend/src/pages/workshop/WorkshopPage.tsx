@@ -274,7 +274,7 @@ function SelfCheckPanel({ stale }: { stale: boolean }) {
     return (
         <div className={r.ok ? "ui-notice ws-check" : "ui-notice ui-notice-error ws-check"} role={r.ok ? "status" : "alert"}>
             <div>
-                {stale && <p className="ws-check-stale">这是改之前那一版的结果，表单改过了，要再点一次“自检”。</p>}
+                {stale && <p className="ws-check-stale">这是改之前那一版的结果，表单改过了，要再自检一次。</p>}
                 {r.ok ? (
                     <b>“{c.name}”自检通过</b>
                 ) : (
@@ -303,6 +303,7 @@ export function WorkshopPage() {
     /** 服务器关掉了保存（部署的版本现在是这样）：只能试玩 */
     const tryOnly = loaded && listError === null && !writable;
     const TRY_ONLY_TITLE = "现在只能试玩：服务器上暂时关掉了保存、收录、删除";
+    const CHECK_TITLE = "在后台打十几局随机对局，看这个派系会不会把游戏弄坏（要十几秒）";
     // 草稿放在页面外面（draft.ts）：去试玩再回来，填到一半的内容还在
     const draft = useWorkshopDraft((s) => s.draft);
     const setDraft = setWorkshopDraft;
@@ -319,6 +320,8 @@ export function WorkshopPage() {
     /** "添加一项能力"里点开的是哪一类；都没点开是 null */
     const [addCategory, setAddCategory] = useState<CategoryKey | null>(null);
     const check = useSelfCheck();
+    /** 点了"自检并保存"、正在自检的那一版（派系编号）：自检通过了就保存它。只自检的是 null */
+    const [saveAfterCheck, setSaveAfterCheck] = useState<string | null>(null);
 
     /** 重新拿名单 */
     const reload = async () => {
@@ -425,7 +428,7 @@ export function WorkshopPage() {
         }
         const copied = defToRecord(factionDef(copyFrom, version.rules), `${factionName(copyFrom)}改`.slice(0, RECORD_LIMITS.name));
         if (copied === null) return setNotice({ text: `${factionName(copyFrom)}的${version.name}有清单里写不了的能力，复制不了`, bad: true });
-        open({ record: copied, base: null }, `复制了${factionName(copyFrom)}（${version.name}）。改好以后点保存，它是一个新的派系，原版不会变`);
+        open({ record: copied, base: null }, `复制了${factionName(copyFrom)}（${version.name}）。改好以后点“自检并保存”，它是一个新的派系，原版不会变`);
     };
 
     const save = async () => {
@@ -475,6 +478,26 @@ export function WorkshopPage() {
         if (ready === null || preview === null) return;
         startSelfCheck(preview.id, ready.record.name, { record: ready.record, options: needsExpansion ? { expansion: true } : {} });
     };
+
+    /** 能不能保存：有改动、服务器开着保存、没锁住、名字不重 */
+    const canSave = ready !== null && writable && changed && !locked && sameName === undefined;
+    /** "自检并保存"（12-10，原来是两个按钮）：先自检；能保存的，自检通过了接着保存。存不了的只自检 */
+    const checkAndSave = () => {
+        if (ready === null || preview === null) return;
+        if (canSave && nickname === "") return askName();
+        selfCheck();
+        setSaveAfterCheck(canSave ? preview.id : null);
+    };
+    // 自检跑完：通过了、表单也没再改，就接着保存；没通过、改过了、停下了都不保存
+    useEffect(() => {
+        if (saveAfterCheck === null || check.status === "running") return;
+        const id = saveAfterCheck;
+        setSaveAfterCheck(null);
+        if (check.status !== "done" || check.id !== id) return;
+        if (!check.report!.ok) return setNotice({ text: "自检没通过，没有保存：照下面列的问题改好，再点“自检并保存”", bad: true });
+        if (preview?.id !== id) return setNotice({ text: "自检的时候表单又改过了，没有保存：再点一次“自检并保存”", bad: true });
+        void save();
+    }, [check.status, check.id]);
 
     const exportIt = async () => {
         if (ready === null) return;
@@ -540,13 +563,12 @@ export function WorkshopPage() {
                     <div className="ws-bar-buttons">
                         <button type="button" className="ui-btn" onClick={() => navigate({ name: "workshop" })}>← 派系工坊首页</button>
                         <button
-                            type="button" className="ui-btn ui-btn-primary" disabled={ready === null || busy || !changed || !writable || locked || sameName !== undefined} onClick={() => void save()}
-                            title={tryOnly ? TRY_ONLY_TITLE : locked ? LOCKED_TITLE : sameName !== undefined ? `服务器上已经有一个叫“${sameName.record.name}”的派系了，换一个名字` : undefined}
+                            type="button" className={canSave ? "ui-btn ui-btn-primary" : "ui-btn"} disabled={ready === null || busy || check.status === "running"} onClick={checkAndSave}
+                            title={canSave ? `${CHECK_TITLE}；通过了就存到服务器上` : `${CHECK_TITLE}。${tryOnly ? TRY_ONLY_TITLE : locked ? LOCKED_TITLE : sameName !== undefined ? `服务器上已经有一个叫“${sameName.record.name}”的派系了，换一个名字才能保存` : saved !== undefined && !changed ? "已经存好了，没有改动" : "现在存不了"}：只自检，不保存`}
                         >
-                            {changed ? "保存" : "已保存"}
+                            {canSave ? "自检并保存" : "自检"}
                         </button>
                         <button type="button" className="ui-btn" disabled={ready === null} title="不用保存，直接用现在填的开一局 2 人的本地试玩（会盖掉上一局本地试玩的存档）" onClick={tryOut}>试玩</button>
-                        <button type="button" className="ui-btn" disabled={ready === null || check.status === "running"} title="在后台打十几局随机对局，看这个派系会不会把游戏弄坏（要十几秒）" onClick={selfCheck}>自检</button>
                         <button type="button" className="ui-btn" disabled={ready === null} title="下载一个 .json 文件，记录和派系板图都在里面" onClick={() => void exportIt()}>导出</button>
                         {saved !== undefined && (
                             <button
