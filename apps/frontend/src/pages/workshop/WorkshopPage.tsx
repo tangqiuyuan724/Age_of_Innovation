@@ -1,7 +1,8 @@
 // 派系工坊（#/workshop，M7-2）：自己做派系。能进网站的人都能用，不另设密钥。
 //
-//   左边：服务器上的派系名单；新建；从官方派系复制一个来改；修改记录（谁、什么时候做了什么，能把以前的内容载回来）
-//   右边：表单（名字、派系板图、开局、能力）、预览（派系板图、头像、照数值生成的能力说明）
+//   左边：表单（名字、派系板图、开局、能力）
+//   右边：上面是预览（派系板图、头像、照数值生成的能力说明），下面是新建、从官方派系复制一个来改、
+//         服务器上的派系名单、修改记录（谁、什么时候做了什么，能把以前的内容载回来）
 //   按钮：保存（存到服务器）、试玩（不用保存，直接开一局本地试玩）、收录 / 取消收录、删除
 //
 // 表单是照能力清单（packages/community 的 CATALOG）自动画的：清单里每一项写明自己有哪些参数、能填多大，
@@ -10,7 +11,7 @@
 //
 // 第 4 步再加：拖框裁图、右上角白底变透明、导出导入、自检。现在图只能传现成的（webp、png、jpg，1 MB 以内）
 import "./workshop.css";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ALL_FACTION_IDS, DISCIPLINES, diyFactionIds, diyFactionsOf, factionDef, type FactionId, type FactionRules, type Json, type OfficialFactionId } from "@aoi/engine/aoi";
 import {
     ART_KINDS, BUNDLE_KEYS, BUNDLE_LABEL, CATALOG, OPENING_LIMITS, RECORD_LIMITS, SETUP_VARIANTS, SETUP_VARIANT_LABEL, START_MAX,
@@ -47,38 +48,62 @@ const ACTION_NAME: Record<FactionLogItem["action"], string> = { create: "新建"
 
 // ---------- 表单里的小零件 ----------
 
-/** 一个整数。空着当 0；填的数超出范围不在这里拦，由上面的问题列表说出来 */
+/** 一份资源里每一样的短名字（表头、紧凑的一行用；完整的名字在鼠标说明里） */
+const BUNDLE_SHORT: Record<(typeof BUNDLE_KEYS)[number], string> = {
+    coins: "金币", tools: "工具", scholars: "学者", power: "能量", books: "书", vp: "分", unlocks: "解锁",
+};
+
+/** 一个整数输入框。空着当 0；填的数超出范围不在这里拦，由上面的问题列表说出来。能填的范围写在鼠标说明里 */
+function NumInput({ value, min, max, label, onChange }: { value: number; min: number; max: number; label: string; onChange: (n: number) => void }) {
+    return (
+        <input
+            className="field-input ws-int" type="number" inputMode="numeric" min={min} max={max} step={1} value={value}
+            title={`${label}：${min}~${max}`} aria-label={label}
+            onChange={(e) => onChange(e.target.value === "" ? 0 : Math.trunc(Number(e.target.value)) || 0)}
+        />
+    );
+}
+
+/** 名字和输入框排在一行 */
 function Num({ label, value, min, max, onChange }: { label: string; value: number; min: number; max: number; onChange: (n: number) => void }) {
     return (
         <label className="ws-num">
             <span>{label}</span>
-            <input
-                className="field-input" type="number" inputMode="numeric" min={min} max={max} step={1} value={value}
-                onChange={(e) => onChange(e.target.value === "" ? 0 : Math.trunc(Number(e.target.value)) || 0)}
-            />
-            <small>{min}~{max}</small>
+            <NumInput label={label} value={value} min={min} max={max} onChange={onChange} />
         </label>
     );
 }
 
-/** 一份资源：上限里有的每一样填一个数。0 的不写进记录 */
+/** 一份资源：上限里有的每一样一个小输入框，排成一行。0 的不写进记录 */
 function Bundle({ value, max, onChange }: { value: RecordBundle; max: BundleLimits; onChange: (b: RecordBundle) => void }) {
     return (
         <div className="ws-nums">
             {BUNDLE_KEYS.filter((key) => max[key] !== undefined).map((key) => (
-                <Num
-                    key={key} label={BUNDLE_LABEL[key]} value={value[key] ?? 0} min={0} max={max[key]!}
-                    onChange={(n) => {
-                        const { [key]: _old, ...rest } = value;
-                        onChange(n === 0 ? rest : { ...rest, [key]: n });
-                    }}
-                />
+                <label key={key} className="ws-num" title={BUNDLE_LABEL[key]}>
+                    <span>{BUNDLE_SHORT[key]}</span>
+                    <NumInput label={BUNDLE_LABEL[key]} value={value[key] ?? 0} min={0} max={max[key]!} onChange={(n) => onChange(setBundle(value, key, n))} />
+                </label>
             ))}
         </div>
     );
 }
 
-/** 清单里一项能力的一个参数 */
+function setBundle(value: RecordBundle, key: (typeof BUNDLE_KEYS)[number], n: number): RecordBundle {
+    const { [key]: _old, ...rest } = value;
+    return n === 0 ? rest : { ...rest, [key]: n };
+}
+
+/** 一行：左边是名字，右边是要填的东西 */
+function Row({ label, children }: { label: string; children: ReactNode }) {
+    return (
+        <div className="ws-row">
+            <span className="ws-param-label">{label}</span>
+            {children}
+        </div>
+    );
+}
+
+/** 清单里一项能力的一个参数（bundle 在表格里画的不走这里） */
 function Param({ spec, value, onChange }: { spec: ParamSpec; value: ParamValue | undefined; onChange: (v: ParamValue) => void }) {
     switch (spec.kind) {
         case "int":
@@ -92,25 +117,118 @@ function Param({ spec, value, onChange }: { spec: ParamSpec; value: ParamValue |
             );
         case "bundle":
             return (
-                <div className="ws-param">
-                    <span className="ws-param-label">{spec.label}</span>
+                <Row label={spec.label}>
                     <Bundle value={(typeof value === "object" && !Array.isArray(value) ? value : {}) as RecordBundle} max={spec.max} onChange={onChange} />
-                </div>
+                </Row>
             );
         case "byCount": {
             const list = (Array.isArray(value) ? value : [spec.default, spec.default, spec.default, spec.default]) as ByCountValue;
             return (
-                <div className="ws-param">
-                    <span className="ws-param-label">{spec.label}（按人数）</span>
+                <Row label={`${spec.label}（按人数）`}>
                     <div className="ws-nums">
                         {[2, 3, 4, 5].map((n, i) => (
-                            <Num key={n} label={`${n} 人局`} value={list[i]} min={spec.min} max={spec.max} onChange={(v) => onChange(list.map((x, k) => (k === i ? v : x)) as ByCountValue)} />
+                            <Num key={n} label={`${n} 人`} value={list[i]} min={spec.min} max={spec.max} onChange={(v) => onChange(list.map((x, k) => (k === i ? v : x)) as ByCountValue)} />
                         ))}
                     </div>
-                </div>
+                </Row>
             );
         }
     }
+}
+
+/**
+ * 一项能力的参数怎么排：连着的几份资源（上限一样的）画成一张表，一份一行、每样一列
+ * （"收入看桥两头"七种建筑、"中立建筑二选一"两样）；资源后面紧跟着"同名 + Levels"的整数（每种建筑任选学科几次）当表里的最后一列。
+ * 别的参数：整数排在一行里，勾选框、单独一份资源、按人数的各占一行
+ */
+type Layout =
+    | { kind: "table"; rows: { spec: Extract<ParamSpec, { kind: "bundle" }>; levels?: Extract<ParamSpec, { kind: "int" }> }[] }
+    | { kind: "ints"; specs: ParamSpec[] }
+    | { kind: "one"; spec: ParamSpec };
+
+function layoutOf(params: readonly ParamSpec[]): Layout[] {
+    const out: Layout[] = [];
+    const used = new Set<string>();
+    for (let i = 0; i < params.length; i++) {
+        const spec = params[i];
+        if (used.has(spec.key)) continue;
+        if (spec.kind === "bundle") {
+            const rows: Extract<Layout, { kind: "table" }>["rows"] = [];
+            for (let j = i; j < params.length; j++) {
+                const s = params[j];
+                if (used.has(s.key)) continue;
+                if (s.kind !== "bundle" || JSON.stringify(s.max) !== JSON.stringify(spec.max)) break;
+                const levels = params.find((x) => x.key === `${s.key}Levels` && x.kind === "int") as Extract<ParamSpec, { kind: "int" }> | undefined;
+                rows.push({ spec: s, ...(levels !== undefined ? { levels } : {}) });
+                used.add(s.key);
+                if (levels !== undefined) used.add(levels.key);
+            }
+            if (rows.length >= 2) out.push({ kind: "table", rows });
+            else {
+                out.push({ kind: "one", spec });
+                if (rows[0]?.levels !== undefined) out.push({ kind: "ints", specs: [rows[0].levels] });
+            }
+            continue;
+        }
+        if (spec.kind === "int") {
+            const last = out[out.length - 1];
+            if (last?.kind === "ints") last.specs.push(spec);
+            else out.push({ kind: "ints", specs: [spec] });
+        } else {
+            out.push({ kind: "one", spec });
+        }
+        used.add(spec.key);
+    }
+    return out;
+}
+
+/** 几份资源画成一张表：一份一行、每样一列（加上"任选学科几次"那一列） */
+function BundleTable({ rows, params, onChange }: {
+    rows: Extract<Layout, { kind: "table" }>["rows"]; params: Record<string, ParamValue | undefined>; onChange: (key: string, v: ParamValue) => void;
+}) {
+    const max = rows[0].spec.max;
+    const keys = BUNDLE_KEYS.filter((k) => max[k] !== undefined);
+    const withLevels = rows.some((r) => r.levels !== undefined);
+    return (
+        <div className="ws-table-wrap">
+            <table className="ws-table">
+                <thead>
+                    <tr>
+                        <th />
+                        {keys.map((k) => <th key={k} title={BUNDLE_LABEL[k]}>{BUNDLE_SHORT[k]}</th>)}
+                        {withLevels && <th title="任选学科前进几次（每次 1 级）">学科</th>}
+                    </tr>
+                </thead>
+                <tbody>
+                    {rows.map(({ spec, levels }) => {
+                        const value = (params[spec.key] ?? {}) as RecordBundle;
+                        const name = spec.label.replace(/：得到$/, "");
+                        return (
+                            <tr key={spec.key}>
+                                <th scope="row">{name}</th>
+                                {keys.map((k) => (
+                                    <td key={k}>
+                                        <NumInput label={`${name}：${BUNDLE_LABEL[k]}`} value={value[k] ?? 0} min={0} max={max[k]!} onChange={(n) => onChange(spec.key, setBundle(value, k, n))} />
+                                    </td>
+                                ))}
+                                {withLevels && (
+                                    <td>
+                                        {levels !== undefined && (
+                                            <NumInput
+                                                label={levels.label} min={levels.min} max={levels.max}
+                                                value={typeof params[levels.key] === "number" ? params[levels.key] as number : levels.default}
+                                                onChange={(n) => onChange(levels.key, n)}
+                                            />
+                                        )}
+                                    </td>
+                                )}
+                            </tr>
+                        );
+                    })}
+                </tbody>
+            </table>
+        </div>
+    );
 }
 
 // ---------- 页面 ----------
@@ -269,7 +387,7 @@ export function WorkshopPage() {
         const reply = await deleteFaction(saved.id, nickname);
         setBusy(false);
         if (!reply.ok) return setNotice({ text: `没删掉：${reply.message}`, bad: true });
-        open({ record: emptyRecord(), base: null }, `删掉了“${factionName(saved.id as FactionId)}”（连以前的各版一共 ${reply.data.records} 份）。想找回来：左边修改记录里那条“删除”，点“载入”再保存`);
+        open({ record: emptyRecord(), base: null }, `删掉了“${factionName(saved.id as FactionId)}”（连以前的各版一共 ${reply.data.records} 份）。想找回来：右下修改记录里那条“删除”，点“载入”再保存`);
         void reload();
     };
 
@@ -300,7 +418,7 @@ export function WorkshopPage() {
                 <p className="muted">
                     把官方派系用过的能力拼成一个新派系，或者复制一个官方派系来改数值。
                     {tryOnly ? "做好了点“试玩”开一局看看效果。" : (
-                        <>做好的存在服务器上，开局设置里打开“民间派系”就能用。能进这个网站的人都能在这里新建、修改、删除，每一次改动都记在左边的修改记录里。</>
+                        <>做好的存在服务器上，开局设置里打开“民间派系”就能用。能进这个网站的人都能在这里新建、修改、删除，每一次改动都记在右下的修改记录里。</>
                     )}
                 </p>
             </header>
@@ -316,201 +434,143 @@ export function WorkshopPage() {
                 </p>
             )}
 
-            <div className="ws-grid">
-                <aside className="ws-side">
-                    <section className="ui-panel ui-pad">
-                        <h2 className="panel-heading">新的派系</h2>
-                        <button type="button" className="ui-btn ws-wide" onClick={() => open({ record: emptyRecord(), base: null })}>从空白开始</button>
-                        <div className="ws-copy">
-                            <span className="ws-param-label">从官方派系复制一个来改</span>
-                            <select className="field-input" aria-label="复制哪个派系" value={copyFrom} onChange={(e) => setCopyFrom(e.target.value as OfficialFactionId)}>
-                                {COPYABLE.map((id) => <option key={id} value={id}>{factionName(id)}</option>)}
-                            </select>
-                            <select className="field-input" aria-label="哪个版本" value={copyVersion} onChange={(e) => setCopyVersion(e.target.value)}>
-                                {VERSIONS.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
-                            </select>
-                            <button type="button" className="ui-btn" onClick={copyOfficial}>复制过来</button>
-                        </div>
-                    </section>
-
-                    {/* 只能试玩、服务器上也没有存过的派系和记录时，这两栏是空的，不显示 */}
-                    {!(tryOnly && entries.length === 0 && log.length === 0) && (<>
-                    <section className="ui-panel ui-pad">
-                        <h2 className="panel-heading">服务器上的派系（{entries.length}）</h2>
-                        {entries.length === 0 ? <p className="muted">{loaded ? "还没有人存过派系" : "正在拿名单…"}</p> : (
-                            <ul className="ws-list">
-                                {entries.map((f) => (
-                                    <li key={f.id}>
-                                        <button type="button" className={f.id === draft.base ? "ws-entry on" : "ws-entry"} onClick={() => open({ record: f.record, base: f.id })}>
-                                            <FactionToken faction={f.id} name={f.record.name} color="#8fb3c9" size={30} />
-                                            <span className="ws-entry-name">
-                                                <b>{f.record.name}</b>
-                                                <small>{f.author || "没留名字"} · {shortTime(f.createdAt)}</small>
-                                            </span>
-                                            <span className={f.adopted ? "ui-tag ui-tag-gold" : "ui-tag"}>{f.adopted ? "收录" : "未收录"}</span>
-                                        </button>
-                                    </li>
-                                ))}
-                            </ul>
+            <div className="ws-main">
+                <section className="ui-panel ui-pad ws-bar">
+                    <div className="ws-bar-title">
+                        <h2 className="panel-heading">{saved !== undefined ? (changed ? `在改：${saved.record.name}` : saved.record.name) : tryOnly ? "新的派系" : "新的派系（还没保存）"}</h2>
+                        <small className="muted">{saved !== undefined && !changed ? `${saved.adopted ? "收录" : "未收录"} · ${saved.author || "没留名字"}存的` : saved !== undefined ? "有改动还没保存；保存以后换下原来那一份" : tryOnly ? "只能试玩，不会存到服务器上" : "保存以后出现在右下的名单里"}</small>
+                    </div>
+                    <div className="ws-bar-buttons">
+                        <button type="button" className="ui-btn ui-btn-primary" disabled={ready === null || busy || !changed || !writable} title={tryOnly ? TRY_ONLY_TITLE : undefined} onClick={() => void save()}>{changed ? "保存" : "已保存"}</button>
+                        <button type="button" className="ui-btn" disabled={ready === null} title="不用保存，直接用现在填的开一局 2 人的本地试玩（会盖掉上一局本地试玩的存档）" onClick={tryOut}>试玩</button>
+                        {saved !== undefined && (
+                            <button type="button" className="ui-btn" disabled={busy || !writable} title={tryOnly ? TRY_ONLY_TITLE : saved.adopted ? "放回“未收录”一栏" : "放进开局设置的“民间”一栏，默认勾着"} onClick={() => void adopt()}>
+                                {saved.adopted ? "取消收录" : "收录"}
+                            </button>
                         )}
-                    </section>
+                        {saved !== undefined && (confirmDelete ? (
+                            <>
+                                <button type="button" className="ui-btn ws-danger" disabled={busy} onClick={() => void remove()}>确定删除</button>
+                                <button type="button" className="ui-btn ui-btn-quiet" onClick={() => setConfirmDelete(false)}>不删了</button>
+                            </>
+                        ) : (
+                            <button type="button" className="ui-btn ui-btn-quiet" disabled={busy || !writable} title={tryOnly ? TRY_ONLY_TITLE : undefined} onClick={() => setConfirmDelete(true)}>删除</button>
+                        ))}
+                    </div>
+                    {confirmDelete && <p className="ws-warn">删除会把“{saved?.record.name}”和它以前的各版都从服务器上拿掉，没有别的派系在用的图也一起拿掉。带它的老对局不受影响。修改记录里会留着它的内容。</p>}
+                </section>
 
-                    <section className="ui-panel ui-pad">
-                        <h2 className="panel-heading">修改记录</h2>
-                        {log.length === 0 ? <p className="muted">还没有记录</p> : (
-                            <ol className="ws-log">
-                                {log.map((e) => (
-                                    <li key={e.seq}>
-                                        <span className="ws-log-text">
-                                            <small>{shortTime(e.at)}</small>
-                                            <span><b>{e.by || "有人"}</b> {ACTION_NAME[e.action]} <b>{e.name}</b></span>
-                                        </span>
-                                        {(e.action === "create" || e.action === "edit" || e.action === "delete") && (
-                                            <button type="button" className="ui-btn ui-btn-sm ui-btn-quiet" title="把当时的内容载回右边的表单，再点保存就恢复成这一版" onClick={() => void loadFromLog(e)}>载入</button>
-                                        )}
-                                    </li>
-                                ))}
-                            </ol>
-                        )}
-                        <p className="muted ws-hint">“谁”是他在这个网站上起的名字，没有账户，只能当参考。</p>
-                    </section>
-                    </>)}
-                </aside>
-
-                <div className="ws-main">
-                    <section className="ui-panel ui-pad ws-bar">
-                        <div className="ws-bar-title">
-                            <h2 className="panel-heading">{saved !== undefined ? (changed ? `在改：${saved.record.name}` : saved.record.name) : tryOnly ? "新的派系" : "新的派系（还没保存）"}</h2>
-                            <small className="muted">{saved !== undefined && !changed ? `${saved.adopted ? "收录" : "未收录"} · ${saved.author || "没留名字"}存的` : saved !== undefined ? "有改动还没保存；保存以后换下原来那一份" : tryOnly ? "只能试玩，不会存到服务器上" : "保存以后出现在左边的名单里"}</small>
+                {notice !== null && (
+                    <div className={notice.bad === true ? "ui-notice ui-notice-error ws-notice" : "ui-notice ws-notice"} role={notice.bad === true ? "alert" : "status"}>
+                        <div>
+                            {notice.text}
+                            {notice.problems !== undefined && <ul>{notice.problems.map((p) => <li key={p}>{p}</li>)}</ul>}
                         </div>
-                        <div className="ws-bar-buttons">
-                            <button type="button" className="ui-btn ui-btn-primary" disabled={ready === null || busy || !changed || !writable} title={tryOnly ? TRY_ONLY_TITLE : undefined} onClick={() => void save()}>{changed ? "保存" : "已保存"}</button>
-                            <button type="button" className="ui-btn" disabled={ready === null} title="不用保存，直接用现在填的开一局 2 人的本地试玩（会盖掉上一局本地试玩的存档）" onClick={tryOut}>试玩</button>
-                            {saved !== undefined && (
-                                <button type="button" className="ui-btn" disabled={busy || !writable} title={tryOnly ? TRY_ONLY_TITLE : saved.adopted ? "放回“未收录”一栏" : "放进开局设置的“民间”一栏，默认勾着"} onClick={() => void adopt()}>
-                                    {saved.adopted ? "取消收录" : "收录"}
-                                </button>
-                            )}
-                            {saved !== undefined && (confirmDelete ? (
-                                <>
-                                    <button type="button" className="ui-btn ws-danger" disabled={busy} onClick={() => void remove()}>确定删除</button>
-                                    <button type="button" className="ui-btn ui-btn-quiet" onClick={() => setConfirmDelete(false)}>不删了</button>
-                                </>
-                            ) : (
-                                <button type="button" className="ui-btn ui-btn-quiet" disabled={busy || !writable} title={tryOnly ? TRY_ONLY_TITLE : undefined} onClick={() => setConfirmDelete(true)}>删除</button>
-                            ))}
-                        </div>
-                        {confirmDelete && <p className="ws-warn">删除会把“{saved?.record.name}”和它以前的各版都从服务器上拿掉，没有别的派系在用的图也一起拿掉。带它的老对局不受影响。修改记录里会留着它的内容。</p>}
-                    </section>
+                        <button type="button" onClick={() => setNotice(null)} aria-label="关闭提示">×</button>
+                    </div>
+                )}
+                {problems.length > 0 && (
+                    <div className="ws-problems" role="alert">
+                        <b>还有 {problems.length} 处要改，改好才能保存、试玩：</b>
+                        <ul>{problems.map((p) => <li key={p}>{p}</li>)}</ul>
+                    </div>
+                )}
 
-                    {notice !== null && (
-                        <div className={notice.bad === true ? "ui-notice ui-notice-error ws-notice" : "ui-notice ws-notice"} role={notice.bad === true ? "alert" : "status"}>
-                            <div>
-                                {notice.text}
-                                {notice.problems !== undefined && <ul>{notice.problems.map((p) => <li key={p}>{p}</li>)}</ul>}
+                <div className="ws-cols">
+                    <div className="ws-form">
+                        <section className="ui-panel ui-pad">
+                            <h3 className="ui-kicker">名字和派系板图</h3>
+                            <Row label={`名字（最多 ${RECORD_LIMITS.name} 个字）`}>
+                                <input className="field-input ws-name" value={record.name} maxLength={RECORD_LIMITS.name * 2} onChange={(e) => edit({ name: e.target.value })} />
+                            </Row>
+                            <div className="ws-art-row">
+                                <label className="ui-btn ws-file">
+                                    {record.art === null ? "选一张图" : "换一张图"}
+                                    <input type="file" accept="image/webp,image/png,image/jpeg" onChange={(e) => { void pickImage(e.target.files?.[0]); e.target.value = ""; }} />
+                                </label>
+                                {record.art !== null && <button type="button" className="ui-btn ui-btn-quiet" onClick={() => edit({ art: null })}>不要图</button>}
+                                <small className="muted">webp、png、jpg，1 MB 以内，宽 750 像素左右。不传也行，会用一张写着名字的占位图</small>
                             </div>
-                            <button type="button" onClick={() => setNotice(null)} aria-label="关闭提示">×</button>
-                        </div>
-                    )}
-                    {problems.length > 0 && (
-                        <div className="ws-problems" role="alert">
-                            <b>还有 {problems.length} 处要改，改好才能保存、试玩：</b>
-                            <ul>{problems.map((p) => <li key={p}>{p}</li>)}</ul>
-                        </div>
-                    )}
+                            {record.art !== null && <p className="muted ws-hint">在右边预览的图上点一下人物的脸，头像就裁那一块。</p>}
+                        </section>
 
-                    <div className="ws-cols">
-                        <div className="ws-form">
-                            <section className="ui-panel ui-pad">
-                                <h3 className="ui-kicker">基本</h3>
-                                <label className="field">
-                                    <span>名字（最多 {RECORD_LIMITS.name} 个字）</span>
-                                    <input className="field-input" value={record.name} maxLength={RECORD_LIMITS.name * 2} onChange={(e) => edit({ name: e.target.value })} />
-                                </label>
-                            </section>
-
-                            <section className="ui-panel ui-pad">
-                                <h3 className="ui-kicker">派系板图</h3>
-                                <div className="ws-art-row">
-                                    <label className="ui-btn ws-file">
-                                        {record.art === null ? "选一张图" : "换一张图"}
-                                        <input type="file" accept="image/webp,image/png,image/jpeg" onChange={(e) => { void pickImage(e.target.files?.[0]); e.target.value = ""; }} />
-                                    </label>
-                                    {record.art !== null && <button type="button" className="ui-btn ui-btn-quiet" onClick={() => edit({ art: null })}>不要图</button>}
-                                    <small className="muted">webp、png、jpg，1 MB 以内，宽 750 像素左右。不传也行，会用一张写着名字的占位图</small>
-                                </div>
-                                {record.art !== null && <p className="muted ws-hint">在右边预览的图上点一下人物的脸，头像就裁那一块。</p>}
-                            </section>
-
-                            <section className="ui-panel ui-pad">
-                                <h3 className="ui-kicker">开局</h3>
-                                <div className="ws-param">
-                                    <span className="ws-param-label">开局另外多拿</span>
-                                    <Bundle value={record.start} max={START_MAX} onChange={(start) => edit({ start })} />
-                                </div>
-                                <div className="ws-param">
-                                    <span className="ws-param-label">开局学科等级</span>
-                                    <div className="ws-nums">
-                                        {DISCIPLINES.map((d) => (
-                                            <Num
-                                                key={d} label={DISCIPLINE_NAME[d]} value={record.startScience[d] ?? 0} min={0} max={OPENING_LIMITS.science}
-                                                onChange={(n) => {
-                                                    const { [d]: _old, ...rest } = record.startScience;
-                                                    edit({ startScience: n === 0 ? rest : { ...rest, [d]: n } });
-                                                }}
-                                            />
-                                        ))}
-                                    </div>
-                                </div>
+                        <section className="ui-panel ui-pad">
+                            <h3 className="ui-kicker">开局</h3>
+                            <Row label="另外多拿">
+                                <Bundle value={record.start} max={START_MAX} onChange={(start) => edit({ start })} />
+                            </Row>
+                            <Row label="学科等级">
                                 <div className="ws-nums">
-                                    <Num label="开局任选学科前进几次" value={record.scienceChoices} min={0} max={OPENING_LIMITS.scienceChoices} onChange={(scienceChoices) => edit({ scienceChoices })} />
-                                    <Num label="开局手上有几个附楼" value={record.startAnnexes} min={0} max={OPENING_LIMITS.annexes} onChange={(startAnnexes) => edit({ startAnnexes })} />
+                                    {DISCIPLINES.map((d) => (
+                                        <Num
+                                            key={d} label={DISCIPLINE_NAME[d]} value={record.startScience[d] ?? 0} min={0} max={OPENING_LIMITS.science}
+                                            onChange={(n) => {
+                                                const { [d]: _old, ...rest } = record.startScience;
+                                                edit({ startScience: n === 0 ? rest : { ...rest, [d]: n } });
+                                            }}
+                                        />
+                                    ))}
                                 </div>
-                                <label className="field">
-                                    <span>开局变体</span>
-                                    <select className="field-input" value={record.setup ?? ""} onChange={(e) => edit({ setup: e.target.value === "" ? null : e.target.value as SetupVariant })}>
-                                        <option value="">没有（照常放两座工坊）</option>
-                                        {SETUP_VARIANTS.map((v) => <option key={v} value={v}>{SETUP_VARIANT_LABEL[v]}</option>)}
-                                    </select>
-                                </label>
-                            </section>
+                            </Row>
+                            <div className="ws-nums">
+                                <Num label="任选学科前进几次" value={record.scienceChoices} min={0} max={OPENING_LIMITS.scienceChoices} onChange={(scienceChoices) => edit({ scienceChoices })} />
+                                <Num label="手上有几个附楼" value={record.startAnnexes} min={0} max={OPENING_LIMITS.annexes} onChange={(startAnnexes) => edit({ startAnnexes })} />
+                            </div>
+                            <Row label="开局变体">
+                                <select className="field-input ws-select" value={record.setup ?? ""} onChange={(e) => edit({ setup: e.target.value === "" ? null : e.target.value as SetupVariant })}>
+                                    <option value="">没有（照常放两座工坊）</option>
+                                    {SETUP_VARIANTS.map((v) => <option key={v} value={v}>{SETUP_VARIANT_LABEL[v]}</option>)}
+                                </select>
+                            </Row>
+                        </section>
 
-                            <section className="ui-panel ui-pad">
-                                <h3 className="ui-kicker">能力（{record.abilities.length}）</h3>
-                                {record.abilities.map((ability, index) => {
-                                    const item = catalogItem(ability.item);
-                                    return (
-                                        <div key={ability.item} className="ws-ability">
-                                            <header>
-                                                <b>{item?.label ?? `清单里没有的一项：${ability.item}`}</b>
-                                                {item !== undefined && <small className="muted">出自{item.from}</small>}
-                                                <button type="button" className="ui-btn ui-btn-sm ui-btn-quiet" onClick={() => edit({ abilities: record.abilities.filter((_, i) => i !== index) })}>去掉</button>
-                                            </header>
-                                            {item?.params.length === 0 && <p className="muted ws-hint">这一项没有要填的数</p>}
-                                            {item?.params.map((spec) => (
-                                                <Param key={spec.key} spec={spec} value={ability.params[spec.key]} onChange={(v) => setAbility(index, spec.key, v)} />
-                                            ))}
-                                        </div>
-                                    );
-                                })}
-                                <label className="field">
-                                    <span>添加一项能力</span>
-                                    <select
-                                        className="field-input" value=""
-                                        onChange={(e) => {
-                                            const item = catalogItem(e.target.value);
-                                            if (item !== undefined) edit({ abilities: [...record.abilities, { item: item.key, params: defaultParams(item) }] });
-                                        }}
-                                    >
-                                        <option value="">选一项…</option>
-                                        {CATALOG.filter((item) => !usedItems.includes(item.key)).map((item) => (
-                                            <option key={item.key} value={item.key}>{item.group === "opening" ? "开局：" : ""}{item.label}（{item.from}）</option>
-                                        ))}
-                                    </select>
-                                </label>
-                            </section>
-                        </div>
+                        <section className="ui-panel ui-pad">
+                            <h3 className="ui-kicker">能力（{record.abilities.length}）</h3>
+                            {record.abilities.map((ability, index) => {
+                                const item = catalogItem(ability.item);
+                                return (
+                                    <div key={ability.item} className="ws-ability">
+                                        <header>
+                                            <b>{item?.label ?? `清单里没有的一项：${ability.item}`}</b>
+                                            {item !== undefined && <small className="muted">出自{item.from}</small>}
+                                            <button type="button" className="ui-btn ui-btn-sm ui-btn-quiet" onClick={() => edit({ abilities: record.abilities.filter((_, i) => i !== index) })}>去掉</button>
+                                        </header>
+                                        {item !== undefined && layoutOf(item.params).map((part, k) => {
+                                            if (part.kind === "table") {
+                                                return <BundleTable key={k} rows={part.rows} params={ability.params} onChange={(key, v) => setAbility(index, key, v)} />;
+                                            }
+                                            if (part.kind === "ints") {
+                                                return (
+                                                    <div key={k} className="ws-nums">
+                                                        {part.specs.map((spec) => <Param key={spec.key} spec={spec} value={ability.params[spec.key]} onChange={(v) => setAbility(index, spec.key, v)} />)}
+                                                    </div>
+                                                );
+                                            }
+                                            return <Param key={k} spec={part.spec} value={ability.params[part.spec.key]} onChange={(v) => setAbility(index, part.spec.key, v)} />;
+                                        })}
+                                    </div>
+                                );
+                            })}
+                            <label className="field">
+                                <span>添加一项能力</span>
+                                <select
+                                    className="field-input ws-fill" value=""
+                                    onChange={(e) => {
+                                        const item = catalogItem(e.target.value);
+                                        if (item !== undefined) edit({ abilities: [...record.abilities, { item: item.key, params: defaultParams(item) }] });
+                                    }}
+                                >
+                                    <option value="">选一项…</option>
+                                    {CATALOG.filter((item) => !usedItems.includes(item.key)).map((item) => (
+                                        <option key={item.key} value={item.key}>{item.group === "opening" ? "开局：" : ""}{item.label}（{item.from}）</option>
+                                    ))}
+                                </select>
+                            </label>
+                        </section>
+                    </div>
 
+                    {/* 右边一栏：上面预览，下面新建 / 复制、服务器上的名单、修改记录 */}
+                    <div className="ws-right">
                         <aside className="ws-preview">
                             <section className="ui-panel ui-pad">
                                 <h3 className="ui-kicker">预览</h3>
@@ -563,6 +623,65 @@ export function WorkshopPage() {
                                     </>
                                 )}
                             </section>
+                        </aside>
+                        <aside className="ws-side">
+                            <section className="ui-panel ui-pad">
+                                <h2 className="panel-heading">新的派系</h2>
+                                <button type="button" className="ui-btn ws-wide" onClick={() => open({ record: emptyRecord(), base: null })}>从空白开始</button>
+                                <div className="ws-copy">
+                                    <span className="ws-param-label">从官方派系复制一个来改</span>
+                                    <select className="field-input" aria-label="复制哪个派系" value={copyFrom} onChange={(e) => setCopyFrom(e.target.value as OfficialFactionId)}>
+                                        {COPYABLE.map((id) => <option key={id} value={id}>{factionName(id)}</option>)}
+                                    </select>
+                                    <select className="field-input" aria-label="哪个版本" value={copyVersion} onChange={(e) => setCopyVersion(e.target.value)}>
+                                        {VERSIONS.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+                                    </select>
+                                    <button type="button" className="ui-btn" onClick={copyOfficial}>复制过来</button>
+                                </div>
+                            </section>
+
+                            {/* 只能试玩、服务器上也没有存过的派系和记录时，这两栏是空的，不显示 */}
+                            {!(tryOnly && entries.length === 0 && log.length === 0) && (<>
+                            <section className="ui-panel ui-pad">
+                                <h2 className="panel-heading">服务器上的派系（{entries.length}）</h2>
+                                {entries.length === 0 ? <p className="muted">{loaded ? "还没有人存过派系" : "正在拿名单…"}</p> : (
+                                    <ul className="ws-list">
+                                        {entries.map((f) => (
+                                            <li key={f.id}>
+                                                <button type="button" className={f.id === draft.base ? "ws-entry on" : "ws-entry"} onClick={() => open({ record: f.record, base: f.id })}>
+                                                    <FactionToken faction={f.id} name={f.record.name} color="#8fb3c9" size={30} />
+                                                    <span className="ws-entry-name">
+                                                        <b>{f.record.name}</b>
+                                                        <small>{f.author || "没留名字"} · {shortTime(f.createdAt)}</small>
+                                                    </span>
+                                                    <span className={f.adopted ? "ui-tag ui-tag-gold" : "ui-tag"}>{f.adopted ? "收录" : "未收录"}</span>
+                                                </button>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                            </section>
+
+                            <section className="ui-panel ui-pad">
+                                <h2 className="panel-heading">修改记录</h2>
+                                {log.length === 0 ? <p className="muted">还没有记录</p> : (
+                                    <ol className="ws-log">
+                                        {log.map((e) => (
+                                            <li key={e.seq}>
+                                                <span className="ws-log-text">
+                                                    <small>{shortTime(e.at)}</small>
+                                                    <span><b>{e.by || "有人"}</b> {ACTION_NAME[e.action]} <b>{e.name}</b></span>
+                                                </span>
+                                                {(e.action === "create" || e.action === "edit" || e.action === "delete") && (
+                                                    <button type="button" className="ui-btn ui-btn-sm ui-btn-quiet" title="把当时的内容载回左边的表单，再点保存就恢复成这一版" onClick={() => void loadFromLog(e)}>载入</button>
+                                                )}
+                                            </li>
+                                        ))}
+                                    </ol>
+                                )}
+                                <p className="muted ws-hint">“谁”是他在这个网站上起的名字，没有账户，只能当参考。</p>
+                            </section>
+                            </>)}
                         </aside>
                     </div>
                 </div>
