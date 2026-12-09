@@ -62,10 +62,15 @@ const BOWLS = [{ x: 858, y: 626 }, { x: 855, y: 440 }, { x: 1036, y: 530 }];
  * 初始资源露在派系板右上角透明的那一块里
  */
 const FACTION_AREA = { x: 665, y: 21, w: 450, h: 305 };
-/** 自制派系的图怎么裁（铺满这块地方，再裁掉最上面一栏），见 customFactions.ts 的 CUSTOM_BOARD */
-const FACTION_BODY = {
-    x: FACTION_AREA.x, y: FACTION_AREA.y + FACTION_AREA.h * CUSTOM_BOARD.topStrip, w: FACTION_AREA.w, h: FACTION_AREA.h * (1 - CUSTOM_BOARD.topStrip),
-};
+/**
+ * 自制派系的图留下的部分：最上面一栏右边那一块（名字栏右边）不要，露出玩家板上印的初始资源，见 customFactions.ts 的 CUSTOM_BOARD。
+ * 现画好的派系板这一块本来就是透明的；还没画好、先用原图的那一会儿，靠这个裁掉
+ */
+const FACTION_NOTCHED = (() => {
+    const { x, y, w, h } = FACTION_AREA;
+    const left = x + w * CUSTOM_BOARD.nameWidth, top = y + h * CUSTOM_BOARD.topStrip;
+    return `${x},${y} ${left},${y} ${left},${top} ${x + w},${top} ${x + w},${y + h} ${x},${y + h}`;
+})();
 
 interface Props {
     p: PlayerState;
@@ -129,9 +134,9 @@ export function PlayerBoard({ p, name, isMe, options, income, incomeNote, bonus 
                 <g>
                     <title>{factionTitle(p.faction, options)}</title>
                     {p.faction.startsWith("u-") ? (
-                        // 自制派系：铺满这块地方（长宽比对不上时从中间裁，slice），再裁掉最上面那一栏。阴影加在外面这一层上，不然会跟着一起被裁掉
+                        // 自制派系：铺满这块地方（长宽比对不上时从中间裁，slice），名字栏右边那一块裁掉。阴影加在外面这一层上，不然会跟着一起被裁掉
                         <g className="pboard-faction">
-                            <clipPath id={notchClip}><rect {...xywh(FACTION_BODY)} /></clipPath>
+                            <clipPath id={notchClip}><polygon points={FACTION_NOTCHED} /></clipPath>
                             <image href={assetUrl(factionArt(options, p.faction), p.faction)} {...xywh(FACTION_AREA)} preserveAspectRatio="xMidYMid slice" clipPath={`url(#${notchClip})`} />
                         </g>
                     ) : (

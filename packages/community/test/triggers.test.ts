@@ -242,9 +242,11 @@ describe("异教徒", () => {
         });
     it("挨着别人的建筑建工坊：问学科还是能量；选能量 +2，选学科排 1 次学科", () => {
         const id = registerRecord(HERETIC);
-        const { after, seat } = buildNear(id, "workshop");
+        const { after, seat, row } = buildNear(id, "workshop");
         const d = factionDecision(after.state, "buildChoice")!;
         expect(d).toBeDefined();
+        // 两个选项都对着建的那一格（界面在地图上描亮框）
+        expect(factionModule(id)!.choices!(after.state, seat, d).map((c) => c.hex)).toEqual([row[2], row[2]]);
         const power = answer(after.state, seat, "buildChoice", 1);
         expect(fromFaction(power.events, seat)).toEqual([{ type: "resources", seat, delta: { power: 2 }, reason: "faction" }]);
         const level = answer(after.state, seat, "buildChoice", 0);

@@ -114,6 +114,14 @@ export function bookActionArt(options: TileRules, id: BookActionId): "bookAction
 export const useMissingAssets = create<{ urls: string[]; swapped: number }>(() => ({ urls: [], swapped: 0 }));
 
 /** 一张图加载失败了。有替补图的换成替补图，没有的记下来在页面顶上提示 */
+/**
+ * 登记过的图换了地址（比如自制派系的派系板现画好了，customFactions.ts）：让用到图的地方重画一遍。
+ * 和"换成替补图"用同一个计数（useMissingAssets 的 swapped），订了它的组件都会重画
+ */
+export function refreshAssets() {
+    useMissingAssets.setState((s) => ({ swapped: s.swapped + 1 }));
+}
+
 export function reportMissing(url: string) {
     const fallback = FALLBACK_URL.get(url);
     if (fallback !== undefined) {

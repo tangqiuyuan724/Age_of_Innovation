@@ -518,6 +518,42 @@ export const CATALOG: readonly CatalogItem[] = [
     flagItem("occupiedActions", "ability", "派系特殊行动（每轮一次）：做一个这轮已经有人做过的书本行动或能量行动", "机械人（DIY@洛瑞）", { usesSpecial: () => true }),
 ];
 
+// ---------- 分类（12-10）：派系工坊里按"什么时候生效"分组列能力 ----------
+
+/** 分类，按表单里的顺序 */
+export const ABILITY_CATEGORIES = [
+    { key: "opening", label: "开局" },
+    { key: "income", label: "收入时" },
+    { key: "build", label: "改造、建造、升级时" },
+    { key: "city", label: "组成城市" },
+    { key: "power", label: "建筑能量值" },
+    { key: "competency", label: "拿能力板块时" },
+    { key: "track", label: "航行、升轨" },
+    { key: "action", label: "行动（特殊行动、能量行动、书本行动）" },
+    { key: "pass", label: "pass 和轮末" },
+] as const;
+export type CategoryKey = typeof ABILITY_CATEGORIES[number]["key"];
+
+/** 清单里每一项归哪一类。新加的项要在这里写上（测试会查） */
+const ITEM_CATEGORY: Record<string, CategoryKey> = {
+    setupBridge: "opening",
+    income: "income", incomePerBridge: "income", bridgeEndIncome: "income", incomePer: "income",
+    perSpade: "build", perSpadeLevels: "build", riverWorkshop: "build", riverWorkshopLevels: "build", buildExtra: "build",
+    bigBuilding: "build", allWorkshopsCompetency: "build", swapTowerOnUniversity: "build", tunnel: "build",
+    cityMin: "city", cityBridges: "city", city: "city", cityExtra: "city",
+    buildingPower: "power", milestone: "power",
+    competencyBook: "competency", competencyExtra: "competency",
+    trackStep: "track", sailingBonus: "track",
+    special: "action", powerAction: "action", powerActionCoins: "action", scienceBonusAction: "action", bookAction: "action",
+    occupiedActions: "action", toolBridge: "action",
+    passPerNeutral: "pass", passPer: "pass", scienceBonusLevels: "pass",
+};
+
+/** 一项归哪一类；没写的算"行动"（测试保证每一项都写了） */
+export function categoryOf(item: Pick<CatalogItem, "key">): CategoryKey {
+    return ITEM_CATEGORY[item.key] ?? "action";
+}
+
 /** 按名字找清单里的一项 */
 export function catalogItem(key: string): CatalogItem | undefined {
     return CATALOG.find((item) => item.key === key);

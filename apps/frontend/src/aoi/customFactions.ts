@@ -10,7 +10,7 @@ import { create } from "zustand";
 import type { FactionId, Json, SetupOptions } from "@aoi/engine/aoi";
 import { registerRecord, type FactionRecord } from "@aoi/community";
 import type { FactionApiError, FactionEntry, FactionList, FactionLog, FactionLogItem } from "@aoi/backend/factionApi";
-import { reportMissing, setAssetUrl } from "./assets.ts";
+import { refreshAssets, reportMissing, setAssetUrl } from "./assets.ts";
 
 export type { FactionEntry, FactionLogItem };
 
@@ -19,38 +19,120 @@ export type { FactionEntry, FactionLogItem };
 const escapeXml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /**
- * 没有派系板图时现画的占位图（750 × 508，和别的派系板一样大）：名字，中间一个圆片写第一个字（头像裁的就是这一块）。
- * 最上面一栏（80 像素）空着：玩家板上自制派系的图这一栏会被裁掉，露出印着的初始资源（见 PlayerBoard.tsx）
+ * 自制派系的派系板，做成和官方派系板一样的版式（12-10）：
+ *   1. 铺满派系板那块地方（宽 : 高 = 450 : 305）：长宽比对不上时，多出来的两边或上下从中间对称地裁掉；
+ *   2. 最上面那一栏（高度的 16.2%）：左边 45.5% 画一条名字栏，写派系的名字（和官方、PDF 上的民间派系一样）；
+ *      右边改成透明，玩家板上露出下面印的初始资源（3 工具、15 金币那一条）。
+ * 传上来的图不改：浏览器里每次照"图 + 名字"现画一张（composeBoard），桌面、图鉴、派系工坊用的都是现画的这张。
+ * 所以改了名字，名字栏跟着变；野牛族、熔岩族原来图上自带的名字栏，被画在同一个地方的新名字栏盖住
  */
-function placeholderBoard(name: string): string {
-    // 名字长了字就小一点，12 个字也排得下
-    const size = Math.min(40, Math.floor(300 / Math.max([...name].length, 1)));
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 750 508">
-<rect y="80" width="750" height="428" rx="10" fill="#3f4d5c"/>
-<text x="24" y="140" font-size="${size}" font-weight="700" fill="#e8dcc0" font-family="sans-serif">${escapeXml(name)}</text>
-<circle cx="390" cy="254" r="120" fill="#8fb3c9"/><text x="390" y="290" font-size="110" font-weight="700" text-anchor="middle" fill="#1d2a35" font-family="sans-serif">${escapeXml([...name][0] ?? "?")}</text>
-<text x="726" y="486" font-size="22" text-anchor="end" fill="#aab8c5" font-family="sans-serif">自制派系 · 还没有派系板图</text>
+export const CUSTOM_BOARD = { ratio: 450 / 305, topStrip: 0.162, nameWidth: 0.455 } as const;
+/** 现画的派系板多大（像素）：和官方派系板图一样的比例 */
+const BOARD_PX = { w: 900, h: 610 };
+const SERIF = `"Songti SC", "STSong", "Noto Serif SC", "Noto Serif CJK SC", "Source Han Serif SC", serif`;
+
+/** 名字栏：浅色的纸条、底下一道深色的边、右边两颗钉子，写名字（宽 w、高 h，左上角在 0,0） */
+function drawNameStrip(ctx: CanvasRenderingContext2D, name: string, w: number, h: number): void {
+    const paper = ctx.createLinearGradient(0, 0, 0, h);
+    paper.addColorStop(0, "#efe2d4");
+    paper.addColorStop(1, "#e2cdb9");
+    ctx.fillStyle = paper;
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = "#8a6a4c";
+    ctx.fillRect(0, h - Math.max(3, h * 0.05), w, Math.max(3, h * 0.05));
+    ctx.fillStyle = "rgba(90, 70, 50, .25)";
+    ctx.fillRect(w - 2, 0, 2, h);
+    ctx.fillStyle = "#2b2723";
+    for (const y of [h * 0.13, h * 0.8]) {
+        ctx.beginPath();
+        ctx.arc(w - h * 0.12, y, Math.max(3, h * 0.045), 0, Math.PI * 2);
+        ctx.fill();
+    }
+    // 名字：黑色粗宋体，字高约名字栏的六成；太长就缩小，排得下为止
+    const pad = h * 0.36;
+    let size = h * 0.6;
+    ctx.font = `900 ${size}px ${SERIF}`;
+    const room = w - pad - h * 0.3;
+    const width = ctx.measureText(name).width;
+    if (width > room) {
+        size = size * room / width;
+        ctx.font = `900 ${size}px ${SERIF}`;
+    }
+    ctx.fillStyle = "#16130f";
+    ctx.textBaseline = "middle";
+    ctx.fillText(name, pad, h * 0.5);
+}
+
+/** 现画好的派系板：图的地址 + 名字 → 浏览器里的临时地址（同一张图、同一个名字只画一次） */
+const COMPOSED = new Map<string, Promise<string>>();
+
+/**
+ * 照一张图和派系的名字，现画一张派系板（第一段注释说的版式），返回浏览器里的临时地址（png，右上角透明）。
+ * 图取不到时这个 Promise 失败
+ */
+export function composeBoard(src: string, name: string): Promise<string> {
+    const key = `${src}\n${name}`;
+    const known = COMPOSED.get(key);
+    if (known !== undefined) return known;
+    const job = (async () => {
+        const { w: W, h: H } = BOARD_PX;
+        const canvas = document.createElement("canvas");
+        canvas.width = W;
+        canvas.height = H;
+        const ctx = canvas.getContext("2d");
+        if (ctx === null) throw new Error("浏览器画不了图");
+        const img = new Image();
+        img.decoding = "async";
+        await new Promise<void>((resolve, reject) => {
+            img.onload = () => resolve();
+            img.onerror = () => reject(new Error(`取不到派系板图：${src}`));
+            img.src = src;
+        });
+        // 铺满：长宽比对不上时从中间对称地裁
+        const scale = Math.max(W / img.naturalWidth, H / img.naturalHeight);
+        const sw = W / scale, sh = H / scale;
+        ctx.drawImage(img, (img.naturalWidth - sw) / 2, (img.naturalHeight - sh) / 2, sw, sh, 0, 0, W, H);
+        // 最上面一栏：右边透明，左边名字栏
+        const top = H * CUSTOM_BOARD.topStrip, left = W * CUSTOM_BOARD.nameWidth;
+        ctx.clearRect(left, 0, W - left, top);
+        // 字体要先加载好（第一次用宋体时），不然画出来是默认字体
+        try {
+            await document.fonts.load(`900 ${top * 0.6}px ${SERIF}`, name);
+        } catch { /* 加载不了就用默认的 */ }
+        drawNameStrip(ctx, name, left, top);
+        const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+        if (blob === null) throw new Error("浏览器画不了图");
+        return URL.createObjectURL(blob);
+    })();
+    COMPOSED.set(key, job);
+    // 失败的不留着：图后来又有了（比如刚传上去）可以再画
+    job.catch(() => COMPOSED.delete(key));
+    return job;
+}
+
+/**
+ * 没有派系板图时的占位图（SVG，不用现画，马上就有）：版式和现画的一样，最上面一栏左边名字栏、右边透明；
+ * 下面深色底，中间一个圆片写名字的第一个字（头像裁的就是这一块）
+ */
+export function placeholderBoard(name: string): string {
+    const { w: W, h: H } = BOARD_PX;
+    const top = H * CUSTOM_BOARD.topStrip, left = W * CUSTOM_BOARD.nameWidth;
+    const size = Math.min(top * 0.6, (left - top * 0.66) / Math.max([...name].length, 1));
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}">
+<defs><linearGradient id="p" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#efe2d4"/><stop offset="1" stop-color="#e2cdb9"/></linearGradient></defs>
+<rect y="${top}" width="${W}" height="${H - top}" fill="#3f4d5c"/>
+<rect width="${left}" height="${top}" fill="url(#p)"/><rect y="${top - 5}" width="${left}" height="5" fill="#8a6a4c"/>
+<circle cx="${left - top * 0.12}" cy="${top * 0.13}" r="4.5" fill="#2b2723"/><circle cx="${left - top * 0.12}" cy="${top * 0.8}" r="4.5" fill="#2b2723"/>
+<text x="${top * 0.36}" y="${top * 0.5}" dominant-baseline="central" font-size="${size}" font-weight="900" fill="#16130f" font-family='${SERIF}'>${escapeXml(name)}</text>
+<circle cx="${W * 0.52}" cy="${H * 0.58}" r="${H * 0.28}" fill="#8fb3c9"/>
+<text x="${W * 0.52}" y="${H * 0.6}" dominant-baseline="central" font-size="${H * 0.26}" font-weight="700" text-anchor="middle" fill="#1d2a35" font-family='${SERIF}'>${escapeXml([...name][0] ?? "?")}</text>
+<text x="${W * 0.97}" y="${H * 0.95}" font-size="${H * 0.04}" text-anchor="end" fill="#aab8c5" font-family="sans-serif">自制派系 · 还没有派系板图</text>
 </svg>`;
     return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
-/**
- * 自制派系的图在玩家板上怎么裁（玩家板 PlayerBoard.tsx 和派系工坊的预览都照这个）：
- *   1. 先铺满派系板那块地方（宽 : 高 = 450 : 305，和官方派系板一样）：长宽比对不上时，多出来的两边或上下从中间对称地裁掉；
- *   2. 再把最上面那一栏（这块地方高度的 16.2%）整条裁掉：官方图在这一栏里左边是名字、右边透明，露出下面印的初始资源。
- *      自制派系的图多半不带透明（jpg 根本存不了透明），不裁就把初始资源盖住了
- */
-export const CUSTOM_BOARD = { ratio: 450 / 305, topStrip: 0.162 } as const;
-
-/** 一张宽 width、高 height 的图，在玩家板上留下来的那一块（占图宽、图高的比例，左上角 x0、y0，右下角 x1、y1） */
-export function keptRegion(width: number, height: number): { x0: number; y0: number; x1: number; y1: number } {
-    const ratio = width / height;
-    // 铺满：图比派系板扁，两边裁；比派系板高，上下裁
-    const w = ratio > CUSTOM_BOARD.ratio ? CUSTOM_BOARD.ratio / ratio : 1;
-    const h = ratio > CUSTOM_BOARD.ratio ? 1 : ratio / CUSTOM_BOARD.ratio;
-    const x0 = (1 - w) / 2, top = (1 - h) / 2;
-    return { x0, y0: top + h * CUSTOM_BOARD.topStrip, x1: x0 + w, y1: top + h };
-}
+/** 测试、没有浏览器画布的环境（服务器上不会调这里，只是保险） */
+const canCompose = () => typeof document !== "undefined" && typeof Image !== "undefined";
 
 /**
  * 这个浏览器里刚选的图（派系工坊里选的，可能还没保存到服务器）：文件名 → 图和它在浏览器里的临时地址。
@@ -72,13 +154,13 @@ export function artToUpload(file: string): Blob | null {
 /** 一张派系板图的地址：这个浏览器里刚选的用浏览器里那一份，别的从服务器拿 */
 export const artUrl = (file: string) => LOCAL_ART.get(file)?.url ?? `/faction-art/${file}`;
 
-/** 试过"服务器上有没有"的图（每张只试一次），和试出来没有的 */
-const PROBED = new Set<string>();
+/** 试出来服务器上没有的图 */
 const GONE = new Set<string>();
 
 /**
  * 把一份派系记录登记进引擎，并告诉界面它的派系板图在哪。返回它的编号。记录不合法会抛错。
- * 图在服务器上取不到时（没保存就试玩、之后刷新了页面；派系连图一起被删了），换成占位图
+ * 派系板是现画的（composeBoard：图 + 名字栏）；画好之前先用原图。
+ * 图在服务器上取不到时（没保存就试玩、之后刷新了页面；派系连图一起被删了），换成现画的占位图
  */
 export function registerCustom(record: unknown): FactionId {
     const id = registerRecord(record);
@@ -89,21 +171,20 @@ export function registerCustom(record: unknown): FactionId {
         return id;
     }
     const url = artUrl(art.board);
-    if (GONE.has(url)) {
-        setAssetUrl("factionCommunity", id, placeholder);
+    if (GONE.has(url) || !canCompose()) {
+        setAssetUrl("factionCommunity", id, GONE.has(url) ? placeholder : url, placeholder);
         return id;
     }
+    // 画好之前先用原图；原图取不到时（有的地方会来报）换成占位图，不弹"缺少素材图"
     setAssetUrl("factionCommunity", id, url, placeholder);
-    // 服务器上的图先悄悄取一次：取不到就换成占位图（有的地方画图时不管加载失败，所以不能只等它们来报）
-    if (!LOCAL_ART.has(art.board) && !PROBED.has(url) && typeof Image !== "undefined") {
-        PROBED.add(url);
-        const probe = new Image();
-        probe.onerror = () => {
-            GONE.add(url);
-            reportMissing(url);
-        };
-        probe.src = url;
-    }
+    composeBoard(url, name).then((composed) => {
+        setAssetUrl("factionCommunity", id, composed, placeholder);
+        refreshAssets();
+    }, () => {
+        // 取不到：这张图记成没有，换成占位图（有的地方画图时不管加载失败，所以不能只等它们来报）
+        GONE.add(url);
+        reportMissing(url);
+    });
     return id;
 }
 

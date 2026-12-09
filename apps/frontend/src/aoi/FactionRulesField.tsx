@@ -1,7 +1,7 @@
 // 开局设置里的开关：过去与未来扩展；派系强化包、DIY@洛瑞、DIY@pyc；自选官方派系；民间派系（都默认关）。本地试玩和联机房间的开局设置都用这一块
 import { useEffect } from "react";
 import {
-    diyBothFactionIds, diyFactionIds, diyFactionsOf, factionModule, factionPoolOf, factionsNeeded, registeredFactions,
+    diyBothFactionIds, diyFactionIds, diyFactionsOf, factionModule, factionPoolOf, factionsNeeded,
     type DiySet, type FactionId, type OfficialFactionId, type SetupMode, type SetupOptions,
 } from "@aoi/engine/aoi";
 import { href } from "../app/router.ts";
@@ -50,21 +50,18 @@ export function diyPickOf(rules: Pick<FactionRules, "diyPicks">, id: string): Di
     return rules.diyPicks[id] === "luorui" ? "luorui" : "pyc";
 }
 
-/** 内置的民间派系（写在 packages/community 里的，编号 c-…）。登记表里还有自制派系（u-…），那些看服务器的名单，不看登记表 */
-function builtinFactions(): FactionId[] {
-    return registeredFactions().filter((id) => id.startsWith("c-"));
-}
-
 /**
  * 民间派系的两栏：
- *   民间：内置的，加上服务器上收录了的自制派系。默认都勾着
+ *   民间：服务器上收录了的派系。默认都勾着。
+ *     写在代码里的野牛族、熔岩族（c-bison、c-lava）M7-3 起不列了：服务器第一次启动时把它们搬进了派系工坊（收录了的），
+ *     列的是搬过去的那两个（u-…）。代码版还登记着，只给带它们的老对局用
  *   未收录：服务器上还没收录的自制派系。默认都不勾，要用哪个自己勾（这样没收录的也能拉朋友试一局）
  * 服务器的名单是 customFactions.ts 拿的；还没拿到、拿不到时只有内置的
  */
 export function communityColumns(): { adopted: FactionId[]; unadopted: FactionId[] } {
     const { entries } = useCustomFactions.getState();
     return {
-        adopted: [...builtinFactions(), ...entries.filter((f) => f.adopted).map((f) => f.id as FactionId)],
+        adopted: entries.filter((f) => f.adopted).map((f) => f.id as FactionId),
         unadopted: entries.filter((f) => !f.adopted).map((f) => f.id as FactionId),
     };
 }

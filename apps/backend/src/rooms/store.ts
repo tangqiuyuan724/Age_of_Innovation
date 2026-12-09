@@ -49,6 +49,11 @@ export interface SavedFaction {
     supersededBy: string | null;
     /** 存进来的时间，UTC，"2026-12-08 03:23:25" */
     createdAt: string;
+    /**
+     * 第一版（一路被换下来的最早那一份）的作者和存进来的时间（12-10，派系工坊首页写"作者、创建时间"用）。
+     * 只有名单（listFactions）里有；没改过的就是它自己的
+     */
+    first?: { author: string; createdAt: string };
 }
 
 /** 修改记录里的一条是做了什么：新建、改（存成新的一份换下旧的）、收录、取消收录、删除 */
@@ -102,7 +107,8 @@ export class GameStore {
         if (file !== ":memory:") mkdirSync(dirname(file), { recursive: true });
         this.db = new DatabaseSync(file);
         // 两张表：games 一局一行；moves 一步一行，(code, seq) 不能重复。
-        // 自制派系（M7-2）另外两张：factions 一份记录一行；faction_art 一张派系板图一行（图直接存在这个文件里，备份时一起带走）
+        // 自制派系（M7-2）另外两张：factions 一份记录一行；faction_art 一张派系板图一行（图直接存在这个文件里，备份时一起带走）。
+        // 还有 faction_log（修改记录），和 meta（M7-3：记几件"做过了没有"的事，比如野牛族、熔岩族搬过来了没有）
         this.db.exec(`
             CREATE TABLE IF NOT EXISTS factions (
                 id TEXT PRIMARY KEY,
@@ -117,6 +123,11 @@ export class GameStore {
                 file TEXT PRIMARY KEY,
                 data BLOB NOT NULL,
                 created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+            CREATE TABLE IF NOT EXISTS meta (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL,
+                updated_at TEXT NOT NULL DEFAULT (datetime('now'))
             );
             CREATE TABLE IF NOT EXISTS faction_log (
                 seq INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -232,9 +243,14 @@ export class GameStore {
 
     // ---------- 自制派系（M7-2） ----------
 
-    /** 几件事要么都做、要么都不做（中途出错就全部撤回） */
+    /** 正在 atomic 里面套了几层（外面已经开了事务，里面的就不再开） */
+    private depth = 0;
+
+    /** 几件事要么都做、要么都不做（中途出错就全部撤回）。可以套着用：只有最外面那一层开事务 */
     private atomic<T>(work: () => T): T {
+        if (this.depth > 0) return work();
         this.db.exec("BEGIN IMMEDIATE");
+        this.depth++;
         try {
             const result = work();
             this.db.exec("COMMIT");
@@ -242,6 +258,8 @@ export class GameStore {
         } catch (e) {
             this.db.exec("ROLLBACK");
             throw e;
+        } finally {
+            this.depth--;
         }
     }
 
@@ -278,7 +296,22 @@ export class GameStore {
     /** 名单：每个派系最新的那一份，按存进来的先后排（被换下来的旧版不列） */
     listFactions(): SavedFaction[] {
         const rows = this.db.prepare("SELECT * FROM factions WHERE superseded_by IS NULL ORDER BY created_at, rowid").all() as unknown as FactionRow[];
-        return rows.map((r) => this.factionRow(r));
+        // 每一份是被哪一份换下来的：倒过来记"它换下了谁"，顺着往前找到第一版
+        const older = new Map<string, { id: string; author: string; created_at: string }>();
+        for (const row of this.db.prepare("SELECT id, author, created_at, superseded_by FROM factions WHERE superseded_by IS NOT NULL").all() as { id: string; author: string; created_at: string; superseded_by: string }[]) {
+            const known = older.get(row.superseded_by);
+            // 万一一份换下了好几份（正常不会），取最早的
+            if (known === undefined || row.created_at < known.created_at) older.set(row.superseded_by, row);
+        }
+        return rows.map((r) => {
+            let first: { id: string; author: string; created_at: string } = r;
+            const seen = new Set([r.id]);
+            for (let prev = older.get(first.id); prev !== undefined && !seen.has(prev.id); prev = older.get(first.id)) {
+                seen.add(prev.id);
+                first = prev;
+            }
+            return { ...this.factionRow(r), first: { author: first.author, createdAt: first.created_at } };
+        });
     }
 
     /** 一共存了几份记录（旧版也算，上限用） */
@@ -345,6 +378,24 @@ export class GameStore {
     /** 一共存了几张图（上限用） */
     countArt(): number {
         return (this.db.prepare("SELECT COUNT(*) AS n FROM faction_art").get() as { n: number }).n;
+    }
+
+    // ---------- 做过了没有（meta） ----------
+
+    /** 读一项；没有是 null */
+    getMeta(key: string): string | null {
+        const row = this.db.prepare("SELECT value FROM meta WHERE key = ?").get(key) as { value: string } | undefined;
+        return row?.value ?? null;
+    }
+
+    /** 写一项（有了就改） */
+    setMeta(key: string, value: string): void {
+        this.db.prepare("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')").run(key, value);
+    }
+
+    /** 一串改动要么都做成、要么都不做（给别的模块用，比如搬野牛族、熔岩族） */
+    transaction<T>(f: () => T): T {
+        return this.atomic(f);
     }
 
     // ---------- 派系工坊的修改记录 ----------

@@ -1,10 +1,15 @@
-// 派系工坊表单里正在做的派系（草稿）。
-// 放在页面外面（一个 zustand 仓库）而不是页面自己的 useState 里：点"试玩"会离开派系工坊，
-// 页面被拆掉，useState 里的东西就没了；放在这里，从试玩回来时填到一半的内容还在。
-// 只留在这一次打开的网页里，刷新就没了（刷新以后从试玩回来，照那一局存档里的快照载回来，见 backToWorkshop）。
+// 派系工坊的草稿（12-10 起）。
+//  - 表单里正在改的那一个（draft）：放在页面外面（一个 zustand 仓库）而不是页面自己的 useState 里，
+//    点"试玩"会离开派系工坊、页面被拆掉，放在这里，从试玩回来时填到一半的内容还在。
+//  - 草稿（drafts）：表单里改出来、还没存到服务器上的派系，存在这个浏览器里（localStorage），刷新、关掉网页都不丢，可以有好几份。
+//    派系工坊首页和服务器上的派系一起列出来；别人看不到。存到服务器上以后，这一份草稿就去掉。
+//    什么时候算草稿：新的派系（不是从服务器上打开的）改得和空白的不一样了；从服务器上打开的派系改得和服务器上那一份不一样了。
+//    改回原样，草稿也就去掉。
+//  - 草稿里刚选、还没传到服务器上的派系板图，也存在浏览器里（另一项），刷新以后还在
 import { create } from "zustand";
-import { emptyRecord, normalizeRecord, recordId, validateRecord, type FactionRecord } from "@aoi/community";
+import { canonicalJson, emptyRecord, normalizeRecord, recordId, validateRecord, type FactionRecord } from "@aoi/community";
 import { navigate } from "../../app/router.ts";
+import { artToUpload, keepLocalArt } from "../../aoi/customFactions.ts";
 import { useLocalGame } from "../../aoi/localGame.ts";
 
 /** 表单里正在做的派系 */
@@ -13,18 +18,150 @@ export interface Draft {
     record: FactionRecord;
     /** 它是从服务器上哪一份改出来的；新建的、从官方复制的、从修改记录载回来而原来那个已经不在了的，是 null */
     base: string | null;
+    /** 它是哪一份草稿；还不算草稿（没改过）的是 null */
+    key: string | null;
 }
 
-export const useWorkshopDraft = create<{ draft: Draft }>(() => ({ draft: { record: emptyRecord(), base: null } }));
-
-/** 换掉草稿，或者照现在的改（和 useState 的 set 一样的用法） */
-export function setWorkshopDraft(next: Draft | ((d: Draft) => Draft)): void {
-    useWorkshopDraft.setState((s) => ({ draft: typeof next === "function" ? next(s.draft) : next }));
+/** 存在浏览器里的一份草稿 */
+export interface StoredDraft {
+    key: string;
+    record: FactionRecord;
+    base: string | null;
+    /** 最后一次改的时间（ISO） */
+    updatedAt: string;
 }
+
+const DRAFTS_KEY = "aoi-workshop-drafts";
+const ART_KEY = "aoi-workshop-draft-art";
+const CURRENT_KEY = "aoi-workshop-current";
+
+function read<T>(key: string, fallback: T): T {
+    try {
+        const raw = localStorage.getItem(key);
+        return raw === null ? fallback : JSON.parse(raw) as T;
+    } catch {
+        return fallback;
+    }
+}
+function write(key: string, value: unknown): void {
+    try {
+        localStorage.setItem(key, JSON.stringify(value));
+    } catch { /* 存不了（浏览器不允许、空间满了）就算了，草稿只是留在这一次打开的网页里 */ }
+}
+
+/** 浏览器里存着的草稿图：文件名 → data: 地址。读出来先放回 customFactions.ts 的"刚选的图"里，预览、试玩照常能用 */
+function restoreArt(): void {
+    const art = read<Record<string, string>>(ART_KEY, {});
+    for (const [file, data] of Object.entries(art)) {
+        try {
+            const [head, body] = data.split(",");
+            const type = /data:([^;]+)/.exec(head)?.[1] ?? "image/webp";
+            const bytes = Uint8Array.from(atob(body), (c) => c.charCodeAt(0));
+            keepLocalArt(file, new Blob([bytes], { type }));
+        } catch { /* 坏了的不要 */ }
+    }
+}
+
+function loadDrafts(): StoredDraft[] {
+    if (typeof localStorage === "undefined") return [];
+    restoreArt();
+    const list = read<StoredDraft[]>(DRAFTS_KEY, []);
+    return Array.isArray(list) ? list.filter((d) => typeof d?.key === "string" && typeof d.record === "object" && d.record !== null) : [];
+}
+
+const initialDrafts = loadDrafts();
+/** 上次在改的那一份草稿（刷新了"改一个派系"那一页，接着改它） */
+const current = typeof localStorage === "undefined" ? null : read<string | null>(CURRENT_KEY, null);
+const resumed = initialDrafts.find((d) => d.key === current);
+
+export const useWorkshopDraft = create<{ draft: Draft; drafts: StoredDraft[] }>(() => ({
+    draft: resumed !== undefined ? { record: resumed.record, base: resumed.base, key: resumed.key } : { record: emptyRecord(), base: null, key: null },
+    drafts: initialDrafts,
+}));
 
 /** 一份记录的编号；不合法的是 null */
 function idOf(record: unknown): string | null {
     return validateRecord(record).length > 0 ? null : recordId(normalizeRecord(record as FactionRecord));
+}
+
+const EMPTY = canonicalJson(emptyRecord());
+
+/** 这个派系现在算不算草稿：新的改得和空白的不一样；从服务器上打开的改得和那一份不一样 */
+function isDraft(d: Pick<Draft, "record" | "base">): boolean {
+    if (d.base === null) return canonicalJson(d.record) !== EMPTY;
+    return idOf(d.record) !== d.base;
+}
+
+/** 草稿里还没传上去的图，存进浏览器（读成 data: 地址是异步的）；没有草稿在用的图去掉 */
+async function saveArt(drafts: StoredDraft[]): Promise<void> {
+    const old = read<Record<string, string>>(ART_KEY, {});
+    const next: Record<string, string> = {};
+    for (const d of drafts) {
+        const file = d.record.art?.board;
+        if (file === undefined || file in next) continue;
+        if (old[file] !== undefined) {
+            next[file] = old[file];
+            continue;
+        }
+        const blob = artToUpload(file);
+        if (blob === null) continue; // 服务器上有的图不用存
+        next[file] = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result));
+            reader.onerror = () => reject(reader.error);
+            reader.readAsDataURL(blob);
+        }).catch(() => "");
+        if (next[file] === "") delete next[file];
+    }
+    write(ART_KEY, next);
+}
+
+function persist(drafts: StoredDraft[], draft: Draft): void {
+    write(DRAFTS_KEY, drafts);
+    write(CURRENT_KEY, draft.key);
+    void saveArt(drafts);
+}
+
+/** 随便起一个草稿的编号 */
+const newKey = () => `d${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
+
+/**
+ * 换掉表单里的派系，或者照现在的改（和 useState 的 set 一样的用法）。
+ * 改完看一眼：算草稿就存进浏览器（还没有编号的给一个），不算了（改回原样、存到服务器上了）就从草稿里去掉
+ */
+export function setWorkshopDraft(next: Draft | ((d: Draft) => Draft)): void {
+    useWorkshopDraft.setState((s) => {
+        let draft = typeof next === "function" ? next(s.draft) : next;
+        let drafts = s.drafts;
+        if (isDraft(draft)) {
+            const key = draft.key ?? newKey();
+            draft = { ...draft, key };
+            const stored: StoredDraft = { key, record: draft.record, base: draft.base, updatedAt: new Date().toISOString() };
+            drafts = drafts.some((d) => d.key === key) ? drafts.map((d) => (d.key === key ? stored : d)) : [...drafts, stored];
+        } else if (draft.key !== null) {
+            const key = draft.key;
+            drafts = drafts.filter((d) => d.key !== key);
+            draft = { ...draft, key: null };
+        }
+        persist(drafts, draft);
+        return { draft, drafts };
+    });
+}
+
+/** 打开一份草稿接着改 */
+export function openDraft(key: string): void {
+    const d = useWorkshopDraft.getState().drafts.find((x) => x.key === key);
+    if (d !== undefined) setWorkshopDraft({ record: d.record, base: d.base, key: d.key });
+}
+
+/** 删掉几份草稿。表单里正在改的那一份也在里面的话，表单换成空白的 */
+export function deleteDrafts(keys: readonly string[]): void {
+    useWorkshopDraft.setState((s) => {
+        const drafts = s.drafts.filter((d) => !keys.includes(d.key));
+        const draft = s.draft.key !== null && keys.includes(s.draft.key) ? { record: emptyRecord(), base: null, key: null } : s.draft;
+        persist(drafts, draft);
+        return { draft, drafts };
+    });
 }
 
 /**
@@ -38,8 +175,23 @@ export function backToWorkshop(): void {
         const played = start.options.customFactions?.[0];
         const playedId = idOf(played);
         if (playedId !== null && playedId !== idOf(useWorkshopDraft.getState().draft.record)) {
-            setWorkshopDraft({ record: played as unknown as FactionRecord, base: start.workshop.base });
+            setWorkshopDraft({ record: played as unknown as FactionRecord, base: start.workshop.base, key: null });
         }
     }
-    navigate({ name: "workshop" });
+    navigate({ name: "workshop", edit: true });
+}
+
+// ---------- 提示 ----------
+
+/** 派系工坊顶上的一条提示（首页和改派系那一页共用：比如在首页"载入"了修改记录里的一条，到改派系那一页还看得到） */
+export interface WorkshopNotice {
+    text: string;
+    problems?: string[];
+    bad?: boolean;
+}
+
+export const useWorkshopNotice = create<{ notice: WorkshopNotice | null }>(() => ({ notice: null }));
+
+export function setWorkshopNotice(notice: WorkshopNotice | null): void {
+    useWorkshopNotice.setState({ notice });
 }

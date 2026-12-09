@@ -1,0 +1,121 @@
+// 野牛族、熔岩族搬到派系工坊（src/builtinFactions.ts，M7-3）：每个测试用自己的一份内存存档、自己的一个临时贴图文件夹
+import { describe, it, expect, afterAll } from "vitest";
+import { createHash } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { factionDef } from "@aoi/engine/aoi";
+import { BUILTIN_RECORDS, recordId, registerRecord, validateRecord, type FactionRecord } from "@aoi/community";
+import "../src/community.js";
+import { BUILTIN_AUTHOR, BUILTIN_MOVED, moveBuiltinFactions } from "../src/builtinFactions.js";
+import { GameStore } from "../src/rooms/store.js";
+
+const WEBP = Uint8Array.from([..."RIFF"].map((c) => c.charCodeAt(0)).concat([4, 0, 0, 0], [..."WEBP"].map((c) => c.charCodeAt(0)), [9, 9]));
+const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7, 7]);
+const sha = (data: Uint8Array) => createHash("sha256").update(data).digest("hex");
+
+const dirs: string[] = [];
+afterAll(() => { for (const d of dirs) rmSync(d, { recursive: true, force: true }); });
+/** 一个临时的贴图文件夹，里面放 files 写的图 */
+function artDir(files: Record<string, Uint8Array>): string {
+    const dir = mkdtempSync(join(tmpdir(), "aoi-art-"));
+    dirs.push(dir);
+    for (const [name, data] of Object.entries(files)) writeFileSync(join(dir, name), data);
+    return dir;
+}
+
+describe("第一次启动：搬过来", () => {
+    it("两个派系存进存档：收录、作者“内置”、带图、修改记录各一条“新建”", () => {
+        const store = new GameStore(":memory:");
+        const dir = artDir({ "c-bison.webp": WEBP, "c-lava.png": PNG });
+        const report = moveBuiltinFactions(store, [dir]);
+        expect(report.moved).toBe(true);
+        expect(report.notes).toEqual([]);
+        expect(report.factions.map((f) => [f.from, f.name, f.art])).toEqual([
+            ["c-bison", "野牛族", `${sha(WEBP)}.webp`],
+            ["c-lava", "熔岩族", `${sha(PNG)}.png`],
+        ]);
+        const list = store.listFactions();
+        expect(list.map((f) => [f.id, f.author, f.adopted])).toEqual(report.factions.map((f) => [f.id, BUILTIN_AUTHOR, true]));
+        expect(store.getArt(`${sha(WEBP)}.webp`)).toEqual(WEBP);
+        expect(store.getArt(`${sha(PNG)}.png`)).toEqual(PNG);
+        const log = store.listFactionLog(10);
+        expect(log.map((e) => [e.action, e.by, e.name])).toEqual([["create", "内置", "熔岩族"], ["create", "内置", "野牛族"]]);
+        expect(store.getMeta(BUILTIN_MOVED)).not.toBeNull();
+    });
+    it("存进去的记录合法，编号就是内容算出来的；人物位置和代码版一样；登记以后和代码版的数值表一样", () => {
+        const store = new GameStore(":memory:");
+        moveBuiltinFactions(store, [artDir({ "c-bison.webp": WEBP })]);
+        for (const [i, saved] of store.listFactions().entries()) {
+            const record = saved.record as FactionRecord;
+            expect(validateRecord(record)).toEqual([]);
+            expect(recordId(record)).toBe(saved.id);
+            const { from, avatar } = BUILTIN_RECORDS[i];
+            if (record.art !== null) expect(record.art.avatar).toEqual(avatar);
+            const id = registerRecord(record);
+            expect(factionDef(id)).toEqual({ ...factionDef(from), id });
+        }
+    });
+});
+
+describe("以后再启动", () => {
+    it("不再搬：不多存、不多记", () => {
+        const store = new GameStore(":memory:");
+        const dir = artDir({ "c-bison.webp": WEBP, "c-lava.webp": WEBP });
+        moveBuiltinFactions(store, [dir]);
+        const again = moveBuiltinFactions(store, [dir]);
+        expect(again.moved).toBe(false);
+        expect(store.listFactions()).toHaveLength(2);
+        expect(store.listFactionLog(10)).toHaveLength(2);
+    });
+    it("删了以后再启动：不会回来（问题 8）", () => {
+        const store = new GameStore(":memory:");
+        const dir = artDir({ "c-bison.webp": WEBP });
+        const first = moveBuiltinFactions(store, [dir]);
+        for (const f of first.factions) store.deleteFaction(f.id);
+        expect(store.listFactions()).toEqual([]);
+        expect(moveBuiltinFactions(store, [dir]).moved).toBe(false);
+        expect(store.listFactions()).toEqual([]);
+    });
+});
+
+describe("找不到图、图不对", () => {
+    it("照样搬，先不带图；说明里写一句", () => {
+        const store = new GameStore(":memory:");
+        const report = moveBuiltinFactions(store, [artDir({})]);
+        expect(report.factions.map((f) => f.art)).toEqual([null, null]);
+        expect(report.notes).toHaveLength(2);
+        expect(store.listFactions().every((f) => (f.record as FactionRecord).art === null)).toBe(true);
+        expect(store.countArt()).toBe(0);
+    });
+    it("不是图的文件不收", () => {
+        const store = new GameStore(":memory:");
+        const report = moveBuiltinFactions(store, [artDir({ "c-bison.webp": Uint8Array.from([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) })]);
+        expect(report.factions[0].art).toBeNull();
+        expect(report.notes[0]).toContain("不是 webp、png、jpg");
+    });
+    it("几个文件夹按顺序找：第一个没有就找第二个", () => {
+        const store = new GameStore(":memory:");
+        const report = moveBuiltinFactions(store, [artDir({}), artDir({ "c-bison.webp": WEBP, "c-lava.webp": WEBP })]);
+        expect(report.factions.map((f) => f.art)).toEqual([`${sha(WEBP)}.webp`, `${sha(WEBP)}.webp`]);
+        expect(store.countArt()).toBe(1); // 两个用同一张图，只存一份
+    });
+});
+
+describe("搬到一半出错", () => {
+    it("整个撤回，不记“搬过了”，下次再搬", () => {
+        const store = new GameStore(":memory:");
+        const original = store.setFactionAdopted.bind(store);
+        let calls = 0;
+        store.setFactionAdopted = (id, adopted) => {
+            if (++calls === 2) throw new Error("模拟出错");
+            return original(id, adopted);
+        };
+        expect(() => moveBuiltinFactions(store, [artDir({ "c-bison.webp": WEBP })])).toThrow("模拟出错");
+        expect(store.listFactions()).toEqual([]);
+        expect(store.listFactionLog(10)).toEqual([]);
+        expect(store.getMeta(BUILTIN_MOVED)).toBeNull();
+        store.setFactionAdopted = original;
+        expect(moveBuiltinFactions(store, [artDir({})]).factions).toHaveLength(2);
+    });
+});

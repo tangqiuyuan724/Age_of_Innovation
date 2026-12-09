@@ -4,8 +4,7 @@
 // 上面那排"官方基础 / 强化包 / DIY@洛瑞 / DIY@pyc / 官方扩展"（edition.ts）决定：每个组件显示哪个版本、扩展的组件出不出来
 import {
     BOOK_ACTION_COST, BOOK_ACTION_IDS, BONUS_TILE_IDS, COMPETENCY_IDS, DIY_EXPANSION_FACTIONS, FACTION_IDS, FINAL_ROUND_SCORE_IDS, INNOVATION_IDS,
-    PALACE_TILE_IDS, PLANNING_DISPLAYS, PLANNING_IDS, POWER_ACTION_COST, PYC_FACTIONS, ROUND_SCORE_IDS, diyFactionsOf, factionModule, palaceTileIncome,
-    registeredFactions,
+    PALACE_TILE_IDS, PLANNING_DISPLAYS, PLANNING_IDS, POWER_ACTION_COST, PYC_FACTIONS, ROUND_SCORE_IDS, diyFactionsOf, palaceTileIncome,
     type BookActionId, type FactionId, type FactionRules, type OfficialFactionId, type PalaceTileId, type PlanningId, type PowerActionId,
 } from "@aoi/engine/aoi";
 import { assetUrl, bonusArt, bookActionArt, competencyArt, factionArt, palaceArt } from "../../aoi/assets.ts";
@@ -139,17 +138,11 @@ const diyExpansionFactions = expansionFactions.filter((item) => item.versions?.d
 const pycExpansionFactions = expansionFactions.filter((item) => item.versions?.pyc !== undefined);
 
 /**
- * 民间派系：登记过的都列出来（packages/community，启动时登记，见 src/community.ts），只在"民间"这一套里出现。
- * 名字、能力说明是模块自己写的，加上从它的数值算出来的几行；只有一个版本
+ * 民间派系：M7-3 起都来自服务器上派系工坊收录了的（withCustomFactions 往这一组里加）。
+ * 写在代码里的野牛族、熔岩族（c-bison、c-lava）不列了：服务器第一次启动时把它们搬进了派系工坊，列的是搬过去的那两个。
+ * 这里是个空的组，名单拿到以后才有东西（没拿到时这一组没有东西，图鉴就不显示它）
  */
-const communityFactions: CodexItem[] = registeredFactions().map((id) => {
-    const text = factionModule(id)!.text;
-    const lines = factionAbilityLines(id, { playerCount: 4 });
-    return {
-        id, name: text.name, note: text.lines.join("；"), lines, img: assetUrl("factionCommunity", id),
-        ...(text.avatar === undefined ? {} : { focus: text.avatar }),
-    };
-});
+const communityFactions: CodexItem[] = [];
 
 // ---------- 规划板 ----------
 
@@ -331,7 +324,9 @@ export function withCustomFactions(entries: readonly FactionEntry[]): CodexCateg
     const item = (f: FactionEntry): CodexItem => {
         const lines = factionAbilityLines(f.id as FactionId, { playerCount: 4 });
         return {
-            id: f.id, name: f.record.name, lines: [...lines, `${f.author || "有人"}在派系工坊里做的`],
+            id: f.id, name: f.record.name,
+            // 野牛族、熔岩族（作者"内置"）：出自《DIY种族》，原来写在代码里，M7-3 搬进了派系工坊
+            lines: [...lines, f.author === "内置" ? "出自《DIY种族》，原来写在代码里，现在在派系工坊里改" : `${f.author || "有人"}在派系工坊里做的`],
             note: lines.length > 0 ? lines.join("；") : "没有特别的能力", img: assetUrl("factionCommunity", f.id),
             ...(f.record.art !== null ? { focus: f.record.art.avatar } : {}),
         };

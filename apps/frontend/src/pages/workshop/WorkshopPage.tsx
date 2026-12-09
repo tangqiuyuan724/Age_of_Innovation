@@ -16,25 +16,24 @@ import "./workshop.css";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ALL_FACTION_IDS, DISCIPLINES, diyFactionIds, diyFactionsOf, factionDef, type FactionId, type FactionRules, type Json, type OfficialFactionId } from "@aoi/engine/aoi";
 import {
-    BUNDLE_KEYS, BUNDLE_LABEL, CATALOG, OPENING_LIMITS, RECORD_LIMITS, SETUP_VARIANTS, SETUP_VARIANT_LABEL, START_MAX,
-    artKind, catalogItem, defToRecord, defaultParams, emptyRecord, normalizeRecord, recordId, sha256Bytes, validateRecord,
-    type BundleLimits, type ByCountValue, type FactionRecord, type ParamSpec, type ParamValue, type RecordBundle, type SetupVariant,
+    ABILITY_CATEGORIES, BUNDLE_KEYS, BUNDLE_LABEL, CATALOG, OPENING_LIMITS, RECORD_LIMITS, SETUP_VARIANTS, SETUP_VARIANT_LABEL, START_MAX,
+    artKind, catalogItem, categoryOf, defToRecord, defaultParams, emptyRecord, normalizeRecord, recordId, sha256Bytes, validateRecord,
+    type BundleLimits, type ByCountValue, type CategoryKey, type FactionRecord, type ParamSpec, type ParamValue, type RecordBundle, type SetupVariant,
 } from "@aoi/community";
 import { Shell } from "../../app/Shell.tsx";
 import { askName, useProfile } from "../../app/profile.ts";
 import { navigate } from "../../app/router.ts";
 import {
-    artToUpload, artUrl, deleteFaction, keptRegion, fetchLog, fetchLogEntry, keepLocalArt, loadCustomFactions, registerCustom, saveFaction, setAdopted, uploadArt,
+    artToUpload, artUrl, composeBoard, deleteFaction, keepLocalArt, loadCustomFactions, registerCustom, saveFaction, setAdopted, uploadArt,
     useCustomFactions,
-    type FactionEntry, type FactionLogItem,
+    type FactionEntry,
 } from "../../aoi/customFactions.ts";
 import { factionAbilityLines } from "../../aoi/describe.ts";
 import { DISCIPLINE_NAME, factionName } from "../../aoi/labels.ts";
 import { startLocalGame } from "../../aoi/localGame.ts";
 import { FactionToken } from "../../aoi/pieces.tsx";
-import { shortTime } from "../games/data.ts";
 import { CropBox } from "./CropBox.tsx";
-import { setWorkshopDraft, useWorkshopDraft, type Draft } from "./draft.ts";
+import { setWorkshopDraft, setWorkshopNotice, useWorkshopDraft, useWorkshopNotice, type Draft } from "./draft.ts";
 import { exportFaction, importFaction } from "./exchange.ts";
 import { clearSelfCheck, startSelfCheck, stopSelfCheck, useSelfCheck } from "./selfCheck.ts";
 
@@ -50,7 +49,6 @@ const VERSIONS: { id: string; name: string; rules: FactionRules }[] = [
 /** 能复制的官方派系（蜻蜓人、未来人的能力和自己的专属板块绑在一起，清单里没有，复制不了） */
 const COPYABLE: OfficialFactionId[] = ALL_FACTION_IDS.filter((id) => defToRecord(factionDef(id), "x") !== null);
 
-const ACTION_NAME: Record<FactionLogItem["action"], string> = { create: "新建", edit: "改了", adopt: "收录", unadopt: "取消收录", delete: "删除" };
 
 // ---------- 表单里的小零件 ----------
 
@@ -308,21 +306,22 @@ export function WorkshopPage() {
     // 草稿放在页面外面（draft.ts）：去试玩再回来，填到一半的内容还在
     const draft = useWorkshopDraft((s) => s.draft);
     const setDraft = setWorkshopDraft;
-    const [log, setLog] = useState<FactionLogItem[]>([]);
-    const [notice, setNotice] = useState<{ text: string; problems?: string[]; bad?: boolean } | null>(null);
+    // 顶上的提示放在页面外面（draft.ts）：首页"载入"了修改记录里的一条，到这里还看得到
+    const notice = useWorkshopNotice((s) => s.notice);
+    const setNotice = setWorkshopNotice;
     const [busy, setBusy] = useState(false);
     const [confirmDelete, setConfirmDelete] = useState(false);
     const [copyFrom, setCopyFrom] = useState<OfficialFactionId>(COPYABLE[0]);
     const [copyVersion, setCopyVersion] = useState("diy");
     /** 正在裁的原图（浏览器里的临时地址）；没在裁是 null */
     const [cropSrc, setCropSrc] = useState<string | null>(null);
+    /** "添加一项能力"里点开的是哪一类；都没点开是 null */
+    const [addCategory, setAddCategory] = useState<CategoryKey | null>(null);
     const check = useSelfCheck();
 
-    /** 重新拿名单和修改记录 */
+    /** 重新拿名单 */
     const reload = async () => {
         await loadCustomFactions();
-        const reply = await fetchLog();
-        if (reply.ok) setLog(reply.data.entries);
     };
     useEffect(() => { void reload(); }, []);
 
@@ -351,18 +350,24 @@ export function WorkshopPage() {
     const changed = draft.base === null || ready === null || ready.id !== draft.base;
     /** 刚选的图（还没保存）用浏览器里那一份，别的从服务器拿 */
     const boardUrl = record.art === null ? null : artUrl(record.art.board);
-    /** 预览里那张图的原始尺寸（加载完才知道），用来算玩家板上留下哪一块 */
-    const [boardSize, setBoardSize] = useState<{ url: string; w: number; h: number } | null>(null);
-    const kept = boardUrl !== null && boardSize?.url === boardUrl ? keptRegion(boardSize.w, boardSize.h) : null;
-    /** 长宽比和派系板差得多（两边或上下也要裁）时多提醒一句 */
-    const sidesCut = kept !== null && (kept.x0 > 0.01 || kept.y1 < 0.99);
+    /** 预览的派系板：照"图 + 名字"现画的那张（和桌面、图鉴上的一样，左上角名字栏）；还没画好时先用原图 */
+    const [composed, setComposed] = useState<{ key: string; url: string } | null>(null);
+    const composeKey = boardUrl === null ? null : `${boardUrl}\n${record.name}`;
+    useEffect(() => {
+        if (boardUrl === null || composeKey === null) return;
+        let live = true;
+        composeBoard(boardUrl, record.name).then((url) => { if (live) setComposed({ key: composeKey, url }); }, () => undefined);
+        return () => { live = false; };
+    }, [boardUrl, record.name, composeKey]);
+    const shownBoard = composed !== null && composed.key === composeKey ? composed.url : boardUrl;
 
     const edit = (patch: Partial<FactionRecord>) => {
         setDraft((d) => ({ ...d, record: { ...d.record, ...patch } }));
         setConfirmDelete(false);
     };
-    const open = (next: Draft, text?: string) => {
-        setDraft(next);
+    /** 表单换成别的派系。key 不写：算一份新的草稿（原来那一份草稿留着，首页还看得到） */
+    const open = (next: Omit<Draft, "key"> & { key?: string | null }, text?: string) => {
+        setDraft({ key: null, ...next });
         setConfirmDelete(false);
         setNotice(text === undefined ? null : { text });
     };
@@ -435,7 +440,8 @@ export function WorkshopPage() {
         const reply = await saveFaction(toSave, nickname, draft.base ?? undefined);
         setBusy(false);
         if (!reply.ok) return setNotice({ text: `没存上：${reply.message}`, problems: reply.problems, bad: true });
-        open({ record: reply.data.record, base: reply.data.id }, `存好了：${reply.data.record.name}。${reply.data.adopted ? "它是收录的，开局设置的“民间”一栏里有它" : "它还没收录：开局设置里打开“民间派系”，在“未收录”一栏勾上就能用"}`);
+        // 带着草稿的编号：存好了就不算草稿了，从草稿里去掉
+        open({ record: reply.data.record, base: reply.data.id, key: draft.key }, `存好了：${reply.data.record.name}。${reply.data.adopted ? "它是收录的，开局设置的“民间”一栏里有它" : "它还没收录：开局设置里打开“民间派系”，在“未收录”一栏勾上就能用"}`);
         void reload();
     };
 
@@ -467,7 +473,7 @@ export function WorkshopPage() {
     const exportIt = async () => {
         if (ready === null) return;
         const warning = await exportFaction(ready.record);
-        setNotice(warning === null ? { text: `导出了“${ready.record.name}”：下载的 .json 文件里有记录和派系板图。右下“新的派系”里点“从文件导入”能载回来` } : { text: warning, bad: true });
+        setNotice(warning === null ? { text: `导出了“${ready.record.name}”：下载的 .json 文件里有记录和派系板图。右边“新的派系”里点“从文件导入”能载回来` } : { text: warning, bad: true });
     };
     const importIt = async (file: File | undefined) => {
         if (file === undefined) return;
@@ -495,23 +501,9 @@ export function WorkshopPage() {
         const reply = await deleteFaction(saved.id, nickname);
         setBusy(false);
         if (!reply.ok) return setNotice({ text: `没删掉：${reply.message}`, bad: true });
-        open({ record: emptyRecord(), base: null }, `删掉了“${factionName(saved.id as FactionId)}”（连以前的各版一共 ${reply.data.records} 份）。想找回来：右下修改记录里那条“删除”，点“载入”再保存`);
+        open({ record: emptyRecord(), base: null, key: draft.key }, `删掉了“${factionName(saved.id as FactionId)}”（连以前的各版一共 ${reply.data.records} 份）。想找回来：点“修改记录”，那条“删除”点“载入”再保存`);
         void reload();
-    };
-
-    /** 从修改记录里把当时的内容载回表单。保存时它换下的是这个派系现在最新的那一份（顺着"改了"的记录往后找）；那个派系已经不在了就算新建 */
-    const loadFromLog = async (item: FactionLogItem) => {
-        const reply = await fetchLogEntry(item.seq);
-        if (!reply.ok || reply.data.record === undefined) return setNotice({ text: `读不到这一条：${reply.ok ? "它没有带内容" : reply.message}`, bad: true });
-        let current: string | null = item.action === "edit" || item.action === "create" ? item.factionId : null;
-        for (let i = 0; i < 100 && current !== null && !entries.some((f) => f.id === current); i++) {
-            current = log.find((e) => e.action === "edit" && e.previous === current)?.factionId ?? null;
-        }
-        const when = `${shortTime(item.at)} ${item.by || "有人"}${ACTION_NAME[item.action]}的“${item.name}”`;
-        open(
-            { record: reply.data.record, base: current },
-            current === null ? `载入了 ${when}。这个派系现在不在名单里，点保存就把它存回来` : `载入了 ${when}。点保存，就用这一版换下现在的`,
-        );
+        navigate({ name: "workshop" });
     };
 
     const usedItems = record.abilities.map((a) => a.item);
@@ -520,20 +512,15 @@ export function WorkshopPage() {
 
     return (
         <Shell wide>
-            <header className="page-head">
-                <span className="ui-kicker">自己做派系</span>
-                <h1>派系工坊</h1>
-                <p className="muted">
-                    把官方派系用过的能力拼成一个新派系，或者复制一个官方派系来改数值。
-                    {tryOnly ? "做好了点“试玩”开一局看看效果。" : (
-                        <>做好的存在服务器上，开局设置里打开“民间派系”就能用。能进这个网站的人都能在这里新建、修改、删除，每一次改动都记在右下的修改记录里。</>
-                    )}
-                </p>
+            <header className="page-head ws-edit-head">
+                <button type="button" className="ui-btn ui-btn-sm ui-btn-quiet ws-back" onClick={() => navigate({ name: "workshop" })}>← 派系工坊首页</button>
+                <span className="ui-kicker">派系工坊</span>
+                <h1>{draft.base === null ? "新的派系" : "改一个派系"}</h1>
             </header>
             {tryOnly && (
                 <p className="ui-notice" role="status">
                     现在只能试玩：保存、收录、删除先关掉了。填好以后点“试玩”，开一局本地试玩看看效果。
-                    这里填的内容不会存到服务器上，只留在这个网页里，刷新页面就没了。
+                    这里填的内容不会存到服务器上，作为草稿留在这个浏览器里，在派系工坊首页的“草稿”一栏能找到。
                 </p>
             )}
             {loaded && listError !== null && (
@@ -546,7 +533,7 @@ export function WorkshopPage() {
                 <section className="ui-panel ui-pad ws-bar">
                     <div className="ws-bar-title">
                         <h2 className="panel-heading">{saved !== undefined ? (changed ? `在改：${saved.record.name}` : saved.record.name) : tryOnly ? "新的派系" : "新的派系（还没保存）"}</h2>
-                        <small className="muted">{saved !== undefined && !changed ? `${saved.adopted ? "收录" : "未收录"} · ${saved.author || "没留名字"}存的` : saved !== undefined ? "有改动还没保存；保存以后换下原来那一份" : tryOnly ? "只能试玩，不会存到服务器上" : "保存以后出现在右下的名单里"}</small>
+                        <small className="muted">{saved !== undefined && !changed ? `${saved.adopted ? "收录" : "未收录"} · ${saved.author || "没留名字"}存的` : saved !== undefined ? "有改动还没保存；保存以后换下原来那一份" : tryOnly ? "只能试玩，不会存到服务器上；草稿留在这个浏览器里" : "还没保存：草稿留在这个浏览器里，保存以后出现在派系工坊首页"}</small>
                     </div>
                     <div className="ws-bar-buttons">
                         <button type="button" className="ui-btn ui-btn-primary" disabled={ready === null || busy || !changed || !writable} title={tryOnly ? TRY_ONLY_TITLE : undefined} onClick={() => void save()}>{changed ? "保存" : "已保存"}</button>
@@ -643,46 +630,71 @@ export function WorkshopPage() {
 
                         <section className="ui-panel ui-pad">
                             <h3 className="ui-kicker">能力（{record.abilities.length}）</h3>
-                            {record.abilities.map((ability, index) => {
-                                const item = catalogItem(ability.item);
+                            {/* 选了的能力按分类排（什么时候生效：收入时、组成城市、pass……），一类一个小标题 */}
+                            {ABILITY_CATEGORIES.map((category) => {
+                                const here = record.abilities.map((ability, index) => ({ ability, index })).filter(({ ability }) => categoryOf({ key: ability.item }) === category.key);
+                                if (here.length === 0) return null;
                                 return (
-                                    <div key={ability.item} className="ws-ability">
-                                        <header>
-                                            <b>{item?.label ?? `清单里没有的一项：${ability.item}`}</b>
-                                            {item !== undefined && <small className="muted">出自{item.from}</small>}
-                                            <button type="button" className="ui-btn ui-btn-sm ui-btn-quiet" onClick={() => edit({ abilities: record.abilities.filter((_, i) => i !== index) })}>去掉</button>
-                                        </header>
-                                        {item !== undefined && layoutOf(item.params).map((part, k) => {
-                                            if (part.kind === "table") {
-                                                return <BundleTable key={k} rows={part.rows} params={ability.params} onChange={(key, v) => setAbility(index, key, v)} />;
-                                            }
-                                            if (part.kind === "ints") {
-                                                return (
-                                                    <div key={k} className="ws-nums">
-                                                        {part.specs.map((spec) => <Param key={spec.key} spec={spec} value={ability.params[spec.key]} onChange={(v) => setAbility(index, spec.key, v)} />)}
-                                                    </div>
-                                                );
-                                            }
-                                            return <Param key={k} spec={part.spec} value={ability.params[part.spec.key]} onChange={(v) => setAbility(index, part.spec.key, v)} />;
+                                    <div key={category.key} className="ws-category">
+                                        <h4 className="ws-category-title">{category.label}</h4>
+                                        {here.map(({ ability, index }) => {
+                                            const item = catalogItem(ability.item);
+                                            return (
+                                                <div key={ability.item} className="ws-ability">
+                                                    <header>
+                                                        <b>{item?.label ?? `清单里没有的一项：${ability.item}`}</b>
+                                                        {item !== undefined && <small className="muted">出自{item.from}</small>}
+                                                        <button type="button" className="ui-btn ui-btn-sm ui-btn-quiet" onClick={() => edit({ abilities: record.abilities.filter((_, i) => i !== index) })}>去掉</button>
+                                                    </header>
+                                                    {item !== undefined && layoutOf(item.params).map((part, k) => {
+                                                        if (part.kind === "table") {
+                                                            return <BundleTable key={k} rows={part.rows} params={ability.params} onChange={(key, v) => setAbility(index, key, v)} />;
+                                                        }
+                                                        if (part.kind === "ints") {
+                                                            return (
+                                                                <div key={k} className="ws-nums">
+                                                                    {part.specs.map((spec) => <Param key={spec.key} spec={spec} value={ability.params[spec.key]} onChange={(v) => setAbility(index, spec.key, v)} />)}
+                                                                </div>
+                                                            );
+                                                        }
+                                                        return <Param key={k} spec={part.spec} value={ability.params[part.spec.key]} onChange={(v) => setAbility(index, part.spec.key, v)} />;
+                                                    })}
+                                                </div>
+                                            );
                                         })}
                                     </div>
                                 );
                             })}
-                            <label className="field">
-                                <span>添加一项能力</span>
-                                <select
-                                    className="field-input ws-fill" value=""
-                                    onChange={(e) => {
-                                        const item = catalogItem(e.target.value);
-                                        if (item !== undefined) edit({ abilities: [...record.abilities, { item: item.key, params: defaultParams(item) }] });
-                                    }}
-                                >
-                                    <option value="">选一项…</option>
-                                    {CATALOG.filter((item) => !usedItems.includes(item.key)).map((item) => (
-                                        <option key={item.key} value={item.key}>{item.group === "opening" ? "开局：" : ""}{item.label}（{item.from}）</option>
-                                    ))}
-                                </select>
-                            </label>
+                            {/* 添加：先点一类，下面列出这一类里还没选的几项，点一项加上 */}
+                            <div className="ws-add">
+                                <span className="ws-add-title">添加一项能力：先选什么时候生效</span>
+                                <div className="ws-add-categories">
+                                    {ABILITY_CATEGORIES.map((category) => {
+                                        const left = CATALOG.filter((item) => categoryOf(item) === category.key && !usedItems.includes(item.key)).length;
+                                        return (
+                                            <button
+                                                key={category.key} type="button" disabled={left === 0}
+                                                className={`ui-btn ui-btn-sm ws-add-category${addCategory === category.key ? " is-on" : ""}`}
+                                                onClick={() => setAddCategory(addCategory === category.key ? null : category.key)}
+                                            >
+                                                {category.label}<small>{left}</small>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                                {addCategory !== null && (
+                                    <ul className="ws-add-items">
+                                        {CATALOG.filter((item) => categoryOf(item) === addCategory && !usedItems.includes(item.key)).map((item) => (
+                                            <li key={item.key}>
+                                                <button type="button" onClick={() => edit({ abilities: [...record.abilities, { item: item.key, params: defaultParams(item) }] })}>
+                                                    <b>{item.label}</b>
+                                                    <small className="muted">出自{item.from}</small>
+                                                </button>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                            </div>
                         </section>
                     </div>
 
@@ -703,34 +715,13 @@ export function WorkshopPage() {
                                         {boardUrl !== null ? (
                                             <>
                                                 <div className="ws-board">
-                                                    <img
-                                                        src={boardUrl} alt={`${record.name}的派系板`} onClick={pickAvatar} title="点一下人物的脸，头像就裁那一块"
-                                                        onLoad={(e) => setBoardSize({ url: boardUrl, w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
-                                                    />
-                                                    {/* 玩家板上留下的那一块：框外面压暗 */}
-                                                    {kept !== null && (
-                                                        <b className="ws-kept" aria-hidden style={{
-                                                            left: `${kept.x0 * 100}%`, top: `${kept.y0 * 100}%`, width: `${(kept.x1 - kept.x0) * 100}%`, height: `${(kept.y1 - kept.y0) * 100}%`,
-                                                        }} />
-                                                    )}
+                                                    <img src={shownBoard ?? boardUrl} alt={`${record.name}的派系板`} onClick={pickAvatar} title="点一下人物的脸，头像就裁那一块" />
                                                     <i style={{ left: `${record.art!.avatar.x * 100}%`, top: `${record.art!.avatar.y * 100}%` }} aria-hidden />
                                                 </div>
-                                                {kept !== null && boardSize !== null && (
-                                                    <>
-                                                        <p className="muted ws-hint">
-                                                            压暗的部分在玩家板上看不到：最上面一条要露出印着的初始资源
-                                                            {sidesCut && "；这张图的长宽比和派系板（约 3 : 2）不一样，多出来的" + (kept.x0 > 0.01 ? "两边" : "上下") + "也裁掉了"}。
-                                                            头像不受影响，从整张图上取。
-                                                        </p>
-                                                        <h4>玩家板上的样子</h4>
-                                                        <div className="ws-cropped" style={{ aspectRatio: `${(kept.x1 - kept.x0) * boardSize.w} / ${(kept.y1 - kept.y0) * boardSize.h}` }}>
-                                                            <img src={boardUrl} alt="" draggable={false} style={{
-                                                                width: `${100 / (kept.x1 - kept.x0)}%`, height: `${100 / (kept.y1 - kept.y0)}%`,
-                                                                left: `${(-kept.x0 / (kept.x1 - kept.x0)) * 100}%`, top: `${(-kept.y0 / (kept.y1 - kept.y0)) * 100}%`,
-                                                            }} />
-                                                        </div>
-                                                    </>
-                                                )}
+                                                <p className="muted ws-hint">
+                                                    桌面、图鉴上就是这个样子：左上角一条名字栏写派系的名字（改名字跟着变）；名字栏右边空着，玩家板上露出印着的初始资源。
+                                                    长宽比和派系板（约 3 : 2）不一样的图，多出来的两边或上下从中间裁掉。传上去的原图不改。
+                                                </p>
                                             </>
                                         ) : <p className="muted ws-hint">没有派系板图，桌面上会用一张写着名字的占位图。</p>}
                                         <h4>能力说明（照数值自动生成，按 4 人局写）</h4>
@@ -761,48 +752,6 @@ export function WorkshopPage() {
                                 </label>
                             </section>
 
-                            {/* 只能试玩、服务器上也没有存过的派系和记录时，这两栏是空的，不显示 */}
-                            {!(tryOnly && entries.length === 0 && log.length === 0) && (<>
-                            <section className="ui-panel ui-pad">
-                                <h2 className="panel-heading">服务器上的派系（{entries.length}）</h2>
-                                {entries.length === 0 ? <p className="muted">{loaded ? "还没有人存过派系" : "正在拿名单…"}</p> : (
-                                    <ul className="ws-list">
-                                        {entries.map((f) => (
-                                            <li key={f.id}>
-                                                <button type="button" className={f.id === draft.base ? "ws-entry on" : "ws-entry"} onClick={() => open({ record: f.record, base: f.id })}>
-                                                    <FactionToken faction={f.id} name={f.record.name} color="#8fb3c9" size={30} />
-                                                    <span className="ws-entry-name">
-                                                        <b>{f.record.name}</b>
-                                                        <small>{f.author || "没留名字"} · {shortTime(f.createdAt)}</small>
-                                                    </span>
-                                                    <span className={f.adopted ? "ui-tag ui-tag-gold" : "ui-tag"}>{f.adopted ? "收录" : "未收录"}</span>
-                                                </button>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                )}
-                            </section>
-
-                            <section className="ui-panel ui-pad">
-                                <h2 className="panel-heading">修改记录</h2>
-                                {log.length === 0 ? <p className="muted">还没有记录</p> : (
-                                    <ol className="ws-log">
-                                        {log.map((e) => (
-                                            <li key={e.seq}>
-                                                <span className="ws-log-text">
-                                                    <small>{shortTime(e.at)}</small>
-                                                    <span><b>{e.by || "有人"}</b> {ACTION_NAME[e.action]} <b>{e.name}</b></span>
-                                                </span>
-                                                {(e.action === "create" || e.action === "edit" || e.action === "delete") && (
-                                                    <button type="button" className="ui-btn ui-btn-sm ui-btn-quiet" title="把当时的内容载回左边的表单，再点保存就恢复成这一版" onClick={() => void loadFromLog(e)}>载入</button>
-                                                )}
-                                            </li>
-                                        ))}
-                                    </ol>
-                                )}
-                                <p className="muted ws-hint">“谁”是他在这个网站上起的名字，没有账户，只能当参考。</p>
-                            </section>
-                            </>)}
                         </aside>
                     </div>
                 </div>

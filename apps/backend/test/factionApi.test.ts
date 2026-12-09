@@ -163,6 +163,9 @@ describe("自制派系接口：换版、收录、删除", () => {
         expect(v2).not.toBe(v1);
         const list = (await call("GET", "/factions")).data as unknown as FactionList;
         expect(list.factions.map((f) => [f.id, f.adopted])).toEqual([[v2, true]]);
+        // 名单里带着第一版的作者和时间（派系工坊首页写"作者、创建时间"用），时间是 ISO 格式
+        const first = (await call("GET", `/factions/${v1}`)).data as unknown as FactionEntry;
+        expect(list.factions[0].first).toEqual({ author: first.author, createdAt: first.createdAt });
         expect((await call("GET", `/factions/${v1}`)).data).toMatchObject({ id: v1, supersededBy: v2 });
     });
     it("收录、取消收录；没有这个派系 404；没写清楚 400", async () => {

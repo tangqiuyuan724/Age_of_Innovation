@@ -50,6 +50,8 @@ export interface FactionEntry {
     adopted: boolean;
     /** 存进来的时间，ISO 格式（UTC，带 Z） */
     createdAt: string;
+    /** 第一版（改过的派系一路往前找到最早那一份）的作者和时间（ISO）。只有名单里有；没改过的就是它自己的 */
+    first?: { author: string; createdAt: string };
     /** 被哪一份换下来了；名单里的都是最新的，没有这一项 */
     supersededBy?: string;
 }
@@ -98,6 +100,7 @@ function entry(f: SavedFaction): FactionEntry {
     return {
         id: f.id, record: f.record as FactionRecord, author: f.author, adopted: f.adopted,
         createdAt: iso(f.createdAt),
+        ...(f.first !== undefined ? { first: { author: f.first.author, createdAt: iso(f.first.createdAt) } } : {}),
         ...(f.supersededBy !== null ? { supersededBy: f.supersededBy } : {}),
     };
 }

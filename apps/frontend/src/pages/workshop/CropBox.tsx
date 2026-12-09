@@ -102,7 +102,7 @@ export function CropBox({ src, onDone, onCancel, onFail }: { src: string; onDone
     const pct = (n: number, of: number) => `${(n / of) * 100}%`;
     return (
         <div className="ws-crop">
-            <p className="muted ws-hint">拖着框挪位置，拉四个角改大小。框里就是派系板；最上面那一条（斜线）在玩家板上看不到，要露出印着的初始资源。</p>
+            <p className="muted ws-hint">拖着框挪位置，拉四个角改大小。框里就是派系板；最上面那一条（斜线）用不上：左边会画上名字栏，右边空着露出玩家板上印的初始资源。</p>
             <div className="ws-crop-stage" onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
                 <img
                     ref={imgRef} src={src} alt="要裁的图" draggable={false} onError={onFail}

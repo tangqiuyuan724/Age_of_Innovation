@@ -5,7 +5,7 @@ import {
     type Applied, type FactionId, type GameState, type Move, type Seat, type StructureType,
 } from "@aoi/engine/aoi";
 import {
-    CATALOG, CODE_BRICKS, OFFICIAL_POWER, SETUP_VARIANTS, assemble, defToRecord, defaultParams, emptyRecord, recordId, recordToModule, registerRecord,
+    ABILITY_CATEGORIES, CATALOG, CODE_BRICKS, OFFICIAL_POWER, SETUP_VARIANTS, assemble, categoryOf, defToRecord, defaultParams, emptyRecord, recordId, recordToModule, registerRecord,
     sha256, validateRecord,
     type FactionRecord, type ModulePart,
 } from "../src/index.ts";
@@ -22,6 +22,12 @@ describe("清单和代码对得上", () => {
     it("清单里每一项 code 积木都有代码，代码也都在清单里", () => {
         const code = CATALOG.filter((i) => i.kind === "code").map((i) => i.key).sort();
         expect(Object.keys(CODE_BRICKS).sort()).toEqual(code);
+    });
+    it("清单里每一项都归了类（派系工坊按分类列）；每一类至少有一项", () => {
+        const keys = new Set(ABILITY_CATEGORIES.map((c) => c.key));
+        for (const item of CATALOG) expect(keys.has(categoryOf(item)), item.key).toBe(true);
+        expect(CATALOG.filter((i) => categoryOf(i) === "action" && !["special", "powerAction", "powerActionCoins", "scienceBonusAction", "bookAction", "occupiedActions", "toolBridge"].includes(i.key))).toEqual([]);
+        for (const c of ABILITY_CATEGORIES) expect(CATALOG.some((i) => categoryOf(i) === c.key), c.key).toBe(true);
     });
     it("清单里的名字不重复", () => {
         expect(new Set(CATALOG.map((i) => i.key)).size).toBe(CATALOG.length);

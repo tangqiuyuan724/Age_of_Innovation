@@ -12,6 +12,7 @@ import { HomePage } from "./pages/HomePage.tsx";
 import { LocalPage } from "./pages/LocalPage.tsx";
 import { RoomPage } from "./pages/RoomPage.tsx";
 import { RulesPage } from "./pages/rules/RulesPage.tsx";
+import { WorkshopHome } from "./pages/workshop/WorkshopHome.tsx";
 import { WorkshopPage } from "./pages/workshop/WorkshopPage.tsx";
 
 /** 网址 # 后面是哪一页就显示哪一页（见 app/router.ts） */
@@ -42,7 +43,7 @@ export function App() {
         case "local": return <LocalPage />;
         case "codex": return <CodexPage category={route.category} item={route.item} />;
         case "rules": return <RulesPage book={route.book} page={route.page} />;
-        case "workshop": return <WorkshopPage />;
+        case "workshop": return route.edit === true ? <WorkshopPage /> : <WorkshopHome />;
         case "bp": return <BpPage />;
         case "preview": return <AoiPreview />;
         case "games": return <GamesPage />;

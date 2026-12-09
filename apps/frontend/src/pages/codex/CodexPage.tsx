@@ -2,6 +2,7 @@ import "./codex.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Shell } from "../../app/Shell.tsx";
 import { href, navigate } from "../../app/router.ts";
+import { useMissingAssets } from "../../aoi/assets.ts";
 import { loadCustomFactions, useCustomFactions } from "../../aoi/customFactions.ts";
 import { categoriesOf, groupsOf, itemsOf, viewOf, withCustomFactions, type CodexCategory, type CodexItem } from "./data.ts";
 import { EDITIONS, setCodexEdition, useCodexEdition, type CodexEdition } from "./edition.ts";
@@ -17,7 +18,9 @@ export function CodexPage({ category, item }: { category: string | null; item: s
     const entries = useCustomFactions((s) => s.entries);
     const loaded = useCustomFactions((s) => s.loaded);
     useEffect(() => { if (!loaded) void loadCustomFactions(); }, [loaded]);
-    const all = useMemo(() => withCustomFactions(entries), [entries]);
+    // 自制派系的派系板是现画的（customFactions.ts 的 composeBoard），画好以后 swapped 会变：重新拿一遍图的地址
+    const swapped = useMissingAssets((s) => s.swapped);
+    const all = useMemo(() => (swapped >= 0 ? withCustomFactions(entries) : []), [entries, swapped]);
     const categories = categoriesOf(edition, all);
     const current = categories.find((c) => c.id === category) ?? categories[0];
     const [query, setQuery] = useState("");

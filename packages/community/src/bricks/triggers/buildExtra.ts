@@ -53,7 +53,11 @@ export const buildExtra: Brick = (p: Params) => {
         ...(choice ? { decisions: {
             [CHOOSE]: {
                 title: `${whenText}${typeText}：两样里挑一样`,
-                choices: () => [{ value: 0, label: describeEffect(first) }, { value: 1, label: describeEffect(second) }],
+                // 选项带上是哪一格触发的：界面在地图上描亮框，按钮前面写上格子的名字
+                choices: (_state: GameState, _seat: Seat, d: { data?: Json }) => {
+                    const hex = (d.data as { hex?: string } | undefined)?.hex;
+                    return [{ value: 0, label: describeEffect(first) }, { value: 1, label: describeEffect(second) }].map((c) => (hex === undefined ? c : { ...c, hex }));
+                },
                 apply: (state: GameState, seat: Seat, d: { id: string }, value: Json) => give(state, seat, value === 1 ? second : first, d.id),
             },
         } } : {}),

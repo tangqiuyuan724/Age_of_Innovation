@@ -108,6 +108,19 @@ describe("GameStore：自制派系（M7-2）", () => {
         expect(store.countFactions()).toBe(1);
         expect(store.getFaction("u-a")!.author).toBe("Alice");
     });
+    it("名单里带着第一版的作者和时间：改了几次也是最早那一份的；改回原来的内容（绕了一圈）也不会转不出来", () => {
+        const store = new GameStore(":memory:");
+        store.saveFaction("u-a1", rec("甲"), "Alice");
+        store.saveFaction("u-a2", rec("甲改"), "Bob", "u-a1");
+        store.saveFaction("u-a3", rec("甲再改"), "Carol", "u-a2");
+        store.saveFaction("u-b", rec("乙"), "Dave");
+        const list = store.listFactions();
+        expect(list.map((f) => [f.id, f.author, f.first?.author])).toEqual([["u-a3", "Carol", "Alice"], ["u-b", "Dave", "Dave"]]);
+        expect(list[0].first!.createdAt).toBe(store.getFaction("u-a1")!.createdAt);
+        // 绕回 u-a1：它被 u-a2 换下过、又换下了 u-a3，一路往前找不会转圈
+        store.saveFaction("u-a1", rec("甲"), "Alice", "u-a3");
+        expect(store.listFactions().map((f) => [f.id, typeof f.first?.author])).toEqual([["u-a1", "string"], ["u-b", "string"]]);
+    });
     it("改一个派系：存成新的一份，旧的从名单里换下来但还读得到；收录的状态跟着新的走", () => {
         const store = new GameStore(":memory:");
         store.saveFaction("u-a1", rec("甲"), "Alice");
@@ -194,5 +207,35 @@ describe("GameStore：自制派系（M7-2）", () => {
         store.logFaction({ action: "create", by: "Alice", factionId: "u-a", name: "甲", record: rec("甲") });
         store.deleteFaction("u-a");
         expect(store.listFactionLog(10)).toHaveLength(1);
+    });
+});
+
+describe("GameStore：做过了没有（meta，M7-3）", () => {
+    const rec = (name: string) => ({ v: 1, name, art: null });
+    it("读、写、改", () => {
+        const store = new GameStore(":memory:");
+        expect(store.getMeta("x")).toBeNull();
+        store.setMeta("x", "1");
+        expect(store.getMeta("x")).toBe("1");
+        store.setMeta("x", "2");
+        expect(store.getMeta("x")).toBe("2");
+    });
+    it("transaction 里套着存派系（saveFaction 自己也开事务）：一起做成；中途出错一起撤回", () => {
+        const store = new GameStore(":memory:");
+        store.transaction(() => {
+            store.saveFaction("u-a", rec("甲"), "Alice");
+            store.setMeta("done", "yes");
+        });
+        expect(store.listFactions()).toHaveLength(1);
+        expect(() => store.transaction(() => {
+            store.saveFaction("u-b", rec("乙"), "Bob");
+            store.setMeta("done", "again");
+            throw new Error("中途出错");
+        })).toThrow("中途出错");
+        expect(store.listFactions().map((f) => f.id)).toEqual(["u-a"]);
+        expect(store.getMeta("done")).toBe("yes");
+        // 出错以后还能接着用
+        store.saveFaction("u-c", rec("丙"), "Carol");
+        expect(store.listFactions()).toHaveLength(2);
     });
 });

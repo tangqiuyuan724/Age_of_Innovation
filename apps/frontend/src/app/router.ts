@@ -9,7 +9,8 @@
 //   #/codex/palace/7           组件图鉴：宫殿板块，打开 #7 的大图
 //   #/rules                    规则速查（默认第一本：基础规则）
 //   #/rules/future-past-zh/3   规则速查：扩展规则中文版，翻到第 3 页
-//   #/workshop                 派系工坊（自己做派系）
+//   #/workshop                 派系工坊首页：服务器上的派系、这个浏览器里的草稿（12-10）
+//   #/workshop/edit            派系工坊：改一个派系（新增、点开一个派系都到这里）
 //   #/bp                       BP 模拟器（来自 @月海，iframe 打开 game-assets/bp-simulator.html）
 //   #/preview                  界面预览（假数据）
 //   #/games                    历史对局（管理页，不在导航栏上；要管理密钥才能看到数据）
@@ -26,7 +27,7 @@ export type Route =
     | { name: "local" }
     | { name: "codex"; category: string | null; item: string | null }
     | { name: "rules"; book: string | null; page: number | null }
-    | { name: "workshop" }
+    | { name: "workshop"; edit?: boolean }
     | { name: "bp" }
     | { name: "preview" }
     | { name: "games" }
@@ -48,7 +49,7 @@ export function parseRoute(hash: string): Route {
         case "local": return { name: "local" };
         case "codex": return { name: "codex", category: a ?? null, item: b ?? null };
         case "rules": return { name: "rules", book: a ?? null, page: b && /^\d+$/.test(b) ? Number(b) : null };
-        case "workshop": return { name: "workshop" };
+        case "workshop": return a === "edit" ? { name: "workshop", edit: true } : { name: "workshop" };
         case "bp": return { name: "bp" };
         case "preview": return { name: "preview" };
         case "games": return a ? { name: "replay", code: a.toUpperCase() } : { name: "games" };
@@ -65,7 +66,7 @@ export function href(route: Route): string {
         case "local": return "#/local";
         case "codex": return "#/codex" + (route.category ? `/${route.category}` + (route.item ? `/${encodeURIComponent(route.item)}` : "") : "");
         case "rules": return "#/rules" + (route.book ? `/${route.book}` + (route.page ? `/${route.page}` : "") : "");
-        case "workshop": return "#/workshop";
+        case "workshop": return route.edit === true ? "#/workshop/edit" : "#/workshop";
         case "bp": return "#/bp";
         case "preview": return "#/preview";
         case "games": return "#/games";
