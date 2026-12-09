@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import { ColyseusTestServer, boot } from "@colyseus/testing";
-import { ALL_FACTION_IDS, clearFactions, factionModule, getLegalMoves, isSetupPlacement, type GameState, type Move, type OfficialFactionId, type Seat } from "@aoi/engine/aoi";
+import { ALL_FACTION_IDS, clearFactions, diyFactionsOf, factionModule, getLegalMoves, isSetupPlacement, type GameState, type Move, type OfficialFactionId, type Seat } from "@aoi/engine/aoi";
 import { emptyRecord, normalizeRecord, recordId, registerCommunity, type FactionRecord } from "@aoi/community";
 import { matchMaker } from "colyseus";
 import appConfig from "../src/app.config.js";
@@ -109,6 +109,38 @@ describe("GameRoom", () => {
         await second.clients[0].request("start", { setupMode: "sets" });
         const off = (await second.clients[0].request("sync")).state!.options;
         expect([off.enhanced, off.diyBalance, off.diyTiles]).toEqual([false, false, false]);
+    });
+
+    it("DIY@洛瑞、DIY@pyc 两个开关：板块共用；开了 pyc 才逐个派系写 diyFactions；两个都开时照房主选的", async () => {
+        const start = async (a: string, b: string, message: Record<string, unknown>) => {
+            const { clients } = await roomWith(a, b);
+            await clients[0].request("start", { setupMode: "sets", ...message });
+            return (await clients[0].request("sync")).state!.options;
+        };
+        // 只开洛瑞：和以前的局一样，不写 diyFactions（房主的选择也不算）
+        const luorui = await start("A1", "B1", { diyBalance: true, diyPicks: { illusionists: "pyc" } });
+        expect([luorui.diyBalance, luorui.diyTiles]).toEqual([true, true]);
+        expect("diyFactions" in luorui).toBe(false);
+        // 只开 pyc：板块照样是 DIY 版；pyc 改过的派系写 pyc，鼹鼠没写（官方版）
+        const pyc = await start("A2", "B2", { diyPyc: true });
+        expect([pyc.diyBalance, pyc.diyTiles]).toEqual([true, true]);
+        expect(pyc.diyFactions).toEqual(diyFactionsOf({ luorui: false, pyc: true }));
+        expect(pyc.diyFactions!.illusionists).toBe("pyc");
+        expect(pyc.diyFactions!.moles).toBeUndefined();
+        // 两个都开：鼹鼠用洛瑞版；两套都改了的默认 pyc，房主选了洛瑞的用洛瑞
+        const both = await start("A3", "B3", { diyBalance: true, diyPyc: true, diyPicks: { illusionists: "luorui" } });
+        expect(both.diyFactions).toEqual(diyFactionsOf({ luorui: true, pyc: true, picks: { illusionists: "luorui" } }));
+        expect(both.diyFactions!.illusionists).toBe("luorui");
+        expect(both.diyFactions!.mechas).toBe("pyc");
+        expect(both.diyFactions!.moles).toBe("luorui");
+        // 都不开
+        const off = await start("A4", "B4", {});
+        expect([off.diyBalance, off.diyTiles, "diyFactions" in off]).toEqual([false, false, false]);
+        // 格式不对：不是官方派系、不认识的那一套
+        const { clients } = await roomWith("A5", "B5");
+        await expect(clients[0].request("start", { setupMode: "sets", diyPyc: true, diyPicks: { "c-lava": "pyc" } } as never)).rejects.toThrow();
+        await expect(clients[0].request("start", { setupMode: "sets", diyPyc: true, diyPicks: { illusionists: "2612" } } as never)).rejects.toThrow();
+        await clients[0].request("start", { setupMode: "sets", diyPyc: true }); // 被拒绝以后还能照常开局
     });
 
     it("开局可以选用过去与未来扩展；不选就是不用", async () => {

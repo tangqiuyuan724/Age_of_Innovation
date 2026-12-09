@@ -2,10 +2,11 @@
 """把 素材/Images 文件夹里的扫描图裁剪、缩小，放进前端能读到的 apps/frontend/public/game-assets/。
 （下面说的"Images"都是指 素材/Images；以前放在仓库根目录的 Images 也还认。城市板块用 素材/城市.png 或 素材/Images/城市.png。）
 地图和学科板用的是 Images/贴图/ 里的两张贴图。创新板块有两套：扫描图是基础版（innovation），
-Images/贴图/创新/ 里的是 DIY 版（innovationDiy，开了"DIY 平衡"时用，见 make_skins）。
-"DIY 平衡"版的派系板从开局工具（大创造时代开局工具*.html，放在 Images、Images/贴图 或仓库根目录都行）里取（见 make_diy_factions）。
-"DIY 平衡"改过的宫殿板块、能力板块、回合奖励板块、书本行动的图也从开局工具里取，存成 palaceDiy 等（见 make_diy_tiles）。
+Images/贴图/创新/ 里的是 DIY 版（innovationDiy，开了 DIY 开关时用，见 make_skins）。
+"DIY@洛瑞"（以前叫"DIY 平衡"）版的派系板从开局工具（大创造时代开局工具*.html，放在 Images、Images/贴图 或仓库根目录都行）里取（见 make_diy_factions）。
+DIY 改过的宫殿板块、能力板块、回合奖励板块、书本行动的图也从开局工具里取，存成 palaceDiy 等（见 make_diy_tiles）。
 民间派系的派系板从 素材/民间派系/ 里的整页图上裁（factionCommunity，见 make_community_factions）。
+"DIY@pyc"版的派系板从 素材/DIY官方种族修改202612/ 里的整页图上裁（factionPyc，见 make_pyc_factions）。
 
 这些图是官方美术，只在你自己电脑上用：素材 和 game-assets 都写在 .gitignore 里，
 不会被提交，也不会被部署出去。前端完全靠这些图来画桌面，没有它们页面上会出现
@@ -180,6 +181,7 @@ MAX_SIZE: dict[str, tuple[int, int]] = {
     "factionDiy": (750, 750),
     "factionEnhanced": (520, 520),
     "factionCommunity": (750, 750),
+    "factionPyc": (750, 750),
     "competency": (260, 260),
     "planning": (1400, 1400),
     "palace": (400, 400),
@@ -670,6 +672,37 @@ def make_community_factions(save: Callable[[str, str, Image.Image], None], missi
         save("factionCommunity", faction, clear_corner(board))
 
 
+# ---------- DIY@pyc：派系板从《DIY官方种族修改202612》的整页图上裁 ----------
+# 这份 PDF 两页，每页就是一张图（2480 × 3508），3 行 2 列，版式和民间派系那份一样：行列的边、右上角白底怎么去，用的都是上面那一套
+# （COMMUNITY_COLS / COMMUNITY_ROWS / clear_corner）。两页的图放在 素材/DIY官方种族修改202612/第N页.jpg（N 从 1 数起），
+# 这里裁出 12 块，存成 factionPyc/<派系编号>.webp。12 块都裁；引擎里还没做到的派系，界面暂时不用它的图
+PYC_DIR = ROOT / "素材" / "DIY官方种族修改202612"
+# 派系编号 -> (第几页, 第几行, 第几列)，都从 1 数起。PDF 上的名字：天佑者 = 圣者，猫人 = 猫人族，幻术师 = 魔术师，蜥蜴人 = 蜥蜴，建筑师 = 城市规划师
+PYC_FACTIONS: dict[str, tuple[int, int, int]] = {
+    "psychics": (1, 1, 1), "monks": (1, 1, 2),  # 通灵者、僧侣
+    "navigators": (1, 2, 1), "blessed": (1, 2, 2),  # 航海家、圣者
+    "goblins": (1, 3, 1), "omar": (1, 3, 2),  # 哥布林、奥马尔
+    "felines": (2, 1, 1), "illusionists": (2, 1, 2),  # 猫人族、魔术师
+    "lizards": (2, 2, 1), "mechas": (2, 2, 2),  # 蜥蜴、机械人
+    "urbaneers": (2, 3, 1), "riverguards": (2, 3, 2),  # 城市规划师、河流守卫
+}
+
+
+def make_pyc_factions(save: Callable[[str, str, Image.Image], None], missing: list[str]) -> None:
+    for faction, (page, row, col) in PYC_FACTIONS.items():
+        src = PYC_DIR / f"第{page}页.jpg"
+        if not src.is_file():
+            missing.append(f"{src.relative_to(ROOT)}：DIY@pyc 的派系板 {faction}")
+            continue
+        with Image.open(src) as sheet:
+            sheet = sheet.convert("RGB")
+            # 渲染的分辨率不一样也能裁：按这一页实际的大小等比例换算
+            sx, sy = sheet.width / COMMUNITY_PAGE_SIZE[0], sheet.height / COMMUNITY_PAGE_SIZE[1]
+            (x0, x1), (y0, y1) = COMMUNITY_COLS[col - 1], COMMUNITY_ROWS[row - 1]
+            board = sheet.crop((round(x0 * sx), round(y0 * sy), round(x1 * sx), round(y1 * sy)))
+        save("factionPyc", faction, clear_corner(board))
+
+
 # ---------- 派系强化包：官方素材-种族修正.pdf 里改过的 3 块派系板 ----------
 # PDF 先渲染成图（300 dpi），只裁派系板本体（不含德文名字栏），放在 素材/expansions/种族修正/<派系>.png。
 # 这里把它缩放后贴到官方派系板名字栏下面，名字栏还用中文版的，大小、位置和官方派系板完全一样
@@ -883,6 +916,7 @@ def main() -> int:
     make_diy_factions(save, missing)
     make_enhanced_factions(save, missing)
     make_community_factions(save, missing)
+    make_pyc_factions(save, missing)
     make_brand(save, missing)
     make_planning_cards(save, missing)
     make_expansion(save, missing)

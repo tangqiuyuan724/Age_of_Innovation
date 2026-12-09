@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { create } from "zustand";
 import { Shell } from "../../app/Shell.tsx";
 import { href, navigate } from "../../app/router.ts";
+import { DIY_SET_NAME, diySetsOf } from "../../aoi/describe.ts";
 import { PHASE_NAME, factionName } from "../../aoi/labels.ts";
 import { setAdminKey, type AdminGameSummary } from "./api.ts";
 import { ago, clearGames, humans, loadGames, localDay, modeName, shortTime, useGameList, winners } from "./data.ts";
@@ -321,7 +322,7 @@ function GameRow({ game: g }: { game: AdminGameSummary }) {
                     {g.options.mapId === "aoi-small" && <span className="ui-tag">小地图</span>}
                     <span className="ui-tag">{modeName(g)}</span>
                     {g.options.expansion && <span className="ui-tag">扩展</span>}
-                    {g.options.diyBalance && <span className="ui-tag">DIY</span>}
+                    {diySetsOf(g.options).map((set) => <span key={set} className="ui-tag">{DIY_SET_NAME[set]}</span>)}
                     {g.options.enhanced && <span className="ui-tag">强化</span>}
                     {(g.options.communityFactions?.length ?? 0) > 0 && <span className="ui-tag">民间派系</span>}
                 </span>

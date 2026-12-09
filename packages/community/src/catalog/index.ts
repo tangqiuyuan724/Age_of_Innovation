@@ -217,8 +217,8 @@ export const CATALOG: readonly CatalogItem[] = [
         },
     },
     flagItem("toolBridge", "ability", "主行动：付 1 工具建一座桥，桥可以跨过陆地格", "鼹鼠"),
-    flagItem("allWorkshopsCompetency", "ability", "版图上第一次有 9 座工坊时（中立工坊也算），拿一块能力板块", "僧侣（DIY 平衡）"),
-    flagItem("swapTowerOnUniversity", "ability", "建出大学时，可以把自己的一座行会和一座塔楼对调位置", "奥马尔（DIY 平衡）", {
+    flagItem("allWorkshopsCompetency", "ability", "版图上第一次有 9 座工坊时（中立工坊也算），拿一块能力板块", "僧侣（DIY@洛瑞）"),
+    flagItem("swapTowerOnUniversity", "ability", "建出大学时，可以把自己的一座行会和一座塔楼对调位置", "奥马尔（DIY@洛瑞）", {
         check: (_p, record) => (record.setup === "tower" ? null : "要先把开局变体选成“多放一座中立塔楼”，不然没有塔楼可以对调"),
     }),
     {
@@ -251,7 +251,7 @@ export const CATALOG: readonly CatalogItem[] = [
             return { vp: b.vp, levels: b.levels, perBook: b.perBook === true };
         },
     },
-    flagItem("occupiedActions", "ability", "派系特殊行动（每轮一次）：做一个这轮已经有人做过的书本行动或能量行动", "机械人（DIY 平衡）", { usesSpecial: () => true }),
+    flagItem("occupiedActions", "ability", "派系特殊行动（每轮一次）：做一个这轮已经有人做过的书本行动或能量行动", "机械人（DIY@洛瑞）", { usesSpecial: () => true }),
 ];
 
 /** 按名字找清单里的一项 */

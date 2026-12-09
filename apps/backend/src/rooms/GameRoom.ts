@@ -2,7 +2,7 @@
 // 服务器说了算：客户端只发"我想做什么"，服务器用引擎检查、执行，再把新局面发给所有人。
 import { randomUUID } from "node:crypto";
 import {
-    ALL_FACTION_IDS, COMMUNITY_FACTION_ID, applyMove, createGame, factionModule, factionPoolOf, factionsNeeded, getLegalMoves, isSetupPlacement, pickRandomMove,
+    ALL_FACTION_IDS, COMMUNITY_FACTION_ID, applyMove, createGame, diyFactionsOf, factionModule, factionPoolOf, factionsNeeded, getLegalMoves, isSetupPlacement, pickRandomMove,
     toPublicState, validateMove, validateUndo,
     type BotOption, type BotStrength, type FactionId, type GameEvent, type GameState, type Json, type Move, type OfficialFactionId, type RuleError, type Seat,
     type SetupMode,
@@ -61,13 +61,18 @@ const JoinOptions = z.object({
     seatToken: z.string().min(16).max(64),
 });
 
-/** 房主开局时选：开局方式（固定组合 / 轮抽 / 全摆轮抽）；用不用派系强化包、DIY 平衡版（不写就是不用） */
+/** 房主开局时选：开局方式（固定组合 / 轮抽 / 全摆轮抽）；用不用派系强化包、DIY@洛瑞、DIY@pyc（不写就是不用） */
 const StartMessage = z.object({
     setupMode: z.enum(["sets", "draft", "draftAll"]),
     /** 逆序选择：轮抽时后手玩家先拿（固定组合本来就是后手先选，不看这一项） */
     reverse: z.boolean().optional(),
     enhanced: z.boolean().optional(),
+    /** "DIY@洛瑞"开关（以前叫"DIY 平衡"，消息里的名字没改） */
     diyBalance: z.boolean().optional(),
+    /** "DIY@pyc"开关。和 DIY@洛瑞 可以同时开 */
+    diyPyc: z.boolean().optional(),
+    /** 两个 DIY 开关都开时，两套都改了的派系各用哪一套（房主选的）。没写到的用 pyc 版；别的派系写了也不算 */
+    diyPicks: z.partialRecord(z.enum(ALL_FACTION_IDS), z.enum(["luorui", "pyc"])).optional(),
     /** 过去与未来扩展，不写就是不用 */
     expansion: z.boolean().optional(),
     /** 地图：基础地图 aoi-base（版图 3~5 人那一面）/ 小地图 aoi-small（1~3 人那一面），不写是基础地图 */
@@ -207,13 +212,16 @@ export class GameRoom extends Room<{ state: RoomMeta }> {
                 .sort((a, b) => a.seat - b.seat)
                 .forEach((player, i) => (player.seat = i));
 
-            // 界面上"DIY 平衡"只有一个开关：开了就是派系、创新板块（diyBalance）和别的板块（diyTiles）都用 DIY 版
-            const diy = msg.diyBalance === true;
+            // 两个 DIY 开关（DIY@洛瑞、DIY@pyc）开了任何一个：创新板块（diyBalance）和别的板块（diyTiles）都用 DIY 版，两个开关共用同一份板块。
+            // 派系用哪一套：开了 DIY@pyc 才写 diyFactions（逐个派系写明）；只开 DIY@洛瑞 不写，和以前的局一样
+            const diy = msg.diyBalance === true || msg.diyPyc === true;
+            const diyFactions = diyFactionsOf({ luorui: msg.diyBalance === true, pyc: msg.diyPyc === true, picks: msg.diyPicks });
             // 开了开关的电脑写进开局设置（规则和电脑的挑法都看它）；一个都没开就不写
             const bots = this.botOptions();
             const options: SetupOptions = {
                 playerCount: this.state.players.size, mapId: msg.mapId ?? MAP_ID, setupMode,
                 enhanced: msg.enhanced === true, diyBalance: diy, diyTiles: diy, expansion,
+                ...(diyFactions !== undefined ? { diyFactions } : {}),
                 ...(bots.length > 0 ? { bots } : {}),
                 // 不要的官方派系：一个都没去掉就不写
                 ...(excluded.length > 0 ? { excludedFactions: excluded } : {}),

@@ -1,19 +1,23 @@
-// 开局设置里的开关：过去与未来扩展；派系强化包、DIY 平衡；自选官方派系；民间派系（都默认关）。本地试玩和联机房间的开局设置都用这一块
+// 开局设置里的开关：过去与未来扩展；派系强化包、DIY@洛瑞、DIY@pyc；自选官方派系；民间派系（都默认关）。本地试玩和联机房间的开局设置都用这一块
 import { useEffect } from "react";
 import {
-    factionModule, factionPoolOf, factionsNeeded, registeredFactions,
-    type FactionId, type OfficialFactionId, type SetupMode, type SetupOptions,
+    diyBothFactionIds, diyFactionIds, diyFactionsOf, factionModule, factionPoolOf, factionsNeeded, registeredFactions,
+    type DiySet, type FactionId, type OfficialFactionId, type SetupMode, type SetupOptions,
 } from "@aoi/engine/aoi";
 import { href } from "../app/router.ts";
 import { customRecords, loadCustomFactions, useCustomFactions } from "./customFactions.ts";
-import { factionAbilityLines } from "./describe.ts";
+import { DIY_SET_NAME, factionAbilityLines } from "./describe.ts";
 import { factionName } from "./labels.ts";
 
 /** 能开能关的那几项 */
-type SwitchKey = "enhanced" | "diyBalance" | "expansion" | "officialPick" | "community";
+type SwitchKey = "enhanced" | "diyBalance" | "diyPyc" | "expansion" | "officialPick" | "community";
 
-/** 几个开关的值 */
+/** 几个开关的值。diyBalance 是"DIY@洛瑞"那个开关（以前叫"DIY 平衡"，记在浏览器里的名字没改） */
 export type FactionRules = Required<Pick<SetupOptions, "enhanced" | "diyBalance" | "expansion">> & {
+    /** "DIY@pyc"开关。和"DIY@洛瑞"可以同时开：板块共用同一份，派系各用各的 */
+    diyPyc: boolean;
+    /** 两个 DIY 开关都开时，两套都改了的派系各用哪一套（派系编号 → 哪一套）。没选过的用 pyc 版 */
+    diyPicks: Record<string, DiySet>;
     /** 民间派系：开了，勾选名单里勾着的派系和官方派系一起洗进随机池 */
     community: boolean;
     /** 民间派系的勾选名单（内置的和收录的）里去掉了哪几个。记的是"去掉的"：以后新加进来的派系默认是勾上的 */
@@ -27,8 +31,24 @@ export type FactionRules = Required<Pick<SetupOptions, "enhanced" | "diyBalance"
 };
 
 export const OFFICIAL_RULES: FactionRules = {
-    enhanced: false, diyBalance: false, expansion: false, community: false, communityOff: [], customOn: [], officialPick: false, officialOff: [],
+    enhanced: false, diyBalance: false, diyPyc: false, diyPicks: {}, expansion: false,
+    community: false, communityOff: [], customOn: [], officialPick: false, officialOff: [],
 };
+
+/**
+ * 两个 DIY 开关都开时要逐个选的派系：两套都改了的，而且这局随机池里本来有的（没开扩展时不列机械人、城市规划师）。
+ * 只开了一个开关时是空的
+ */
+export function diyChoices(rules: Pick<FactionRules, "diyBalance" | "diyPyc" | "expansion">): OfficialFactionId[] {
+    if (!rules.diyBalance || !rules.diyPyc) return [];
+    const pool = officialFactions(rules.expansion);
+    return diyBothFactionIds().filter((id) => pool.includes(id));
+}
+
+/** 这个派系这局选的是哪一套：没选过就是 pyc */
+export function diyPickOf(rules: Pick<FactionRules, "diyPicks">, id: string): DiySet {
+    return rules.diyPicks[id] === "luorui" ? "luorui" : "pyc";
+}
 
 /** 内置的民间派系（写在 packages/community 里的，编号 c-…）。登记表里还有自制派系（u-…），那些看服务器的名单，不看登记表 */
 function builtinFactions(): FactionId[] {
@@ -67,19 +87,24 @@ export function communityPicks(rules: Pick<FactionRules, "community" | "communit
 }
 
 /**
- * 几个开关写进开局设置。界面上"DIY 平衡"只有一个开关：开了就是派系、创新板块（diyBalance）
- * 和宫殿、回合奖励板块、书本行动等（diyTiles）都用 DIY 版。联机房间由服务器照这个规矩写（GameRoom.ts）。
+ * 几个开关写进开局设置。两个 DIY 开关（DIY@洛瑞、DIY@pyc）开了任何一个，创新板块（diyBalance）
+ * 和宫殿、回合奖励板块、书本行动等（diyTiles）都用 DIY 版，两个开关共用同一份板块；
+ * 派系用哪一套：开了 DIY@pyc 才写 diyFactions（引擎的 diyFactionsOf 算，逐个派系写明），只开 DIY@洛瑞 不写，和以前的局一样。
+ * 联机房间由服务器照这个规矩写（GameRoom.ts）。
  * 民间派系一个都没勾就不写 communityFactions、官方派系一个都没去掉就不写 excludedFactions，这样的局和以前的一模一样。
  * 勾了自制派系（u-…）：它们的记录抄进 customFactions（快照），本地试玩的存档靠它读档；联机时服务器自己从数据库抄，不用网页给的
  */
 export function rulesToOptions(
     rules: FactionRules,
-): Pick<SetupOptions, "enhanced" | "diyBalance" | "diyTiles" | "expansion" | "communityFactions" | "excludedFactions" | "customFactions"> {
+): Pick<SetupOptions, "enhanced" | "diyBalance" | "diyTiles" | "diyFactions" | "expansion" | "communityFactions" | "excludedFactions" | "customFactions"> {
     const community = communityPicks(rules);
     const excluded = excludedPicks(rules);
     const custom = customRecords(community.filter((id) => id.startsWith("u-")));
+    const diy = rules.diyBalance || rules.diyPyc;
+    const diyFactions = diyFactionsOf({ luorui: rules.diyBalance, pyc: rules.diyPyc, picks: rules.diyPicks });
     return {
-        enhanced: rules.enhanced, diyBalance: rules.diyBalance, diyTiles: rules.diyBalance, expansion: rules.expansion,
+        enhanced: rules.enhanced, diyBalance: diy, diyTiles: diy, expansion: rules.expansion,
+        ...(diyFactions !== undefined ? { diyFactions } : {}),
         ...(excluded.length > 0 ? { excludedFactions: excluded } : {}),
         ...(community.length > 0 ? { communityFactions: community } : {}),
         ...(custom.length > 0 ? { customFactions: custom } : {}),
@@ -123,6 +148,35 @@ const EXPANSION: Switch = {
     text: "Future & Past。现在能用：解锁（主行动前花 1 个，拿掉一个行动格上的叉）；时间旅行（放一个板块占住格子、扩大可达范围，以后在上面建造拿回学者，终局每个扣 5 分）；新的回合奖励板块、书本行动、宫殿板块 18~20、城市板块、创新板块（老桥、大都会、宪法）；能力板块 17 种里随机拿掉 5 种；6 个新派系：贵族、机械人、城市规划师、河流守卫、蜻蜓人、未来人",
 };
 
+/**
+ * "DIY@pyc"（《DIY官方种族修改202612》）一共改了这 12 个派系。引擎里做好了几个看 diyFactionIds("pyc")；
+ * 还没做的先按官方版算，说明里写明是哪几个，做完一个这里自动少一个
+ */
+const PYC_PLANNED: OfficialFactionId[] = [
+    "psychics", "monks", "navigators", "blessed", "goblins", "omar", "felines", "illusionists", "lizards", "mechas", "urbaneers", "riverguards",
+];
+
+function pycText(): string {
+    const done = diyFactionIds("pyc");
+    const todo = PYC_PLANNED.filter((id) => !done.includes(id));
+    const names = (ids: OfficialFactionId[]) => ids.map((id) => factionName(id)).join("、");
+    return `照《DIY官方种族修改202612》，一共改 12 个派系，派系板换成这一套的图。现在做好了 ${done.length} 个：${names(done)}（能力看组件图鉴的“${DIY_SET_NAME.pyc}”那一套，或者开局选派系时把鼠标停在派系板上）`
+        + (todo.length > 0 ? `；还没做的 ${todo.length} 个先按官方版算：${names(todo)}` : "")
+        + "。这一套没改的派系用官方版（开了强化包就是强化包版）";
+}
+
+/** 两个 DIY 开关共用的板块、两个一起开时的规矩：不是开关，只在"开局设置说明"里各占一条 */
+const DIY_NOTES: { name: string; text: string }[] = [
+    {
+        name: "DIY 板块",
+        text: `“${DIY_SET_NAME.luorui}”“${DIY_SET_NAME.pyc}”开了任何一个就用，两个开关用的是同一份：创新板块用 DIY 版（11 块数值不同，都不开时用基础版）；宫殿板块 1~9、11、12、15，能力板块「4 能量」（改成 6 能量、不算主行动），回合奖励板块「能量和金币」，书本行动「金币」「行会得分」也用 DIY 版（改过的换成 DIY 版的图）`,
+    },
+    {
+        name: "两个 DIY 开关一起开",
+        text: `同一个派系一局只用一个版本。只有一套改了的派系用那一套（比如鼹鼠用 ${DIY_SET_NAME.luorui} 版）；两套都改了的，在开关下面的名单里逐个选这局用哪一套，没选过的用 ${DIY_SET_NAME.pyc} 版。桌面上每块规划板的标题里写着这个派系用的是哪一版`,
+    },
+];
+
 const SWITCHES: Switch[] = [
     {
         key: "enhanced",
@@ -131,8 +185,13 @@ const SWITCHES: Switch[] = [
     },
     {
         key: "diyBalance",
-        name: "DIY 平衡",
-        text: "照开局工具：除了发明家、哲学家，10 个派系都改了（开局资源、能力），派系板也换成 DIY 版的图；创新板块也用 DIY 版（11 块数值不同，不开时用基础版）；宫殿板块 1~9、11、12、15，能力板块「4 能量」（改成 6 能量、不算主行动），回合奖励板块「能量和金币」，书本行动「金币」「行会得分」也用 DIY 版（改过的换成 DIY 版的图）；过去与未来扩展的机械人（书本行动付几本书得几分、学科前进几级，派系特殊行动做有人做过的书本行动或能量行动）、城市规划师（开局多 1 本书，组城时也可以改成把学校降成行会并得 1 分）也用 DIY 版。和强化包一起开时，两边都改了的以 DIY 为准",
+        name: DIY_SET_NAME.luorui,
+        text: "照开局工具（以前叫“DIY 平衡”）：除了发明家、哲学家，基础的 10 个派系都改了（开局资源、能力），派系板换成这一套的图；过去与未来扩展的机械人（书本行动付几本书得几分、学科前进几级，派系特殊行动做有人做过的书本行动或能量行动）、城市规划师（开局多 1 本书，组城时也可以改成把学校降成行会并得 1 分）也用这一版。和强化包一起开时，两边都改了的以 DIY 为准",
+    },
+    {
+        key: "diyPyc",
+        name: DIY_SET_NAME.pyc,
+        text: pycText(),
     },
 ];
 
@@ -147,7 +206,7 @@ export function rulesHelp(): HelpSection[] {
     };
     return [
         { title: "扩展", items: [EXPANSION] },
-        { title: "派系规则", note: "两个都不开，就是官方规则书和基础版创新板块", items: SWITCHES },
+        { title: "派系规则", note: "三个都不开，就是官方规则书和基础版创新板块", items: [...SWITCHES, ...DIY_NOTES] },
         { title: "官方派系", items: [OFFICIAL_PICK] },
         ...(community.length === 0 ? [] : [{
             title: "民间派系",
@@ -158,7 +217,8 @@ export function rulesHelp(): HelpSection[] {
 }
 
 /**
- * 按钮开关：扩展、两个派系规则、自选官方派系、民间派系并排成一行（放不下就换行），点一下开、再点一下关。说明文字不写在这里，见 rulesHelp。
+ * 按钮开关：扩展、三个派系规则、自选官方派系、民间派系并排成一行（放不下就换行），点一下开、再点一下关。说明文字不写在这里，见 rulesHelp。
+ * 两个 DIY 开关都开时，下面多一块名单：两套都改了的派系逐个选这局用哪一套。
  * shortage：派系不够摆时（factionShortage），在官方派系的名单下面提示一句
  */
 export function FactionRulesField({ value, onChange, shortage = null }: {
@@ -185,6 +245,11 @@ export function FactionRulesField({ value, onChange, shortage = null }: {
     const customPicked = unadopted.filter((id) => value.customOn.includes(id));
     // 只留名单里还有的（改过、删掉的派系编号就不在了）
     const setCustomOn = (on: string[]) => onChange({ ...value, customOn: on.filter((id) => unadopted.includes(id as FactionId)) });
+    // 两个 DIY 开关都开时要逐个选的派系（只开一个时是空的，这一块不显示）
+    const choices = diyChoices(value);
+    const setPick = (id: string, set: DiySet) => onChange({ ...value, diyPicks: { ...value.diyPicks, [id]: set } });
+    const setAllPicks = (set: DiySet) => onChange({ ...value, diyPicks: { ...value.diyPicks, ...Object.fromEntries(choices.map((id) => [id, set])) } });
+    const pickedPyc = choices.filter((id) => diyPickOf(value, id) === "pyc").length;
     // 官方派系的勾选名单：这局池子里本来有的（开了扩展才列扩展的 6 个）
     const official = officialFactions(value.expansion);
     const officialIn = official.filter((id) => !value.officialOff.includes(id));
@@ -199,6 +264,32 @@ export function FactionRulesField({ value, onChange, shortage = null }: {
                 {one(OFFICIAL_PICK)}
                 {community.length + unadopted.length > 0 && one(COMMUNITY)}
             </div>
+            {choices.length > 0 && (
+                <div className="community-picks">
+                    <p className="community-picks-head">
+                        <span>两套都改了的派系用哪一版：{DIY_SET_NAME.luorui} {choices.length - pickedPyc} 个，{DIY_SET_NAME.pyc} {pickedPyc} 个</span>
+                        <button type="button" className="ui-btn ui-btn-sm ui-btn-quiet" disabled={pickedPyc === 0} onClick={() => setAllPicks("luorui")}>全选洛瑞</button>
+                        <button type="button" className="ui-btn ui-btn-sm ui-btn-quiet" disabled={pickedPyc === choices.length} onClick={() => setAllPicks("pyc")}>全选 pyc</button>
+                    </p>
+                    <ul className="diy-picks">
+                        {choices.map((id) => {
+                            const picked = diyPickOf(value, id);
+                            return (
+                                <li key={id} className="diy-pick">
+                                    <b>{factionName(id)}</b>
+                                    <span className="ui-seg" role="radiogroup" aria-label={`${factionName(id)}用哪一版`}>
+                                        {(["luorui", "pyc"] as const).map((set) => (
+                                            <button key={set} type="button" role="radio" aria-checked={picked === set} className={picked === set ? "on" : undefined} onClick={() => setPick(id, set)}>
+                                                {set === "luorui" ? "洛瑞" : "pyc"}
+                                            </button>
+                                        ))}
+                                    </span>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                </div>
+            )}
             {value.officialPick && (
                 <div className="community-picks">
                     <p className="community-picks-head">

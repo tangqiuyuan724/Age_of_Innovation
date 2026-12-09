@@ -5,7 +5,7 @@
 // 所有类型都必须能直接 JSON 序列化：不用 class、Map、Set、Date。
 // ============================================================
 
-export const CONTRACT_VERSION = 41; // 27、28 在分支 feat/bot-handicap 上（电脑的开关和强度）；39 在分支 feat/community-factions 上
+export const CONTRACT_VERSION = 42; // 27、28 在分支 feat/bot-handicap 上（电脑的开关和强度）；39 在分支 feat/community-factions 上；42 起在分支 feat/diy-pyc 上（DIY@pyc）
 
 // ---------- 基础 ----------
 
@@ -528,20 +528,36 @@ export type SetupMode =
     | { kind: "sets" }
     | { kind: "draft"; order: DraftOrder; all?: boolean };
 
+/**
+ * 一套 DIY 派系版本：
+ *  - luorui："DIY@洛瑞"，开局工具里的派系板（以前叫"DIY 平衡"）
+ *  - pyc："DIY@pyc"，《DIY官方种族修改202612》里的派系板
+ */
+export type DiySet = "luorui" | "pyc";
+
 export interface SetupOptions {
     playerCount: number; // 2~5
     mapId: string;
     setupMode: SetupMode;
     /** 用派系强化包（魔术师、航海家、鼹鼠改过的数值）；不写或 false 不用 */
     enhanced?: boolean;
-    /** 派系用"DIY 平衡"版（开局工具里的派系板）；不写或 false 不用 */
+    /**
+     * 创新板块用 DIY 版；没写 diyFactions 时，派系也用"DIY@洛瑞"版（开局工具里的派系板，以前叫"DIY 平衡"）。不写或 false 不用。
+     * 界面上的"DIY@洛瑞""DIY@pyc"两个开关开了任何一个，这一项和 diyTiles 都是 true（两个开关共用同一份板块）
+     */
     diyBalance?: boolean;
     /**
-     * "DIY 平衡"的第二批：能力板块、回合奖励板块、宫殿板块、书本行动也用开局工具里改过的数值；不写或 false 不用。
+     * DIY 的第二批：能力板块、回合奖励板块、宫殿板块、书本行动也用开局工具里改过的数值；不写或 false 不用。
      * 和 diyBalance 分开记是为了老存档：以前开了"DIY 平衡"的局没有这一项，重放时这些还是官方的数值。
-     * 界面上还是一个"DIY 平衡"开关，新开的局两项一起开
+     * 新开的局两项一起开
      */
     diyTiles?: boolean;
+    /**
+     * 这局每个官方派系用哪一套 DIY 版；没写到的派系用官方版（开了强化包就是强化包版）。
+     * 只有开了"DIY@pyc"的局才写这一项，由 content/factions.ts 的 diyFactionsOf 算出来。
+     * 不写就是老规矩：diyBalance、diyTiles 开了，改过的派系用"DIY@洛瑞"版。老存档、只开"DIY@洛瑞"的局都不写
+     */
+    diyFactions?: Partial<Record<OfficialFactionId, DiySet>>;
     /** 过去与未来扩展（Future & Past）；不写或 false 不用 */
     expansion?: boolean;
     /** 人机对战里开了开关的电脑（见 BotOption）。一个开关都没开的电脑不写在这里；都没有时不写这一项 */

@@ -24,6 +24,7 @@ const ASPECT: Partial<Record<AssetKind, number>> = {
     innovationDiy: 286 / 172,
     faction: 520 / 352,
     factionDiy: 750 / 508,
+    factionPyc: 750 / 505,
     // "DIY 平衡"的板块图生成时统一成了基础板块的尺寸（make_game_assets.py 的 to_base_size）
     palaceDiy: 400 / 195,
     competencyDiy: 260 / 251,
@@ -37,6 +38,12 @@ const FACTION_SPOT: Record<string, Spot> = { philosophers: { x: 0.127, y: 0.8, d
 const FACTION_DIY_SPOT: Record<string, Spot> = {
     philosophers: { x: 0.127, y: 0.76, d: 0.21 }, psychics: { x: 0.133, y: 0.56, d: 0.22 }, illusionists: { x: 0.127, y: 0.82, d: 0.215 },
     mechas: { x: 0.128, y: 0.822, d: 0.215 },
+};
+
+// "DIY@pyc"的派系板（《DIY官方种族修改202612》里的图）：魔术师、机械人的八边形在左下角，做一个这轮已经有人做过的能量行动或书本行动。
+// 还没做的派系（圣者的八边形在左上角）做到的时候再加
+const FACTION_PYC_SPOT: Record<string, Spot> = {
+    illusionists: { x: 0.128, y: 0.815, d: 0.215 }, mechas: { x: 0.129, y: 0.813, d: 0.215 },
 };
 
 const SPOTS: Partial<Record<AssetKind, Record<string, Spot>>> = {
@@ -72,6 +79,7 @@ const SPOTS: Partial<Record<AssetKind, Record<string, Spot>>> = {
     innovationDiy: { deusExMachina: { x: 0.26, y: 0.41, d: 0.44 }, professors: { x: 0.5, y: 0.41, d: 0.42 } },
     faction: FACTION_SPOT,
     factionDiy: FACTION_DIY_SPOT,
+    factionPyc: FACTION_PYC_SPOT,
 };
 
 /** 引擎里的来源名（specialsUsed 里记的） */
@@ -83,7 +91,8 @@ const SOURCE_PREFIX: Partial<Record<AssetKind, string>> = {
 /** 引擎里这个特殊行动的来源（specialAction 指令的 source） */
 function sourceOf(kind: AssetKind, id: string | number): string {
     // 民间派系（factionCommunity）的派系板上不画八边形：下面的 SPOTS 里没有它，这里只是别拼出奇怪的来源
-    return kind === "faction" || kind === "factionDiy" || kind === "factionEnhanced" || kind === "factionCommunity" ? "faction" : `${SOURCE_PREFIX[kind]}:${id}`;
+    return kind === "faction" || kind === "factionDiy" || kind === "factionPyc" || kind === "factionEnhanced" || kind === "factionCommunity"
+        ? "faction" : `${SOURCE_PREFIX[kind]}:${id}`;
 }
 
 /**

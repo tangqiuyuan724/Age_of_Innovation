@@ -6,9 +6,9 @@ import { useContext, useEffect, useId, useRef, useState, type ReactNode } from "
 import { AnimatedNumber, usePrevious } from "./anim.tsx";
 import { PlayContext, SpecialHot, SpecialHotSvg, UsedX, UsedXSvg, specialUsed } from "./specials.tsx";
 import { TERRAIN_COLOR } from "./colors.ts";
-import { assetUrl, bonusArt, competencyArt, factionArt, innovationArt, isCommunityFaction, palaceArt, reportMissing } from "./assets.ts";
+import { assetUrl, bonusArt, competencyArt, factionArt, innovationArt, palaceArt, reportMissing } from "./assets.ts";
 import { CUSTOM_BOARD } from "./customFactions.ts";
-import { describeBundle, factionTitle, innovationTitle, palaceTitle } from "./describe.ts";
+import { describeBundle, factionTitle, factionVersionTag, innovationTitle, palaceTitle } from "./describe.ts";
 import { AnyBookIcon, BookIcon, CoinIcon, KeyIcon, PowerIcon, ToolIcon } from "./icons.tsx";
 import { BOOK_NAME, CITY_TILE_LABEL, LIBELLAS_TILE_LABEL, competencyLabel, STRUCTURE_NAME, TERRAIN_NAME, bonusTileLabel, factionName, reasonText } from "./labels.ts";
 import { AnnexIcon, Art, BridgeIcon, Disc, FactionToken, Piece, ScholarIcon } from "./pieces.tsx";
@@ -71,7 +71,7 @@ interface Props {
     p: PlayerState;
     name: string;
     isMe: boolean;
-    /** 这局的开局设置：开了"DIY 平衡"时派系板换成 DIY 版；派系能力的说明也照这个写 */
+    /** 这局的开局设置：派系板的图、派系名后面写的"哪一版"、派系能力的说明都照这个派系这局用的版本来 */
     options: SetupOptions;
     /** 下一轮收入阶段拿的（PlayerList 的 nextIncome：没 pass 时不算手上这块回合奖励板块） */
     income: ResourceBundle;
@@ -102,7 +102,7 @@ export function PlayerBoard({ p, name, isMe, options, income, incomeNote, bonus 
             <p className="pboard-caption">
                 <FactionToken faction={p.faction} name={factionName(p.faction)} color={color} size={30} />
                 <strong>{name}</strong>{isMe && <em>你</em>}
-                <span>的规划板（{factionName(p.faction)}{isCommunityFaction(p.faction) ? " · 民间" : options.diyBalance === true ? " · DIY 版" : options.enhanced === true ? " · 强化包" : ""}，家园地形{TERRAIN_NAME[p.homeTerrain]}）</span>
+                <span>的规划板（{factionName(p.faction)}{factionVersionTag(p.faction, options)}，家园地形{TERRAIN_NAME[p.homeTerrain]}）</span>
             </p>
             <svg className="pboard-svg" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={boardSummary(p)}>
                 <image href={bg} x={0} y={0} width={W} height={H} onError={() => reportMissing(bg)} />

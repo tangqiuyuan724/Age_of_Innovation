@@ -4,6 +4,7 @@ import { create } from "zustand";
 import type { FactionId } from "@aoi/engine/aoi";
 import { Shell } from "../../app/Shell.tsx";
 import { href } from "../../app/router.ts";
+import { DIY_SET_NAME, diySetsOf } from "../../aoi/describe.ts";
 import { factionName } from "../../aoi/labels.ts";
 import type { AdminGameSummary } from "./api.ts";
 import { AdminKey } from "./AdminKey.tsx";
@@ -286,7 +287,8 @@ export function StatsPage() {
                                     <h3>规则开关（开了的局）</h3>
                                     <BarList max={s.games.length || 1} rows={[
                                         ["过去与未来扩展", (g: AdminGameSummary) => g.options.expansion === true],
-                                        ["DIY 平衡", (g: AdminGameSummary) => g.options.diyBalance === true],
+                                        [DIY_SET_NAME.luorui, (g: AdminGameSummary) => diySetsOf(g.options).includes("luorui")],
+                                        [DIY_SET_NAME.pyc, (g: AdminGameSummary) => diySetsOf(g.options).includes("pyc")],
                                         ["派系强化包", (g: AdminGameSummary) => g.options.enhanced === true],
                                         ["民间派系", (g: AdminGameSummary) => (g.options.communityFactions?.length ?? 0) > 0],
                                     ].map(([label, test]) => {

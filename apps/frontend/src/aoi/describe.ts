@@ -2,8 +2,8 @@
 // labels.ts 放"一个 id 对应一个名字"的表，这里放"拼句子"的函数。
 import {
     DISCIPLINES, FUTURIST_INCOME_ROUNDS, INNOVATION_COINS_WITHOUT_PALACE,
-    factionDef, factionModule, nextSetupPiece, palaceTileIncome,
-    type ActionSpace, type FactionId, type GameState, type FuturistIncomeId, type FuturistProfit30, type FuturistProfit40, type LibellasTileId, type SetupOptions,
+    factionDef, factionModule, factionVersion, nextSetupPiece, palaceTileIncome,
+    type ActionSpace, type FactionId, type FactionRules, type FactionVersion, type GameState, type FuturistIncomeId, type FuturistProfit30, type FuturistProfit40, type LibellasTileId, type SetupOptions,
     type BonusTileId, type BookColor, type CompetencyId, type Decision, type DraftItem, type GameEvent, type HexId,
     type InnovationId, type Move, type PalaceTileId, type ResourceBundle, type Seat,
 } from "@aoi/engine/aoi";
@@ -345,10 +345,38 @@ export function describeEvent(e: GameEvent, n: Namer): string {
     }
 }
 
-/** 这局开了哪些派系规则："官方规则"、"派系强化包"、"DIY 平衡"、"派系强化包 + DIY 平衡" */
-export function factionRulesText(options: Pick<SetupOptions, "enhanced" | "diyBalance">): string {
-    const on = [options.enhanced === true && "派系强化包", options.diyBalance === true && "DIY 平衡"].filter((x): x is string => x !== false);
+/** 两套 DIY 派系在界面上的名字（"DIY@洛瑞"以前叫"DIY 平衡"） */
+export const DIY_SET_NAME = { luorui: "DIY@洛瑞", pyc: "DIY@pyc" } as const;
+
+/**
+ * 这局用了哪几套 DIY 派系。开了"DIY@pyc"的局看开局设置里的 diyFactions（每个派系写着用哪一套）；
+ * 没写这一项的局（老存档、只开"DIY@洛瑞"）：diyBalance 开了就是洛瑞
+ */
+export function diySetsOf(options: Pick<SetupOptions, "diyBalance" | "diyFactions">): ("luorui" | "pyc")[] {
+    if (options.diyFactions === undefined) return options.diyBalance === true ? ["luorui"] : [];
+    const used = Object.values(options.diyFactions);
+    return (["luorui", "pyc"] as const).filter((set) => used.includes(set));
+}
+
+/** 这局开了哪些派系规则："官方规则"、"派系强化包"、"DIY@洛瑞"、"派系强化包 + DIY@洛瑞 + DIY@pyc"…… */
+export function factionRulesText(options: Pick<SetupOptions, "enhanced" | "diyBalance" | "diyFactions">): string {
+    const on = [...(options.enhanced === true ? ["派系强化包"] : []), ...diySetsOf(options).map((set) => DIY_SET_NAME[set])];
     return on.length === 0 ? "官方规则" : on.join(" + ");
+}
+
+/** 一个派系这局用的是哪一版，写成字（一局里可能两套 DIY 混着用，所以按派系写，不按整局写） */
+const VERSION_NAME: Record<FactionVersion, string> = {
+    community: "民间派系", pyc: `${DIY_SET_NAME.pyc} 版`, luorui: `${DIY_SET_NAME.luorui} 版`, enhanced: "强化包版", official: "官方版",
+};
+export function factionVersionName(id: FactionId, options: FactionRules): string {
+    return VERSION_NAME[factionVersion(id, options)];
+}
+
+/** 规划板标题里派系名字后面的小尾巴：" · DIY@pyc"、" · DIY@洛瑞"、" · 强化包"、" · 民间"；官方版不写 */
+export function factionVersionTag(id: FactionId, options: FactionRules): string {
+    const version = factionVersion(id, options);
+    if (version === "official") return "";
+    return ` · ${version === "community" ? "民间" : version === "enhanced" ? "强化包" : DIY_SET_NAME[version]}`;
 }
 
 /** 开局学科等级写成"银行 1、医学 1" */
@@ -360,7 +388,7 @@ function scienceText(levels: Partial<Record<(typeof DISCIPLINES)[number], number
  * 派系能力写成几行字（鼠标悬停在派系板上时显示）。照这局开的规则（派系强化包、DIY 平衡）和人数算，
  * 数据全从引擎的 factionDef 来，界面不另记一份
  */
-export function factionAbilityLines(id: FactionId, options: Pick<SetupOptions, "playerCount" | "enhanced" | "diyBalance" | "diyTiles">): string[] {
+export function factionAbilityLines(id: FactionId, options: Pick<SetupOptions, "playerCount"> & FactionRules): string[] {
     const f = factionDef(id, options);
     const n = options.playerCount;
     const lines: string[] = [];
@@ -415,7 +443,12 @@ export function factionAbilityLines(id: FactionId, options: Pick<SetupOptions, "
             : `每做一次书本行动：${f.bookAction.vp} 分，任选学科前进 ${f.bookAction.levels} 级`);
     }
     if (f.occupiedActions === true) {
-        lines.push("特殊行动（每轮一次）：做一个这轮已经有人做过的书本行动或能量行动（书、能量照付，书本行动照样拿上面的分和学科）");
+        // 括号里补一句：这个派系做书本行动、能量行动本来有的好处，做有人做过的那一个时照样有
+        const kept = [
+            ...(f.bookAction !== undefined ? ["书本行动照样拿上面的分和学科"] : []),
+            ...(f.powerAction !== undefined ? ["能量行动照样少花能量、得分"] : []),
+        ];
+        lines.push(`特殊行动（每轮一次）：做一个这轮已经有人做过的书本行动或能量行动（${["书、能量照付", ...kept].join("，")}）`);
     }
     if (f.libellas === true) {
         lines.push("开局：4 块专属能力板块放在身边（1 工具 + 1 解锁 / 1 工具 + 3 金币 / 1 学者 / 4 能量 + 免费建一座桥）");
@@ -433,9 +466,8 @@ export function factionAbilityLines(id: FactionId, options: Pick<SetupOptions, "
     return [...lines, ...own];
 }
 
-/** 派系板上鼠标悬停的说明：名字、这局用的规则、能力 */
-export function factionTitle(id: FactionId, options: Pick<SetupOptions, "playerCount" | "enhanced" | "diyBalance">): string {
-    // 民间派系只有一个版本，不看强化包、DIY 平衡这几个开关
-    const rules = factionModule(id) !== undefined ? "民间派系" : factionRulesText(options);
-    return [`派系：${factionName(id)}（${rules}）`, ...factionAbilityLines(id, options).map((l) => `· ${l}`)].join("\n");
+/** 派系板上鼠标悬停的说明：名字、这个派系这局用的是哪一版、能力 */
+export function factionTitle(id: FactionId, options: Pick<SetupOptions, "playerCount"> & FactionRules): string {
+    // 民间派系只有一个版本，不看强化包、DIY 这几个开关
+    return [`派系：${factionName(id)}（${factionVersionName(id, options)}）`, ...factionAbilityLines(id, options).map((l) => `· ${l}`)].join("\n");
 }

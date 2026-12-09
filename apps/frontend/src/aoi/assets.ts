@@ -2,13 +2,13 @@
 // 这些图只在你自己电脑上有（不提交、不发布）。整个桌面都靠它们画，
 // 某张图加载失败时，Table 顶上会出现"缺少素材"的提示，告诉你运行哪个脚本。
 import {
-    DIY_BONUS_TILES, DIY_BOOK_ACTIONS, DIY_COMPETENCIES, DIY_EXPANSION_FACTIONS, DIY_PALACE_TILES, DIY_PALACE_TILE_INCOME, factionModule,
+    DIY_BONUS_TILES, DIY_BOOK_ACTIONS, DIY_COMPETENCIES, DIY_EXPANSION_FACTIONS, DIY_PALACE_TILES, DIY_PALACE_TILE_INCOME, factionModule, factionVersion,
     type BonusTileId, type BookActionId, type CompetencyId, type FactionId, type PalaceTileId, type SetupOptions,
 } from "@aoi/engine/aoi";
 import { create } from "zustand";
 
 export type AssetKind =
-    | "faction" | "factionDiy" | "factionEnhanced" | "factionCommunity" | "planning" | "planningCard" | "competency" | "palace" | "bonus" | "bookAction"
+    | "faction" | "factionDiy" | "factionPyc" | "factionEnhanced" | "factionCommunity" | "planning" | "planningCard" | "competency" | "palace" | "bonus" | "bookAction"
     | "roundScore" | "finalRound" | "marker" | "book" | "board" | "terrain" | "powerAction" | "cityTile" | "innovation" | "innovationDiy"
     | "brand" | "token" | "palaceDiy" | "competencyDiy" | "bonusDiy" | "bookActionDiy";
 
@@ -53,13 +53,21 @@ export function isCommunityFaction(faction: string): boolean {
 }
 
 /**
- * 派系板的图：开了"DIY 平衡"用 DIY 版（factionDiy）；只开"派系强化包"时，改过的 3 个派系用种族修正版（factionEnhanced）；
- * 别的用官方的（faction）。民间派系不管开了什么都用它自己那张（factionCommunity）
+ * 派系板的图：开了"DIY@洛瑞"（以前的"DIY 平衡"）用洛瑞版（factionDiy）；只开"派系强化包"时，改过的 3 个派系用种族修正版（factionEnhanced）；
+ * 别的用官方的（faction）。民间派系不管开了什么都用它自己那张（factionCommunity）。
+ * 开了"DIY@pyc"的局（开局设置里写了 diyFactions）：一局里可能两套混着用，照每个派系这局用的那一版挑：
+ * pyc 版用 factionPyc，洛瑞版用 factionDiy，别的用官方的（强化包改过的用种族修正版）
  */
 export function factionArt(
-    options: { enhanced?: boolean; diyBalance?: boolean; diyTiles?: boolean }, faction: string,
-): "faction" | "factionDiy" | "factionEnhanced" | "factionCommunity" {
+    options: Pick<SetupOptions, "enhanced" | "diyBalance" | "diyTiles" | "diyFactions">, faction: string,
+): "faction" | "factionDiy" | "factionPyc" | "factionEnhanced" | "factionCommunity" {
     if (isCommunityFaction(faction)) return "factionCommunity";
+    if (options.diyFactions !== undefined) {
+        const version = factionVersion(faction as FactionId, options);
+        if (version === "pyc") return "factionPyc";
+        if (version === "luorui") return "factionDiy";
+        return version === "enhanced" && ENHANCED_ART.includes(faction) ? "factionEnhanced" : "faction";
+    }
     // 过去与未来扩展的派系：DIY 平衡只改了机械人、城市规划师（看 diyTiles，老的 DIY 局还是官方图），别的只有官方版一张图
     if (EXPANSION_FACTION_ART.includes(faction)) {
         return options.diyTiles === true && DIY_EXPANSION_FACTIONS[faction as FactionId] !== undefined ? "factionDiy" : "faction";

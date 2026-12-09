@@ -1,11 +1,12 @@
 // 组件图鉴的内容：每一类有哪些组件、叫什么、效果是什么、用哪张图。
 // 名字和效果都从引擎的内容表、labels.ts、describe.ts 来，不另记一份：引擎改了规则，图鉴跟着变。
 // 加一类：在 CATEGORIES 里加一项（图要先由 tools/assets/make_game_assets.py 生成到 game-assets/ 下）
-// 上面那排"官方基础 / 强化包 / DIY 平衡 / 官方扩展"（edition.ts）决定：每个组件显示哪个版本、扩展的组件出不出来
+// 上面那排"官方基础 / 强化包 / DIY@洛瑞 / DIY@pyc / 官方扩展"（edition.ts）决定：每个组件显示哪个版本、扩展的组件出不出来
 import {
     BOOK_ACTION_COST, BOOK_ACTION_IDS, BONUS_TILE_IDS, COMPETENCY_IDS, DIY_EXPANSION_FACTIONS, FACTION_IDS, FINAL_ROUND_SCORE_IDS, INNOVATION_IDS,
-    PALACE_TILE_IDS, PLANNING_DISPLAYS, PLANNING_IDS, POWER_ACTION_COST, ROUND_SCORE_IDS, factionModule, palaceTileIncome, registeredFactions,
-    type BookActionId, type FactionId, type PalaceTileId, type PlanningId, type PowerActionId,
+    PALACE_TILE_IDS, PLANNING_DISPLAYS, PLANNING_IDS, POWER_ACTION_COST, PYC_FACTIONS, ROUND_SCORE_IDS, diyFactionsOf, factionModule, palaceTileIncome,
+    registeredFactions,
+    type BookActionId, type FactionId, type FactionRules, type OfficialFactionId, type PalaceTileId, type PlanningId, type PowerActionId,
 } from "@aoi/engine/aoi";
 import { assetUrl, bonusArt, bookActionArt, competencyArt, factionArt, palaceArt } from "../../aoi/assets.ts";
 import { TERRAIN_COLOR } from "../../aoi/colors.ts";
@@ -20,7 +21,7 @@ import {
     EXPANSION_PALACES, EXPANSION_TOKENS, FUTURIST_TILES, LIBELLAS_TILES,
 } from "./expansion.ts";
 
-/** 同一个组件在某一套里的样子（派系：强化包 / DIY 平衡；创新板块：DIY 平衡）。没写的那几套用组件本身的 */
+/** 同一个组件在某一套里的样子（派系：强化包 / DIY@洛瑞 / DIY@pyc；板块：两套 DIY 用同一份）。没写的那几套用组件本身的 */
 export interface CodexVersion {
     /** 这个版本的名字跟组件名不一样时填（创新板块两版有几块名字不同） */
     name?: string;
@@ -92,8 +93,22 @@ const withExpansion = (baseTitle: string, base: CodexItem[], expansion: CodexIte
 // ---------- 派系 ----------
 
 /** 派系的说明：照人数 4、指定的派系规则，从引擎的派系表算出来 */
-function factionLines(id: FactionId, rules: { enhanced: boolean; diyBalance: boolean }) {
+function factionLines(id: FactionId, rules: FactionRules) {
     return factionAbilityLines(id, { playerCount: 4, ...rules });
+}
+
+/** 只开"DIY@pyc"时的开局设置（和开局时写的一样）：pyc 改过的派系用 pyc 版 */
+const PYC_RULES: FactionRules = { diyBalance: true, diyTiles: true, diyFactions: diyFactionsOf({ luorui: false, pyc: true }) };
+
+/** "DIY@pyc"那一套里这个派系的样子；这一套没改（或者还没做到）的派系没有，显示官方的 */
+function pycVersion(id: string): { pyc?: CodexVersion } {
+    if (PYC_FACTIONS[id as OfficialFactionId] === undefined) return {};
+    return { pyc: { img: assetUrl("factionPyc", id), lines: factionLines(id as FactionId, PYC_RULES) } };
+}
+
+/** 板块两套 DIY 用的是同一份：同一个版本在"DIY@洛瑞""DIY@pyc"两套里都显示 */
+function bothDiy(version: CodexVersion): { diy: CodexVersion; pyc: CodexVersion } {
+    return { diy: version, pyc: version };
 }
 
 const factions: CodexItem[] = FACTION_IDS.map((id) => {
@@ -103,20 +118,24 @@ const factions: CodexItem[] = FACTION_IDS.map((id) => {
         versions: {
             enhanced: { img: assetUrl(factionArt({ enhanced: true }, id), id), lines: factionLines(id, { enhanced: true, diyBalance: false }) },
             diy: { img: assetUrl("factionDiy", id), lines: factionLines(id, { enhanced: false, diyBalance: true }) },
+            ...pycVersion(id),
         },
     };
 });
 
 /**
- * 过去与未来扩展的派系。DIY 平衡改过的（机械人、城市规划师）带上 DIY 版的图和能力；
- * 扩展的组件平常只在"官方扩展"里出现，这两个另在"DIY 平衡"里放一组（同一个条目，点开看的是 DIY 版）
+ * 过去与未来扩展的派系。DIY@洛瑞 改过的（机械人、城市规划师）、DIY@pyc 改过的带上那一版的图和能力；
+ * 扩展的组件平常只在"官方扩展"里出现，改过的另在那一套 DIY 里放一组（同一个条目，点开看的是 DIY 版）
  */
 const expansionFactions: CodexItem[] = EXPANSION_FACTIONS.map((item) => {
-    if (DIY_EXPANSION_FACTIONS[item.id as FactionId] === undefined) return item;
-    const lines = factionAbilityLines(item.id as FactionId, { playerCount: 4, diyBalance: true, diyTiles: true });
-    return { ...item, versions: { diy: { img: assetUrl("factionDiy", item.id), lines } } };
+    const diy = DIY_EXPANSION_FACTIONS[item.id as FactionId] === undefined
+        ? {}
+        : { diy: { img: assetUrl("factionDiy", item.id), lines: factionAbilityLines(item.id as FactionId, { playerCount: 4, diyBalance: true, diyTiles: true }) } };
+    const versions = { ...diy, ...pycVersion(item.id) };
+    return Object.keys(versions).length === 0 ? item : { ...item, versions };
 });
 const diyExpansionFactions = expansionFactions.filter((item) => item.versions?.diy !== undefined);
+const pycExpansionFactions = expansionFactions.filter((item) => item.versions?.pyc !== undefined);
 
 /**
  * 民间派系：登记过的都列出来（packages/community，启动时登记，见 src/community.ts），只在"民间"这一套里出现。
@@ -174,13 +193,13 @@ function palaceLines(id: PalaceTileId, diyTiles: boolean): string[] {
     return [palaceEffect(id, { diyTiles }), `收入：${income === "" ? "无" : income}`, line("宫殿建好以后才生效")];
 }
 
-/** "DIY 平衡"那一套：引擎里按 DIY 版算的板块，换成开局工具里的图和 DIY 版的说明；没改的不写，显示官方的 */
+/** 两套 DIY（共用同一份板块）：引擎里按 DIY 版算的板块，换成开局工具里的图和 DIY 版的说明；没改的不写，显示官方的 */
 const DIY_TILES = { diyTiles: true };
 
 const palaces: CodexItem[] = PALACE_TILE_IDS.map((id) => {
     const lines = palaceLines(id, false);
     const diy = palaceArt(DIY_TILES, id) === "palaceDiy"
-        ? { diy: { img: assetUrl("palaceDiy", id), lines: palaceLines(id, true) } }
+        ? bothDiy({ img: assetUrl("palaceDiy", id), lines: palaceLines(id, true) })
         : undefined;
     return { id: String(id), name: `宫殿板块 #${id}`, note: lines[0], img: assetUrl("palace", id), lines, versions: diy };
 });
@@ -191,26 +210,24 @@ const innovations: CodexItem[] = INNOVATION_IDS.map((id) => {
     const lines = (text: string) => text.split("；");
     return {
         id, name: base.name, note: base.text, lines: lines(base.text), img: assetUrl("innovation", id),
-        versions: {
-            diy: {
-                name: diy.name === base.name ? undefined : diy.name, img: assetUrl("innovationDiy", id),
-                lines: diy.text === base.text ? [...lines(diy.text), "（和基础版一样）"] : lines(diy.text),
-            },
-        },
+        versions: bothDiy({
+            name: diy.name === base.name ? undefined : diy.name, img: assetUrl("innovationDiy", id),
+            lines: diy.text === base.text ? [...lines(diy.text), "（和基础版一样）"] : lines(diy.text),
+        }),
     };
 });
 
 const competencies: CodexItem[] = COMPETENCY_IDS.map((id) => ({
     id, name: COMPETENCY_LABEL[id].short, note: COMPETENCY_LABEL[id].text, lines: COMPETENCY_LABEL[id].text.split("；"), img: assetUrl("competency", id),
     versions: competencyArt(DIY_TILES, id) === "competencyDiy"
-        ? { diy: { name: competencyLabel(id, DIY_TILES).short, img: assetUrl("competencyDiy", id), lines: competencyLabel(id, DIY_TILES).text.split("；") } }
+        ? bothDiy({ name: competencyLabel(id, DIY_TILES).short, img: assetUrl("competencyDiy", id), lines: competencyLabel(id, DIY_TILES).text.split("；") })
         : undefined,
 }));
 
 const bonuses: CodexItem[] = BONUS_TILE_IDS.map((id) => ({
     id, name: BONUS_TILE_LABEL[id].short, note: BONUS_TILE_LABEL[id].text, lines: BONUS_TILE_LABEL[id].text.split("；"), img: assetUrl("bonus", id),
     versions: bonusArt(DIY_TILES, id) === "bonusDiy"
-        ? { diy: { img: assetUrl("bonusDiy", id), lines: bonusTileLabel(id, DIY_TILES).text.split("；") } }
+        ? bothDiy({ img: assetUrl("bonusDiy", id), lines: bonusTileLabel(id, DIY_TILES).text.split("；") })
         : undefined,
 }));
 
@@ -241,7 +258,7 @@ const bookActions: CodexItem[] = BOOK_ACTION_IDS.map((id) => ({
     id, name: BOOK_ACTION_LABEL[id], note: `付 ${BOOK_ACTION_COST[id]} 本同色的书`, img: assetUrl("bookAction", id),
     lines: bookActionLines(id, false),
     versions: bookActionArt(DIY_TILES, id) === "bookActionDiy"
-        ? { diy: { name: bookActionLabel(id, DIY_TILES), img: assetUrl("bookActionDiy", id), lines: bookActionLines(id, true) } }
+        ? bothDiy({ name: bookActionLabel(id, DIY_TILES), img: assetUrl("bookActionDiy", id), lines: bookActionLines(id, true) })
         : undefined,
 }));
 
@@ -252,7 +269,8 @@ export const CATEGORIES: CodexCategory[] = [
         id: "faction", name: "派系", note: "点开看完整的派系板", cols: 6, shape: { kind: "portrait" },
         groups: [
             ...withExpansion("基础派系", factions, expansionFactions),
-            { title: "过去与未来（DIY 平衡改过的 2 个）", items: diyExpansionFactions, editions: ["diy"] },
+            { title: "过去与未来（DIY@洛瑞 改过的 2 个）", items: diyExpansionFactions, editions: ["diy"] },
+            { title: `过去与未来（DIY@pyc 改过的，做好了 ${pycExpansionFactions.length} 个）`, items: pycExpansionFactions, editions: ["pyc"] },
             { title: "民间派系", items: communityFactions, editions: ["community"] },
         ],
     },

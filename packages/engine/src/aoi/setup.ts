@@ -4,7 +4,7 @@ import {
     STARTING_VP,
 } from "./constants.js";
 import { BONUS_TILE_IDS, EXPANSION_BONUS_TILE_IDS } from "./content/bonusTiles.js";
-import { EXPANSION_FACTION_IDS, FACTION_IDS, LIBELLAS_TILE_IDS, factionDef, type FactionRules } from "./content/factions.js";
+import { EXPANSION_FACTION_IDS, FACTION_IDS, LIBELLAS_TILE_IDS, diyFactionsError, factionDef, type FactionRules } from "./content/factions.js";
 import { MAPS } from "./content/maps.js";
 import { EXPANSION_PALACE_TILE_IDS, PALACE_TILE_ALWAYS, PALACE_TILE_IDS } from "./content/palaceTiles.js";
 import { PLANNING_DISPLAYS, PLANNING_IDS } from "./content/planning.js";
@@ -59,6 +59,9 @@ export function createGame(options: SetupOptions, seed: string): GameState {
     if (!Number.isInteger(n) || n < 2 || n > 5) throw new Error(`人数必须是 2~5，收到 ${n}`);
     const mapDef = MAPS[options.mapId];
     if (mapDef === undefined) throw new Error(`没有这张地图：${options.mapId}`);
+    // 每个派系用哪一套 DIY 版（开了"DIY@pyc"才有）：写错了不开局。没写这一项时什么都不查
+    const diyError = diyFactionsError(options.diyFactions);
+    if (diyError !== null) throw new Error(diyError);
 
     // 随机数状态只在这个函数里面变；每抽一次，rng 就换成新的状态
     let rng = seedFromString(seed);

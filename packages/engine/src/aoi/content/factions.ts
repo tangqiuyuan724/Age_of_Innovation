@@ -1,12 +1,14 @@
 // 12 个派系（过去与未来扩展再加几个）：开局资源、开局学科等级、派系能力。
-// FACTIONS 是官方规则书的版本。开局有两个开关（都默认关）：
+// FACTIONS 是官方规则书的版本。开局有三个开关（都默认关）：
 //  - "派系强化包"（SetupOptions.enhanced）：ENHANCED_FACTIONS 里写了的项盖掉 FACTIONS 里的（魔术师、航海家、鼹鼠）；
-//  - "DIY 平衡"（SetupOptions.diyBalance）：DIY_FACTIONS 里写了的项再盖一层（照开局工具里的派系板）；
-//    过去与未来扩展的机械人、城市规划师另看 SetupOptions.diyTiles（DIY_EXPANSION_FACTIONS，"DIY 平衡"补全第 3 步）。
+//  - "DIY@洛瑞"（以前叫"DIY 平衡"，SetupOptions.diyBalance）：DIY_FACTIONS 里写了的项再盖一层（照开局工具里的派系板）；
+//    过去与未来扩展的机械人、城市规划师另看 SetupOptions.diyTiles（DIY_EXPANSION_FACTIONS，"DIY 平衡"补全第 3 步）；
+//  - "DIY@pyc"（《DIY官方种族修改202612》）：PYC_FACTIONS，每个派系是完整的一份。开了它的局在 SetupOptions.diyFactions 里
+//    写明每个派系用哪一套（两个 DIY 开关可以同时开，同一个派系一局只用一套），见 diyFactionsOf。
 // 引擎里用 factionOf（faction.ts）拿到这局实际用的那一份。
 import { factionModule } from "../extension.js";
 import type {
-    Discipline, FactionId, FuturistIncomeId, FuturistProfit30, FuturistProfit40, LibellasTileId, OfficialFactionId, ResourceBundle, SetupOptions,
+    Discipline, DiySet, FactionId, FuturistIncomeId, FuturistProfit30, FuturistProfit40, LibellasTileId, OfficialFactionId, ResourceBundle, SetupOptions,
 } from "../types.js";
 
 /** 按人数给的数值：下标是人数 2~5 */
@@ -210,11 +212,32 @@ export const DIY_EXPANSION_FACTIONS: Partial<Record<FactionId, Partial<FactionDe
     urbaneers: { start: { books: { gray: 1 } }, city: { power: 3, freeGuild: true, schoolGuildVp: 1 } },
 };
 
-/** 开局的开关：派系强化包、DIY 平衡（diyTiles 管机械人、城市规划师） */
-export type FactionRules = Pick<SetupOptions, "enhanced" | "diyBalance" | "diyTiles">;
+/**
+ * "DIY@pyc"（《DIY官方种族修改202612》）改过的派系。和上面几张表不一样：这里每个派系是完整的一份，
+ * 不是盖在官方版上面的几项（好几个派系是把官方的能力拿掉的），所以用 pyc 版的派系不看强化包。
+ * PDF 里一共 12 个，分几步做；还没做到的不在这张表里，先按官方算。做完一个往这里加一个，界面上的名单看的就是这张表
+ */
+export const PYC_FACTIONS: Partial<Record<OfficialFactionId, FactionDef>> = {
+    // 魔术师：能量行动少花 1 能量、得 2 分；派系特殊行动能做有人做过的能量行动，也能做书本行动
+    illusionists: faction("illusionists", {
+        startScience: { medicine: 2 },
+        powerAction: { discount: 1, vp: byCount(() => 2) },
+        occupiedActions: true,
+    }),
+    // 机械人：能力和"DIY@洛瑞"的一样，开局没有解锁
+    mechas: faction("mechas", {
+        startScience: { engineering: 2 },
+        bookAction: { vp: 1, levels: 1, perBook: true },
+        occupiedActions: true,
+    }),
+};
+
+/** 开局的开关：派系强化包、DIY@洛瑞（diyBalance；diyTiles 管机械人、城市规划师）、每个派系用哪一套 DIY 版（diyFactions，开了 DIY@pyc 才有） */
+export type FactionRules = Pick<SetupOptions, "enhanced" | "diyBalance" | "diyTiles" | "diyFactions">;
 
 /**
  * 这个派系在这局实际用的那一份：官方版 → 开了强化包盖一层 → 开了 DIY 再盖一层。
+ * 写了 diyFactions（开了"DIY@pyc"的局）时照它逐个派系取：pyc 版是完整的一份；洛瑞版盖在官方版（和强化包）上面；没写到的派系不盖 DIY。
  * 登记进来的派系（extension.ts）直接用它自己的那一份，不看这几个开关
  */
 export function factionDef(id: FactionId, rules: FactionRules = {}): FactionDef {
@@ -222,6 +245,14 @@ export function factionDef(id: FactionId, rules: FactionRules = {}): FactionDef 
     if (registered !== undefined) return registered;
     let def: FactionDef | undefined = FACTIONS[id as OfficialFactionId];
     if (def === undefined) throw new Error(`没有登记这个派系：${id}`);
+    if (rules.diyFactions !== undefined) {
+        const set = rules.diyFactions[id as OfficialFactionId];
+        const pyc = set === "pyc" ? PYC_FACTIONS[id as OfficialFactionId] : undefined;
+        if (pyc !== undefined) return pyc;
+        if (rules.enhanced === true) def = { ...def, ...ENHANCED_FACTIONS[id] };
+        if (set === "luorui") def = { ...def, ...DIY_FACTIONS[id], ...DIY_EXPANSION_FACTIONS[id] };
+        return def;
+    }
     if (rules.enhanced === true) def = { ...def, ...ENHANCED_FACTIONS[id] };
     if (rules.diyBalance === true) def = { ...def, ...DIY_FACTIONS[id] };
     if (rules.diyTiles === true) def = { ...def, ...DIY_EXPANSION_FACTIONS[id] };
@@ -242,3 +273,72 @@ export const EXPANSION_FACTION_IDS: readonly OfficialFactionId[] = ["aristocrats
 
 /** 所有派系（基础 + 扩展），给格式检查用 */
 export const ALL_FACTION_IDS: readonly OfficialFactionId[] = [...FACTION_IDS, ...EXPANSION_FACTION_IDS];
+
+// ---------- 两套 DIY 派系："DIY@洛瑞"和"DIY@pyc" ----------
+
+/** "DIY@洛瑞"改了这个派系吗（基础的在 DIY_FACTIONS，过去与未来的在 DIY_EXPANSION_FACTIONS） */
+function inLuorui(id: OfficialFactionId): boolean {
+    return DIY_FACTIONS[id] !== undefined || DIY_EXPANSION_FACTIONS[id] !== undefined;
+}
+
+/** 这一套 DIY 改过的派系，按官方的顺序 */
+export function diyFactionIds(set: DiySet): OfficialFactionId[] {
+    return ALL_FACTION_IDS.filter((id) => (set === "pyc" ? PYC_FACTIONS[id] !== undefined : inLuorui(id)));
+}
+
+/** 两套都改了的派系：两个开关都开时，由房主逐个选这局用哪一套 */
+export function diyBothFactionIds(): OfficialFactionId[] {
+    return ALL_FACTION_IDS.filter((id) => PYC_FACTIONS[id] !== undefined && inLuorui(id));
+}
+
+/**
+ * 开了哪几套 DIY 派系、两套都改了的派系房主各选了哪一套 → 开局设置里的 diyFactions。规矩只写在这一处，服务器、本地试玩、测试都用它：
+ *  - 没开"DIY@pyc"：不写（返回 undefined）。只开"DIY@洛瑞"的局和以前的写法一样，引擎走老规矩
+ *  - 只开"DIY@pyc"：pyc 改过的派系用 pyc 版，别的用官方版
+ *  - 两个都开：只有一套改了的派系用那一套；两套都改了的看 picks，没选的用 pyc 版
+ */
+export function diyFactionsOf(on: { luorui: boolean; pyc: boolean; picks?: Partial<Record<string, DiySet>> }): SetupOptions["diyFactions"] {
+    if (!on.pyc) return undefined;
+    const out: Partial<Record<OfficialFactionId, DiySet>> = {};
+    for (const id of ALL_FACTION_IDS) {
+        const pyc = PYC_FACTIONS[id] !== undefined;
+        const luorui = on.luorui && inLuorui(id);
+        if (pyc && luorui) out[id] = on.picks?.[id] === "luorui" ? "luorui" : "pyc";
+        else if (pyc) out[id] = "pyc";
+        else if (luorui) out[id] = "luorui";
+    }
+    return out;
+}
+
+/**
+ * 开局设置里的 diyFactions 写得对不对：派系要是官方的；写 "pyc" 的要是 pyc 改过的，写 "luorui" 的要是洛瑞改过的。
+ * 对（或者没写）返回 null，不对返回一句话（createGame 照着抛错）
+ */
+export function diyFactionsError(map: SetupOptions["diyFactions"]): string | null {
+    if (map === undefined) return null;
+    for (const [id, set] of Object.entries(map)) {
+        if (!ALL_FACTION_IDS.includes(id as OfficialFactionId)) return `diyFactions 里的 ${id} 不是官方派系`;
+        if (set !== "pyc" && set !== "luorui") return `diyFactions 里 ${id} 写的 ${String(set)} 不是一套 DIY 派系`;
+        if (!diyFactionIds(set).includes(id as OfficialFactionId)) return `diyFactions 里 ${id} 写了 ${set}，但这一套没有改这个派系`;
+    }
+    return null;
+}
+
+/** 一个派系在这局用的是哪一版：民间派系 / DIY@pyc / DIY@洛瑞 / 派系强化包（只有强化包改了它时）/ 官方 */
+export type FactionVersion = "community" | DiySet | "enhanced" | "official";
+
+/** 这个派系在这局用的是哪一版（给界面写"哪一版"、挑派系板的图用；数值本身用 factionDef 取） */
+export function factionVersion(id: FactionId, rules: FactionRules = {}): FactionVersion {
+    if (factionModule(id) !== undefined) return "community";
+    const official = id as OfficialFactionId;
+    const enhanced: FactionVersion = rules.enhanced === true && ENHANCED_FACTIONS[id] !== undefined ? "enhanced" : "official";
+    if (rules.diyFactions !== undefined) {
+        const set = rules.diyFactions[official];
+        if (set === "pyc" && PYC_FACTIONS[official] !== undefined) return "pyc";
+        if (set === "luorui" && inLuorui(official)) return "luorui";
+        return enhanced;
+    }
+    if (rules.diyBalance === true && DIY_FACTIONS[id] !== undefined) return "luorui";
+    if (rules.diyTiles === true && DIY_EXPANSION_FACTIONS[id] !== undefined) return "luorui";
+    return enhanced;
+}

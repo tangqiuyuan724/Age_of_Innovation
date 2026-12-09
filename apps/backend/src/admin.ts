@@ -51,7 +51,7 @@ export interface AdminGameSummary {
     lastMoveAt: string | null;
     steps: number;
     contractVersion: number;
-    options: Pick<SetupOptions, "playerCount" | "mapId" | "setupMode" | "enhanced" | "diyBalance" | "expansion" | "communityFactions">;
+    options: Pick<SetupOptions, "playerCount" | "mapId" | "setupMode" | "enhanced" | "diyBalance" | "diyFactions" | "expansion" | "communityFactions">;
     seats: AdminSeat[];
     outcome: GameOutcome;
 }
@@ -145,14 +145,14 @@ async function buildList(): Promise<AdminGameList> {
             outcomes.set(row.code, cached);
             await yieldToOthers();
         }
-        const { playerCount, mapId, setupMode, enhanced, diyBalance, expansion, communityFactions } = row.options;
+        const { playerCount, mapId, setupMode, enhanced, diyBalance, diyFactions, expansion, communityFactions } = row.options;
         games.push({
             code: row.code,
             createdAt: iso(row.createdAt),
             lastMoveAt: row.lastMoveAt === null ? null : iso(row.lastMoveAt),
             steps: row.steps,
             contractVersion: row.contractVersion,
-            options: { playerCount, mapId, setupMode, enhanced, diyBalance, expansion, communityFactions },
+            options: { playerCount, mapId, setupMode, enhanced, diyBalance, diyFactions, expansion, communityFactions },
             seats: stripSeats(row.seats),
             outcome: cached.outcome,
         });

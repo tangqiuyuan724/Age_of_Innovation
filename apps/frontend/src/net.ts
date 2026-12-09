@@ -14,7 +14,7 @@
 // 被意外断开（服务器重启、断线太久）以后，前端自己隔一会儿试一次，直到回到房间（autoRejoin）。
 import { ColyseusSDK, type Room } from "@colyseus/sdk";
 import { create } from "zustand";
-import type { GameState, Move, OfficialFactionId } from "@aoi/engine/aoi";
+import { diyBothFactionIds, type DiySet, type GameState, type Move, type OfficialFactionId } from "@aoi/engine/aoi";
 import { registerSnapshot } from "./aoi/customFactions.ts";
 import type { default as server } from "@aoi/backend/app.config";
 import type { GameRoom as ServerGameRoom, LoggedStep, Snapshot, SyncReply, Undone } from "@aoi/backend/rooms/GameRoom";
@@ -347,15 +347,23 @@ export type StartMode = "sets" | "draft" | "draftAll";
 export type BotSpeed = "slow" | "normal" | "fast";
 
 /**
- * 房主开局：开局方式，规则开关（派系强化包、DIY 平衡、过去与未来扩展），逆序选择（轮抽时后手先拿），电脑走得多快，地图，
+ * 房主开局：开局方式，规则开关（派系强化包、DIY@洛瑞、DIY@pyc、过去与未来扩展），逆序选择（轮抽时后手先拿），电脑走得多快，地图，
+ * 两个 DIY 开关都开时两套都改了的派系各用哪一套（diyPicks，只把选成洛瑞的发过去，没写的服务器按 pyc 版算），
  * 民间派系（这局进随机池的派系编号，一个都没有就是不用），自选官方派系（这局不进随机池的官方派系，一个都没有就是都进）
  */
 export async function startGame(
-    setupMode: StartMode, rules: { enhanced: boolean; diyBalance: boolean; expansion: boolean }, reverse = false, botSpeed: BotSpeed = "normal",
+    setupMode: StartMode, rules: { enhanced: boolean; diyBalance: boolean; diyPyc: boolean; diyPicks: Record<string, DiySet>; expansion: boolean },
+    reverse = false, botSpeed: BotSpeed = "normal",
     mapId: "aoi-base" | "aoi-small" = "aoi-base", communityFactions: string[] = [], excludedFactions: OfficialFactionId[] = [],
 ) {
-    const { enhanced, diyBalance, expansion } = rules;
-    await request((room) => room.request("start", { setupMode, reverse, enhanced, diyBalance, expansion, botSpeed, mapId, communityFactions, excludedFactions }));
+    const { enhanced, diyBalance, diyPyc, expansion } = rules;
+    // 只在两个 DIY 开关都开时才有得选；记在浏览器里的选择可能有别的派系、旧的编号，只发两套都改了的那几个
+    const diyPicks = diyBalance && diyPyc
+        ? Object.fromEntries(diyBothFactionIds().filter((id) => rules.diyPicks[id] === "luorui").map((id) => [id, "luorui" as const]))
+        : {};
+    await request((room) => room.request("start", {
+        setupMode, reverse, enhanced, diyBalance, diyPyc, diyPicks, expansion, botSpeed, mapId, communityFactions, excludedFactions,
+    }));
 }
 
 /** 房主加一个电脑（坐到第一个空座位上） */

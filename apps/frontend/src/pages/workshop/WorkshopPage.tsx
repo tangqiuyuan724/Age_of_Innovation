@@ -36,7 +36,7 @@ const ART_MAX_BYTES = 1024 * 1024;
 const VERSIONS: { id: string; name: string; rules: Pick<SetupOptions, "enhanced" | "diyBalance" | "diyTiles"> }[] = [
     { id: "official", name: "官方版", rules: {} },
     { id: "enhanced", name: "派系强化包版", rules: { enhanced: true } },
-    { id: "diy", name: "DIY 平衡版", rules: { diyBalance: true, diyTiles: true } },
+    { id: "diy", name: "DIY@洛瑞 版", rules: { diyBalance: true, diyTiles: true } },
 ];
 /** 能复制的官方派系（蜻蜓人、未来人的能力和自己的专属板块绑在一起，清单里没有，复制不了） */
 const COPYABLE: OfficialFactionId[] = ALL_FACTION_IDS.filter((id) => defToRecord(factionDef(id), "x") !== null);
