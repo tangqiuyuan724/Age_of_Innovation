@@ -27,6 +27,8 @@ export const START_MAX: BundleLimits = { coins: 10, tools: 5, scholars: 3, power
 export const GAIN_MAX: BundleLimits = { coins: 8, tools: 4, scholars: 2, power: 8, books: 3, vp: 6, unlocks: 2 };
 /** pass 时"每座中立建筑得到"的上限：中立建筑可能有好几座，每座给的比一次性的少 */
 export const PER_NEUTRAL_MAX: BundleLimits = { coins: 3, tools: 2, power: 4, books: 1, vp: 3 };
+/** "收入时 / pass 时，按数量"每个给的上限（M7-3）：和"每座中立建筑"一样，数量可能很多，每个给的少一点 */
+export const PER_COUNT_MAX: BundleLimits = { coins: 3, tools: 2, power: 4, books: 1, vp: 3 };
 
 /** 记录里的一份资源 → 引擎的写法（书写成"任选颜色的书"） */
 export function toEngineBundle(bundle: RecordBundle): ResourceBundle {
@@ -63,7 +65,7 @@ export function fromEngineBundle(bundle: ResourceBundle): RecordBundle | null {
 /** 按人数填的数：依次是 2、3、4、5 人局 */
 export type ByCountValue = [number, number, number, number];
 
-export type ParamValue = number | boolean | RecordBundle | ByCountValue;
+export type ParamValue = number | boolean | string | RecordBundle | ByCountValue;
 export type Params = Record<string, ParamValue>;
 
 /** 一个参数：表单画成什么、能填多大 */
@@ -71,13 +73,15 @@ export type ParamSpec =
     | { key: string; label: string; kind: "int"; min: number; max: number; default: number }
     | { key: string; label: string; kind: "bool" }
     | { key: string; label: string; kind: "bundle"; max: BundleLimits }
-    | { key: string; label: string; kind: "byCount"; min: number; max: number; default: number };
+    | { key: string; label: string; kind: "byCount"; min: number; max: number; default: number }
+    /** 从几个里选一个（M7-3）：表单画成下拉框；记录里写选的那个的 value */
+    | { key: string; label: string; kind: "pick"; options: readonly { value: string; label: string }[]; default: string };
 
 /** 参数的默认值（表单里新加一项时用） */
 export function defaultParams(item: CatalogItem): Params {
     const out: Params = {};
     for (const p of item.params) {
-        out[p.key] = p.kind === "int" ? p.default : p.kind === "bool" ? false : p.kind === "bundle" ? {} : [p.default, p.default, p.default, p.default];
+        out[p.key] = p.kind === "int" || p.kind === "pick" ? p.default : p.kind === "bool" ? false : p.kind === "bundle" ? {} : [p.default, p.default, p.default, p.default];
     }
     return out;
 }
@@ -163,6 +167,45 @@ function levelsItem(key: DefItem["key"], label: string, from: string): DefItem {
     };
 }
 
+// ---------- M7-3 的触发器共用的"效果" ----------
+
+/**
+ * 触发器给的东西（效果）：一份资源、几个附楼、任选学科前进几次（每次 1 级）。
+ * prefix 写了，参数的名字前面加上它（比如 bridgeGain、bridgeLevels）
+ */
+function effectParams(prefix = "", label = "", max: BundleLimits = GAIN_MAX, annexes = true): ParamSpec[] {
+    const key = (name: string) => (prefix === "" ? name : `${prefix}${name[0].toUpperCase()}${name.slice(1)}`);
+    return [
+        { key: key("gain"), label: `${label}得到`, kind: "bundle", max },
+        ...(annexes ? [{ key: key("annexes"), label: `${label}手上多几个附楼`, kind: "int", min: 0, max: 3, default: 0 } as ParamSpec] : []),
+        { key: key("levels"), label: `${label}任选学科前进几次（每次 1 级）`, kind: "int", min: 0, max: 6, default: 0 },
+    ];
+}
+
+/** 效果是不是什么都没有 */
+export function emptyEffect(p: Params, prefix = ""): boolean {
+    const key = (name: string) => (prefix === "" ? name : `${prefix}${name[0].toUpperCase()}${name.slice(1)}`);
+    return Object.keys((p[key("gain")] ?? {}) as RecordBundle).length === 0 && ((p[key("annexes")] ?? 0) as number) === 0 && ((p[key("levels")] ?? 0) as number) === 0;
+}
+
+/** "按数量"能数的几样 */
+export const COUNT_WHAT = [
+    { value: "annex", label: "附楼" }, { value: "guild", label: "行会" }, { value: "school", label: "学校" }, { value: "city", label: "城市" },
+] as const;
+/** "升轨时"是哪条轨 */
+export const TRACK_WHICH = [
+    { value: "both", label: "航行轨、改造轨都算" }, { value: "sailing", label: "航行轨" }, { value: "terraforming", label: "改造轨" },
+] as const;
+/** "建造 / 升级时"是哪一种 */
+export const BUILD_WHEN = [
+    { value: "both", label: "建造、升级都算" }, { value: "build", label: "建造" }, { value: "upgrade", label: "升级" },
+] as const;
+/** "建造 / 升级时"是哪种建筑（升级看升成的那种） */
+export const BUILD_TYPE = [
+    { value: "any", label: "任意建筑" }, { value: "workshop", label: "工坊" }, { value: "guild", label: "行会" },
+    { value: "school", label: "学校" }, { value: "university", label: "大学" }, { value: "palace", label: "宫殿" },
+] as const;
+
 /** 官方的建筑能量值（"建筑能量值"这一项的默认值；测试对着引擎的 STRUCTURE_POWER 查过） */
 export const OFFICIAL_POWER = { workshop: 1, guild: 2, school: 2, university: 3, palace: 3 } as const;
 /** "建筑能量值"这一项能改的五种建筑，和它们的名字 */
@@ -207,10 +250,39 @@ export const CATALOG: readonly CatalogItem[] = [
             return Object.keys(ends).every((t) => BRIDGE_END_TYPES.some(([x]) => x === t)) ? out : null;
         },
     },
+    {
+        kind: "code", key: "incomePer", group: "ability", label: "收入时，按数量：版图上自己的每个……得到", from: "狸猫族（DIY）",
+        params: [
+            { key: "what", label: "数什么", kind: "pick", options: COUNT_WHAT, default: "annex" },
+            { key: "gain", label: "每个得到", kind: "bundle", max: PER_COUNT_MAX },
+        ],
+        check: (p) => (Object.keys(p.gain as RecordBundle).length === 0 ? "至少要得到一样东西" : null),
+    },
     gainItem("perSpade", "每用 1 把铲子改造得到", "哥布林"),
     levelsItem("perSpadeLevels", "每用 1 把铲子改造，再任选学科前进几次（每次 1 级）", "哥布林（DIY@pyc）"),
     gainItem("riverWorkshop", "在河边建工坊得到", "航海家"),
     levelsItem("riverWorkshopLevels", "在河边建工坊，再任选学科前进几次（每次 1 级）", "航海家（DIY@pyc）"),
+    {
+        kind: "code", key: "trackStep", group: "ability", label: "航行轨 / 改造轨每前进 1 格（不花钱的也算；开局的航行不算）", from: "科学家（DIY）",
+        params: [{ key: "track", label: "哪条轨", kind: "pick", options: TRACK_WHICH, default: "both" }, ...effectParams()],
+        check: (p) => (emptyEffect(p) ? "至少要有一样效果" : null),
+    },
+    {
+        kind: "code", key: "buildExtra", group: "ability", label: "建造 / 升级时（开局摆放不算；每次建造或升级只给一次）", from: "异教徒（DIY）",
+        params: [
+            { key: "when", label: "什么时候", kind: "pick", options: BUILD_WHEN, default: "both" },
+            { key: "type", label: "哪种建筑", kind: "pick", options: BUILD_TYPE, default: "any" },
+            { key: "nearOthers", label: "只在直接相邻（挨着或有桥连着）的格子上有别的玩家的建筑时", kind: "bool" },
+            { key: "first", label: "第一样：得到", kind: "bundle", max: GAIN_MAX },
+            { key: "firstLevels", label: "第一样：任选学科前进几次（每次 1 级）", kind: "int", min: 0, max: 3, default: 0 },
+            { key: "second", label: "第二样（空着就直接给第一样，填了就二选一）：得到", kind: "bundle", max: GAIN_MAX },
+            { key: "secondLevels", label: "第二样：任选学科前进几次（每次 1 级）", kind: "int", min: 0, max: 3, default: 0 },
+        ],
+        check: (p) => {
+            if (Object.keys(p.first as RecordBundle).length === 0 && (p.firstLevels as number) === 0) return "第一样至少要有一样东西";
+            return null;
+        },
+    },
     // ---- M7-3：改数的代码积木（修正项），代码在 src/bricks/modifiers.ts ----
     {
         kind: "code", key: "buildingPower", group: "ability",
@@ -263,6 +335,19 @@ export const CATALOG: readonly CatalogItem[] = [
         },
     },
     {
+        kind: "code", key: "cityExtra", group: "ability", label: "组成城市时，另外得到（和上面那项“组成城市时”可以一起选）", from: "狸猫族、深海领主、河精灵（DIY）",
+        params: [
+            ...effectParams(),
+            { key: "competency", label: "拿一块能力板块", kind: "bool" },
+            { key: "competencyVp", label: "拿能力板块要花几分（0 是白拿；要花分的可以不换，分不够不能换）", kind: "int", min: 0, max: 6, default: 0 },
+            ...effectParams("bridge", "城里每座自己的桥：", GAIN_MAX, false),
+        ],
+        check: (p) => {
+            if ((p.competencyVp as number) > 0 && p.competency !== true) return "要先勾上“拿一块能力板块”，才能填花几分";
+            return emptyEffect(p) && p.competency !== true && emptyEffect(p, "bridge") ? "至少要有一样效果" : null;
+        },
+    },
+    {
         kind: "def", key: "milestone", group: "ability", label: "版图上自己的建筑（中立的也算）能量值合计（附楼 +1）第一次到达或越过 N 的每个倍数时", from: "猫人族、蜥蜴、城市规划师（DIY@pyc）",
         params: [
             { key: "every", label: "N（每几点）", kind: "int", min: 4, max: 14, default: 7 },
@@ -304,6 +389,11 @@ export const CATALOG: readonly CatalogItem[] = [
         },
     },
     flagItem("competencyBook", "ability", "拿能力板块时，多拿 1 本那一列学科的书", "哲学家"),
+    {
+        kind: "code", key: "competencyExtra", group: "ability", label: "拿能力板块时（不管从哪来），另外得到", from: "树精族（DIY）",
+        params: effectParams(),
+        check: (p) => (emptyEffect(p) ? "至少要有一样效果" : null),
+    },
     {
         kind: "def", key: "special", group: "ability", label: "派系特殊行动（每轮一次）：得到", from: "哲学家、通灵者",
         params: [
@@ -385,6 +475,15 @@ export const CATALOG: readonly CatalogItem[] = [
             const first = fromEngineBundle(a), second = fromEngineBundle(b);
             return first === null || second === null ? null : { first, second };
         },
+    },
+    {
+        kind: "code", key: "passPer", group: "ability", label: "pass 时，按数量：版图上自己的每个……从两样里挑一样（可以一部分拿这样、一部分拿那样）", from: "树精族（DIY）",
+        params: [
+            { key: "what", label: "数什么", kind: "pick", options: COUNT_WHAT, default: "annex" },
+            { key: "first", label: "第一样", kind: "bundle", max: PER_COUNT_MAX },
+            { key: "second", label: "第二样（空着就直接给第一样）", kind: "bundle", max: PER_COUNT_MAX },
+        ],
+        check: (p) => (Object.keys(p.first as RecordBundle).length === 0 ? "第一样要填" : null),
     },
     {
         kind: "def", key: "bigBuilding", group: "ability", label: "每建成一座宫殿或大学", from: "贵族",

@@ -1,7 +1,7 @@
 // 代码积木（M7-3）：清单里 "code" 的项和 src/bricks/ 里的代码对得上；三个修正项、开局变体"最后放宫殿"各自摆一个局面看效果。
 import { afterAll, describe, expect, it } from "vitest";
 import {
-    ALL_FACTION_IDS, STRUCTURE_POWER, applyMove, clearFactions, diyFactionsOf, factionDef, geometryOf, neighbors, structurePower, validateMove,
+    ALL_FACTION_IDS, STRUCTURE_POWER, clearFactions, diyFactionsOf, factionDef, structurePower,
     type Applied, type FactionId, type GameState, type Move, type Seat, type StructureType,
 } from "@aoi/engine/aoi";
 import {
@@ -9,7 +9,7 @@ import {
     sha256, validateRecord,
     type FactionRecord, type ModulePart,
 } from "../src/index.ts";
-import { answerAll, placeAll, seatOf, setsGame, turnOf, withPlayer, withStructure, withoutStructure } from "./helpers.ts";
+import { scene, seatOf, setsGame } from "./helpers.ts";
 
 afterAll(() => clearFactions());
 
@@ -104,36 +104,10 @@ describe("建筑能量值", () => {
     });
 });
 
-/** 从 F8 开始一格挨一格走出来的 4 块陆地（河不在 hexes 里） */
-function rowOf(state: GameState): string[] {
-    const geo = geometryOf(state);
-    const row = ["F8"];
-    while (row.length < 4) {
-        const next = neighbors(geo, row[row.length - 1]).find((id) => state.hexes[id] !== undefined && !row.includes(id));
-        if (next === undefined) throw new Error("走不出 4 块连着的陆地");
-        row.push(next);
-    }
-    return row;
-}
 let ROW: string[] = [];
-
-/**
- * faction 在 ROW 的前几格摆上 types 里的建筑（其余自己的建筑都拿走，ROW 都改成家园地形），轮到它，然后走 move。
- * bridgeAt 写了就在那一格和一块远处的格子之间放一座自己的桥（组城只看桥有没有一头在这组里）
- */
+/** 摆好局面走一步（helpers.ts 的 scene），顺便记下这次用的 4 格 */
 function setUp(faction: FactionId, types: StructureType[], move: (seat: Seat) => Move, bridgeAt?: string): { before: GameState; after: Applied; seat: Seat } {
-    let state = answerAll(placeAll(setsGame([faction, "goblins"])).state).state;
-    ROW = rowOf(state);
-    const seat = seatOf(state, faction);
-    const home = state.players[seat].homeTerrain;
-    for (const [id, h] of Object.entries(state.hexes)) if (h.structure !== null && (h.structure.owner === seat || ROW.includes(id))) state = withoutStructure(state, id);
-    state = { ...state, hexes: { ...state.hexes, ...Object.fromEntries(ROW.map((id) => [id, { ...state.hexes[id], terrain: home }])) } };
-    types.forEach((type, i) => { state = withStructure(state, ROW[i], seat, type); });
-    if (bridgeAt !== undefined) state = { ...state, bridges: [...state.bridges, { owner: seat, a: bridgeAt, b: "A1" }] };
-    state = turnOf(withPlayer(state, seat, { coins: 40, tools: 20 }), seat);
-    const m = move(seat);
-    expect(validateMove(state, seat, m)).toBeNull();
-    return { before: state, after: applyMove(state, seat, m), seat };
+    return scene(faction, types, (seat, row) => { ROW = row; return move(seat); }, { bridgeAt });
 }
 const citiesOf = (state: GameState, seat: Seat) => state.cities.filter((c) => c.owner === seat).length;
 

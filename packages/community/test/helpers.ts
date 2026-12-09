@@ -1,7 +1,7 @@
 // 这个包的测试共用的小工具。只用引擎公开的东西（@aoi/engine/aoi），不引用引擎的测试文件：这个包以后要单独成仓库。
 import {
-    applyMove, canPlaceSetupWorkshop, createGame, getLegalMoves,
-    type DraftItem, type FactionId, type GameEvent, type GameState, type HexId, type Move, type PalaceTileId,
+    applyMove, canPlaceSetupWorkshop, createGame, geometryOf, getLegalMoves, neighbors, validateMove,
+    type Applied, type DraftItem, type FactionId, type GameEvent, type GameState, type HexId, type Move, type PalaceTileId,
     type PlanningId, type PlayerState, type Seat, type SetupOptions, type StructureType,
 } from "@aoi/engine/aoi";
 
@@ -154,4 +154,42 @@ export function randomFrom(seed: number): () => number {
         t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
         return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
+}
+
+/** 从 F8 开始一格挨一格走出来的 4 块陆地（aoi-base；河不在 hexes 里） */
+export function rowOf(state: GameState): HexId[] {
+    const geo = geometryOf(state);
+    const row: HexId[] = ["F8"];
+    while (row.length < 4) {
+        const next = neighbors(geo, row[row.length - 1]).find((id) => state.hexes[id] !== undefined && !row.includes(id));
+        if (next === undefined) throw new Error("走不出 4 块连着的陆地");
+        row.push(next);
+    }
+    return row;
+}
+
+/**
+ * 摆一个局面走一步：faction 和哥布林开一局 2 人局（固定组合），开局做完；把 faction 自己的建筑都拿走，
+ * 在连着的 4 格（rowOf，都改成它的家园地形）的前几格摆上 types 里的建筑，给足金币工具，轮到它，然后走 move。
+ * bridgeAt 写了就在那一格和 A1 之间放一座它的桥（组城只看桥有没有一头在这组建筑里）。
+ * edit 可以在走之前再改局面（比如在旁边放别人的建筑）
+ */
+export function scene(
+    faction: FactionId, types: StructureType[], move: (seat: Seat, row: HexId[], state: GameState) => Move,
+    extra: { bridgeAt?: HexId; edit?: (state: GameState, seat: Seat, row: HexId[]) => GameState; options?: Partial<SetupOptions> } = {},
+): { before: GameState; after: Applied; seat: Seat; row: HexId[] } {
+    let state = answerAll(placeAll(setsGame([faction, "goblins"], extra.options)).state).state;
+    const row = rowOf(state);
+    const seat = seatOf(state, faction);
+    const home = state.players[seat].homeTerrain;
+    for (const [id, h] of Object.entries(state.hexes)) if (h.structure !== null && (h.structure.owner === seat || row.includes(id))) state = withoutStructure(state, id);
+    state = { ...state, hexes: { ...state.hexes, ...Object.fromEntries(row.map((id) => [id, { ...state.hexes[id], terrain: home }])) } };
+    types.forEach((type, i) => { state = withStructure(state, row[i], seat, type); });
+    if (extra.bridgeAt !== undefined) state = { ...state, bridges: [...state.bridges, { owner: seat, a: extra.bridgeAt, b: "A1" }] };
+    state = turnOf(withPlayer(state, seat, { coins: 40, tools: 20 }), seat);
+    if (extra.edit !== undefined) state = extra.edit(state, seat, row);
+    const m = move(seat, row, state);
+    const error = validateMove(state, seat, m);
+    if (error !== null) throw new Error(`这一步走不了：${error} ${JSON.stringify(m)}`);
+    return { before: state, after: applyMove(state, seat, m), seat, row };
 }

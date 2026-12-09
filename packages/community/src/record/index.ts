@@ -106,6 +106,9 @@ function paramErrors(spec: ParamSpec, value: unknown, where: string): string[] {
         case "byCount":
             return Array.isArray(value) && value.length === 4 && value.every((n) => isInt(n, spec.min, spec.max))
                 ? [] : [`${where}“${spec.label}”要给 2、3、4、5 人局各填一个 ${spec.min}~${spec.max} 的整数`];
+        case "pick":
+            return typeof value === "string" && spec.options.some((o) => o.value === value)
+                ? [] : [`${where}“${spec.label}”要从这几个里选一个：${spec.options.map((o) => o.label).join("、")}`];
     }
 }
 

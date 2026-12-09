@@ -33,6 +33,7 @@ function param(spec: ParamSpec, random: () => number, pick: Pick): Params[string
         case "bool": return pick === "max" ? true : pick === "min" ? false : random() < 0.5;
         case "bundle": return bundle(spec.max, random, pick);
         case "byCount": return [int(spec.min, spec.max), int(spec.min, spec.max), int(spec.min, spec.max), int(spec.min, spec.max)];
+        case "pick": return spec.options[pick === "min" ? 0 : pick === "max" ? spec.options.length - 1 : Math.floor(random() * spec.options.length)].value;
     }
 }
 

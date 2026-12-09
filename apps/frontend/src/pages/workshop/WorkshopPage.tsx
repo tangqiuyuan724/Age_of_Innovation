@@ -139,6 +139,15 @@ function Param({ spec, value, onChange }: { spec: ParamSpec; value: ParamValue |
                 </Row>
             );
         }
+        // 从几个里选一个（M7-3）：下拉框
+        case "pick":
+            return (
+                <Row label={spec.label}>
+                    <select className="field-input ws-select" value={typeof value === "string" ? value : spec.default} onChange={(e) => onChange(e.target.value)}>
+                        {spec.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                    </select>
+                </Row>
+            );
     }
 }
 

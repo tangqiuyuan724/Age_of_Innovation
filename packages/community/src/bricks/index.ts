@@ -9,6 +9,12 @@ import {
 } from "../catalog/index.js";
 import { normalizeRecord, recordId, validateRecord, type FactionRecord, type RecordAbility } from "../record/index.js";
 import { buildingPower, cityBridges, cityMin } from "./modifiers.js";
+import { buildExtra } from "./triggers/buildExtra.js";
+import { cityExtra } from "./triggers/cityExtra.js";
+import { competencyExtra } from "./triggers/competencyExtra.js";
+import { incomePer } from "./triggers/incomePer.js";
+import { passPer } from "./triggers/passPer.js";
+import { trackStep } from "./triggers/trackStep.js";
 import { palaceStart } from "./palaceStart.js";
 import { assemble, type Brick, type ModulePart } from "./part.js";
 
@@ -16,9 +22,17 @@ export { assemble, type Brick, type ModulePart, type PartDecision } from "./part
 
 /** 清单里每一项 "code" 积木的代码：清单的 key → 照参数生成一部分。和清单对不上由测试查（test/bricks.test.ts） */
 export const CODE_BRICKS: Readonly<Record<string, Brick>> = {
+    // 修正项（modifiers.ts）
     buildingPower,
     cityMin,
     cityBridges,
+    // 触发器（triggers/，一项一个文件）
+    incomePer,
+    passPer,
+    cityExtra,
+    competencyExtra,
+    trackStep,
+    buildExtra,
 };
 
 const isEngineSetup = (setup: SetupVariant): setup is EngineSetupVariant => (ENGINE_SETUP_VARIANTS as readonly string[]).includes(setup);
