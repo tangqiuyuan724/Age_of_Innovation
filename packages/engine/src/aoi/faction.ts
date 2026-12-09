@@ -15,7 +15,7 @@ import { geometryOf } from "./reach.js";
 import { isRiverside } from "./roundScore.js";
 import { terrainDistance } from "./terrain.js";
 import type { Applied } from "./turn.js";
-import type { CompetencyId, Decision, GameEvent, GameState, HexId, LibellasTileId, ResourceBundle, RuleError, Seat } from "./types.js";
+import type { CompetencyId, Decision, GameEvent, GameState, HexId, LibellasTileId, PlayerState, ResourceBundle, RuleError, Seat } from "./types.js";
 
 /** seat 的派系在这局用的那一份 */
 export function factionOf(state: GameState, seat: Seat): FactionDef {
@@ -179,6 +179,33 @@ export function factionCityRewards(state: GameState, seat: Seat, cityId: number,
         for (let k = 0; k < n; k++) decisions.push({ id: `${id}-${i}-${k}`, seat, kind: "scienceLevels", levels: reward.levels });
     }
     if (events.length === 0 && decisions.length === 0 && Object.keys(def).length === 0) return { state, events: [] };
+    const reward = factionReward(player, def, id);
+    player = reward.player;
+    events.push(...reward.events);
+    decisions.push(...reward.decisions);
+    return {
+        state: {
+            ...state,
+            players: state.players.map((p) => (p.seat === seat ? player : p)),
+            pending: afterCityTile(state.pending, cityId, decisions),
+        },
+        events,
+    };
+}
+
+/** 派系数值表里"组成城市时"的那一组奖励（猫人族、蜥蜴、城市规划师） */
+export type FactionReward = NonNullable<FactionDef["city"]>;
+
+/**
+ * 一组派系奖励（FactionReward）给这位玩家的东西：资源马上加到返回的 player 上，事件、要排的决定也一起返回，
+ * 决定排在哪由调用的地方管。id 是决定编号的前缀，编号是 `${id}-level-0`、`${id}-spade`、`${id}-guild`、`${id}-books`。
+ * 给的顺序：任选学科前进几次 → 几能量 → 带免费铲子的改造和免费工坊 → 工坊升行会 / 学校降行会 → 几本任选颜色的书。
+ * 现在只有组成城市时用（factionCityRewards）
+ */
+export function factionReward(player: PlayerState, def: FactionReward, id: string): { player: PlayerState; events: GameEvent[]; decisions: Decision[] } {
+    const seat = player.seat;
+    const events: GameEvent[] = [];
+    const decisions: Decision[] = [];
     for (let i = 0; i < (def.levels ?? 0); i++) {
         decisions.push({ id: `${id}-level-${i}`, seat, kind: "scienceLevels", levels: 1 });
     }
@@ -201,14 +228,7 @@ export function factionCityRewards(state: GameState, seat: Seat, cityId: number,
         events.push({ type: "resources", seat, delta: books, reason: "faction" });
         decisions.push({ id: `${id}-books`, seat, kind: "bookColor", count: def.books! });
     }
-    return {
-        state: {
-            ...state,
-            players: state.players.map((p) => (p.seat === seat ? player : p)),
-            pending: afterCityTile(state.pending, cityId, decisions),
-        },
-        events,
-    };
+    return { player, events, decisions };
 }
 
 // ---------- 蜻蜓人：拿普通能力板块时，再拿一块专属能力板块 ----------
