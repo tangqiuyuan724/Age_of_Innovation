@@ -299,7 +299,7 @@ function SelfCheckPanel({ stale }: { stale: boolean }) {
 
 export function WorkshopPage() {
     const nickname = useProfile((s) => s.nickname);
-    const { entries, loaded, error: listError, writable } = useCustomFactions();
+    const { entries, loaded, error: listError, writable, adoptable } = useCustomFactions();
     /** 服务器关掉了保存（部署的版本现在是这样）：只能试玩 */
     const tryOnly = loaded && listError === null && !writable;
     const TRY_ONLY_TITLE = "现在只能试玩：服务器上暂时关掉了保存、收录、删除";
@@ -307,7 +307,8 @@ export function WorkshopPage() {
     const draft = useWorkshopDraft((s) => s.draft);
     const setDraft = setWorkshopDraft;
     // 顶上的提示放在页面外面（draft.ts）：首页"载入"了修改记录里的一条，到这里还看得到
-    const notice = useWorkshopNotice((s) => s.notice);
+    /** 写给首页的提示（比如“删掉了”）不在这一页显示 */
+    const notice = useWorkshopNotice((s) => (s.notice?.page === "home" ? null : s.notice));
     const setNotice = setWorkshopNotice;
     const [busy, setBusy] = useState(false);
     const [confirmDelete, setConfirmDelete] = useState(false);
@@ -348,6 +349,11 @@ export function WorkshopPage() {
     const saved: FactionEntry | undefined = entries.find((f) => f.id === draft.base);
     /** 和服务器上那一份比，有没有改过 */
     const changed = draft.base === null || ready === null || ready.id !== draft.base;
+    /** 收录关着时，收录了的派系不能改、不能删（12-10；服务器也守着） */
+    const locked = saved !== undefined && saved.adopted && !adoptable;
+    const LOCKED_TITLE = "收录了的派系现在不能改、不能删（服务器上关掉了收录）。可以试玩、自检、导出";
+    /** 名字和服务器上别的派系重了（12-10；服务器也查）。自己换下的那一份不算 */
+    const sameName = entries.find((f) => f.record.name === record.name.trim() && f.id !== draft.base);
     /** 刚选的图（还没保存）用浏览器里那一份，别的从服务器拿 */
     const boardUrl = record.art === null ? null : artUrl(record.art.board);
     /** 预览的派系板：照"图 + 名字"现画的那张（和桌面、图鉴上的一样，左上角名字栏）；还没画好时先用原图 */
@@ -423,7 +429,7 @@ export function WorkshopPage() {
     };
 
     const save = async () => {
-        if (ready === null || !writable) return;
+        if (ready === null || !writable || locked || sameName !== undefined) return;
         if (nickname === "") return askName();
         setBusy(true);
         let toSave = ready.record;
@@ -501,7 +507,8 @@ export function WorkshopPage() {
         const reply = await deleteFaction(saved.id, nickname);
         setBusy(false);
         if (!reply.ok) return setNotice({ text: `没删掉：${reply.message}`, bad: true });
-        open({ record: emptyRecord(), base: null, key: draft.key }, `删掉了“${factionName(saved.id as FactionId)}”（连以前的各版一共 ${reply.data.records} 份）。想找回来：点“修改记录”，那条“删除”点“载入”再保存`);
+        open({ record: emptyRecord(), base: null, key: draft.key });
+        setNotice({ text: `删掉了“${factionName(saved.id as FactionId)}”（连以前的各版一共 ${reply.data.records} 份）。想找回来：点“修改记录”，那条“删除”点“载入”再保存`, page: "home" });
         void reload();
         navigate({ name: "workshop" });
     };
@@ -512,11 +519,6 @@ export function WorkshopPage() {
 
     return (
         <Shell wide>
-            <header className="page-head ws-edit-head">
-                <button type="button" className="ui-btn ui-btn-sm ui-btn-quiet ws-back" onClick={() => navigate({ name: "workshop" })}>← 派系工坊首页</button>
-                <span className="ui-kicker">派系工坊</span>
-                <h1>{draft.base === null ? "新的派系" : "改一个派系"}</h1>
-            </header>
             {tryOnly && (
                 <p className="ui-notice" role="status">
                     现在只能试玩：保存、收录、删除先关掉了。填好以后点“试玩”，开一局本地试玩看看效果。
@@ -536,12 +538,21 @@ export function WorkshopPage() {
                         <small className="muted">{saved !== undefined && !changed ? `${saved.adopted ? "收录" : "未收录"} · ${saved.author || "没留名字"}存的` : saved !== undefined ? "有改动还没保存；保存以后换下原来那一份" : tryOnly ? "只能试玩，不会存到服务器上；草稿留在这个浏览器里" : "还没保存：草稿留在这个浏览器里，保存以后出现在派系工坊首页"}</small>
                     </div>
                     <div className="ws-bar-buttons">
-                        <button type="button" className="ui-btn ui-btn-primary" disabled={ready === null || busy || !changed || !writable} title={tryOnly ? TRY_ONLY_TITLE : undefined} onClick={() => void save()}>{changed ? "保存" : "已保存"}</button>
+                        <button type="button" className="ui-btn" onClick={() => navigate({ name: "workshop" })}>← 派系工坊首页</button>
+                        <button
+                            type="button" className="ui-btn ui-btn-primary" disabled={ready === null || busy || !changed || !writable || locked || sameName !== undefined} onClick={() => void save()}
+                            title={tryOnly ? TRY_ONLY_TITLE : locked ? LOCKED_TITLE : sameName !== undefined ? `服务器上已经有一个叫“${sameName.record.name}”的派系了，换一个名字` : undefined}
+                        >
+                            {changed ? "保存" : "已保存"}
+                        </button>
                         <button type="button" className="ui-btn" disabled={ready === null} title="不用保存，直接用现在填的开一局 2 人的本地试玩（会盖掉上一局本地试玩的存档）" onClick={tryOut}>试玩</button>
                         <button type="button" className="ui-btn" disabled={ready === null || check.status === "running"} title="在后台打十几局随机对局，看这个派系会不会把游戏弄坏（要十几秒）" onClick={selfCheck}>自检</button>
                         <button type="button" className="ui-btn" disabled={ready === null} title="下载一个 .json 文件，记录和派系板图都在里面" onClick={() => void exportIt()}>导出</button>
                         {saved !== undefined && (
-                            <button type="button" className="ui-btn" disabled={busy || !writable} title={tryOnly ? TRY_ONLY_TITLE : saved.adopted ? "放回“未收录”一栏" : "放进开局设置的“民间”一栏，默认勾着"} onClick={() => void adopt()}>
+                            <button
+                                type="button" className="ui-btn" disabled={busy || !writable || !adoptable} onClick={() => void adopt()}
+                                title={tryOnly ? TRY_ONLY_TITLE : !adoptable ? "服务器上关掉了收录：现在不能收录、取消收录" : saved.adopted ? "放回“未收录”一栏" : "放进开局设置的“民间”一栏，默认勾着"}
+                            >
                                 {saved.adopted ? "取消收录" : "收录"}
                             </button>
                         )}
@@ -551,9 +562,10 @@ export function WorkshopPage() {
                                 <button type="button" className="ui-btn ui-btn-quiet" onClick={() => setConfirmDelete(false)}>不删了</button>
                             </>
                         ) : (
-                            <button type="button" className="ui-btn ui-btn-quiet" disabled={busy || !writable} title={tryOnly ? TRY_ONLY_TITLE : undefined} onClick={() => setConfirmDelete(true)}>删除</button>
+                            <button type="button" className="ui-btn ui-btn-quiet" disabled={busy || !writable || locked} title={tryOnly ? TRY_ONLY_TITLE : locked ? LOCKED_TITLE : undefined} onClick={() => setConfirmDelete(true)}>删除</button>
                         ))}
                     </div>
+                    {locked && <p className="ws-warn">这个派系是收录的。服务器上关掉了收录，收录了的派系现在不能改、不能删；可以试玩、自检、导出。</p>}
                     {confirmDelete && <p className="ws-warn">删除会把“{saved?.record.name}”和它以前的各版都从服务器上拿掉，没有别的派系在用的图也一起拿掉。带它的老对局不受影响。修改记录里会留着它的内容。</p>}
                 </section>
 
@@ -581,6 +593,11 @@ export function WorkshopPage() {
                             <Row label={`名字（最多 ${RECORD_LIMITS.name} 个字）`}>
                                 <input className="field-input ws-name" value={record.name} maxLength={RECORD_LIMITS.name * 2} onChange={(e) => edit({ name: e.target.value })} />
                             </Row>
+                            {sameName !== undefined && (
+                                <p className="ws-warn">
+                                    服务器上已经有一个叫“{sameName.record.name}”的派系了（{sameName.first?.author || sameName.author || "有人"}做的）：换一个名字才能保存。试玩、自检不受影响
+                                </p>
+                            )}
                             <div className="ws-art-row">
                                 <label className="ui-btn ws-file">
                                     {record.art === null ? "选一张图" : "换一张图"}

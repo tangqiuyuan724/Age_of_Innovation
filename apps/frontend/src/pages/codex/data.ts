@@ -316,29 +316,28 @@ export const CODEX_TOTAL = CATEGORIES.reduce((n, c) => n + c.groups.reduce((m, g
 
 /**
  * 加上派系工坊里做的派系（存在服务器上的，名单要等拿到才有，所以现算）：
- * 收录的排在"民间派系"那一组里内置的后面；没收录的另成一组"未收录"。都只在"民间"这一套里出现。
+ * 只列收录了的，排在"民间派系"那一组里，只在"民间"这一套里出现。没收录的不列（12-10：图鉴只给大家看收录了的；
+ * 没收录的在派系工坊首页、开局设置的"未收录"一栏里看得到）。
  * 名单里的派系拿到时已经登记过了（loadCustomFactions），能力说明、图都能照编号拿
  */
 export function withCustomFactions(entries: readonly FactionEntry[]): CodexCategory[] {
-    if (entries.length === 0) return CATEGORIES;
+    const adoptedEntries = entries.filter((f) => f.adopted);
+    if (adoptedEntries.length === 0) return CATEGORIES;
     const item = (f: FactionEntry): CodexItem => {
         const lines = factionAbilityLines(f.id as FactionId, { playerCount: 4 });
         return {
             id: f.id, name: f.record.name,
             // 野牛族、熔岩族（作者"内置"）：出自《DIY种族》，原来写在代码里，M7-3 搬进了派系工坊
-            lines: [...lines, f.author === "内置" ? "出自《DIY种族》，原来写在代码里，现在在派系工坊里改" : `${f.author || "有人"}在派系工坊里做的`],
+            // 作者看第一版的（改过的派系，最新那一份的作者是最后改它的人）
+            lines: [...lines, (f.first?.author ?? f.author) === "内置" ? "出自《DIY种族》，原来写在代码里，现在在派系工坊里改" : `${f.first?.author || f.author || "有人"}在派系工坊里做的`],
             note: lines.length > 0 ? lines.join("；") : "没有特别的能力", img: assetUrl("factionCommunity", f.id),
             ...(f.record.art !== null ? { focus: f.record.art.avatar } : {}),
         };
     };
-    const adopted = entries.filter((f) => f.adopted).map(item);
-    const unadopted = entries.filter((f) => !f.adopted).map(item);
+    const adopted = adoptedEntries.map(item);
     return CATEGORIES.map((c) => c.id !== "faction" ? c : {
         ...c,
-        groups: c.groups.flatMap((g) => g.items !== communityFactions ? [g] : [
-            { ...g, items: [...g.items, ...adopted] },
-            ...(unadopted.length > 0 ? [{ title: "未收录（派系工坊里存着、还没收录的）", items: unadopted, editions: ["community"] as CodexEdition[] }] : []),
-        ]),
+        groups: c.groups.map((g) => (g.items !== communityFactions ? g : { ...g, items: [...g.items, ...adopted] })),
     });
 }
 

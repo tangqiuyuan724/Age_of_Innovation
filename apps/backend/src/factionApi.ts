@@ -60,6 +60,8 @@ export interface FactionList {
     factions: FactionEntry[];
     /** 能不能保存、传图、收录、删除（见 factionWritesOn）。关着时派系工坊只能试玩 */
     writable: boolean;
+    /** 能不能收录、取消收录（见 factionAdoptOn）。writable 关着时这个也算关着 */
+    adoptable: boolean;
 }
 
 /**
@@ -72,6 +74,20 @@ export function factionWritesOn(env: NodeJS.ProcessEnv = process.env): boolean {
 }
 
 export const WRITES_OFF_MESSAGE = "派系工坊现在只能试玩：服务器上暂时关掉了保存、收录、删除";
+
+/**
+ * 能不能收录、取消收录（12-10）。保存打开了也可以单独关掉收录：大家能存、能改，收不收录由你在别处定。
+ * 开发、测试时开着；部署以后默认关着，要打开就在 ecosystem.config.cjs 的 env 里加 AOI_FACTION_ADOPT: "1"，再部署一次。
+ * 保存关着（factionWritesOn 是 false）时，收录也一定关着
+ */
+export function factionAdoptOn(env: NodeJS.ProcessEnv = process.env): boolean {
+    return factionWritesOn(env) && (env.NODE_ENV !== "production" || env.AOI_FACTION_ADOPT === "1");
+}
+
+export const ADOPT_OFF_MESSAGE = "服务器上关掉了收录：现在不能收录、取消收录。派系照样能存、能改、能删";
+
+/** 收录关着时，收录了的派系不能改、不能删（12-10）：收录了的会默认进大家的随机池，线上谁都能改就管不住了 */
+export const ADOPTED_LOCKED_MESSAGE = "收录了的派系现在不能改、不能删（服务器上关掉了收录）";
 
 /** 修改记录里的一条（时间是 ISO 格式）。名单里不带 record，单独读一条时才有 */
 export type FactionLogItem = Omit<FactionLogEntry, "record"> & { record?: FactionRecord };
@@ -121,11 +137,11 @@ export const SITE_USER_HEADER = "x-site-user";
 /**
  * 把接口挂到 express 上。db、limits 只有测试会传别的。
  * guard：要不要守"本机来的、带着过了网站密码的记号"这一道。部署以后守，开发和测试时不守。
- * writable：能不能保存、传图、收录、删除（见 factionWritesOn）
+ * writable：能不能保存、传图、收录、删除（见 factionWritesOn）；adoptable：能不能收录、取消收录（见 factionAdoptOn）
  */
 export function factionRoutes(
     app: Application, db: GameStore = defaultStore, limits: FactionLimits = FACTION_LIMITS, guard: boolean = process.env.NODE_ENV === "production",
-    writable: boolean = factionWritesOn(),
+    writable: boolean = factionWritesOn(), adoptable: boolean = factionAdoptOn(),
 ) {
     const api = express.Router();
     const siteOnly: RequestHandler = (req, res, next) => {
@@ -138,6 +154,8 @@ export function factionRoutes(
     api.use(["/factions", "/faction-art"], siteOnly);
     /** 往服务器上写的接口先过这一道：关着就直接回绝（放在读请求体之前，传上来的图也不收） */
     const writeOnly: RequestHandler = (_req, res, next) => (writable ? next() : fail(res, 403, WRITES_OFF_MESSAGE));
+    /** 收录、取消收录再过这一道 */
+    const adoptOnly: RequestHandler = (_req, res, next) => (adoptable ? next() : fail(res, 403, ADOPT_OFF_MESSAGE));
     const json = express.json({ limit: "64kb" });
     /** 谁做的：请求里报上来的名字（请求体的 by 或 author，或者地址后面的 ?by=），最多留 12 个字 */
     const actor = (req: Request): string => {
@@ -161,7 +179,7 @@ export function factionRoutes(
     });
 
     api.get("/factions", (_req, res) => {
-        const list: FactionList = { factions: db.listFactions().map(entry), writable };
+        const list: FactionList = { factions: db.listFactions().map(entry), writable, adoptable: writable && adoptable };
         res.json(list);
     });
 
@@ -191,6 +209,10 @@ export function factionRoutes(
         const before = db.getFaction(id);
         if (before === null && db.countFactions() >= limits.records) return fail(res, 409, `服务器上的派系记录已经到上限了（${limits.records} 份），先删掉一些不用的`);
         const replaces = typeof body.replaces === "string" && body.replaces !== id && db.getFaction(body.replaces) !== null ? body.replaces : undefined;
+        if (replaces !== undefined && !adoptable && db.getFaction(replaces)!.adopted) return fail(res, 403, ADOPTED_LOCKED_MESSAGE);
+        // 名字不能和服务器上别的派系重名（12-10）：新建的不能，改名改成别人的名字也不能。换下的那一份、内容一模一样的那一份不算
+        const clash = db.listFactions().find((f) => f.id !== id && f.id !== replaces && nameOf(f.record) === record.name);
+        if (clash !== undefined) return fail(res, 409, `服务器上已经有一个叫“${record.name}”的派系了（${clash.first?.author || clash.author || "有人"}做的），换一个名字`);
         const author = actor(req);
         db.saveFaction(id, record, author, replaces);
         // 修改记录：换下了别的一份是"改"；全新的是"新建"；内容一模一样又存了一次（什么都没变）不记
@@ -210,7 +232,7 @@ export function factionRoutes(
         res.json({ file });
     });
 
-    api.post("/factions/:id/adopt", writeOnly, json, (req: Request, res) => {
+    api.post("/factions/:id/adopt", writeOnly, adoptOnly, json, (req: Request, res) => {
         const adopted = (req.body as { adopted?: unknown } | undefined)?.adopted;
         if (typeof adopted !== "boolean") return fail(res, 400, "要写明收录（true）还是取消收录（false）");
         const id = String(req.params.id);
@@ -223,6 +245,7 @@ export function factionRoutes(
     api.delete("/factions/:id", writeOnly, (req, res) => {
         const id = String(req.params.id);
         const before = db.getFaction(id);
+        if (before !== null && before.adopted && !adoptable) return fail(res, 403, ADOPTED_LOCKED_MESSAGE);
         const removed = db.deleteFaction(id);
         if (before === null || removed.records === 0) return fail(res, 404, "没有这个派系");
         // 被删掉的那一份的内容留在修改记录里，想找回来可以照着重新存

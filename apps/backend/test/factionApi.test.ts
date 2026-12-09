@@ -8,7 +8,7 @@ import type { Server } from "node:http";
 import express from "express";
 import { emptyRecord, recordId, type FactionRecord } from "@aoi/community";
 import {
-    FACTION_LIMITS, WRITES_OFF_MESSAGE, factionRoutes, factionWritesOn, isLocalAddress,
+    ADOPTED_LOCKED_MESSAGE, ADOPT_OFF_MESSAGE, FACTION_LIMITS, WRITES_OFF_MESSAGE, factionAdoptOn, factionRoutes, factionWritesOn, isLocalAddress,
     type FactionEntry, type FactionLimits, type FactionList, type FactionLog, type FactionLogItem,
 } from "../src/factionApi.js";
 import { GameStore } from "../src/rooms/store.js";
@@ -27,10 +27,10 @@ let server: Server | null = null;
 afterEach(() => new Promise<void>((resolve) => (server === null ? resolve() : server.close(() => resolve()))));
 
 /** 开一个小服务，返回几个像浏览器一样发请求的函数 */
-async function serve(limits: Partial<FactionLimits> = {}, guard = false, writable = true) {
+async function serve(limits: Partial<FactionLimits> = {}, guard = false, writable = true, adoptable = true) {
     const db = new GameStore(":memory:");
     const app = express();
-    factionRoutes(app, db, { ...FACTION_LIMITS, ...limits }, guard, writable);
+    factionRoutes(app, db, { ...FACTION_LIMITS, ...limits }, guard, writable, adoptable);
     server = await new Promise<Server>((resolve) => { const s = app.listen(0, "127.0.0.1", () => resolve(s)); });
     const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     const call = async (method: string, path: string, body?: unknown, extraHeaders: Record<string, string> = {}) => {
@@ -48,7 +48,7 @@ async function serve(limits: Partial<FactionLimits> = {}, guard = false, writabl
 describe("自制派系接口：保存和读取", () => {
     it("保存一份记录：编号由服务器照内容算；名单、单份都读得到", async () => {
         const { call, save } = await serve();
-        expect((await call("GET", "/factions")).data).toEqual({ factions: [], writable: true });
+        expect((await call("GET", "/factions")).data).toEqual({ factions: [], writable: true, adoptable: true });
         const rec = record("沙漠商队");
         const saved = await save(rec, { author: "  秋源  " });
         expect(saved.status).toBe(200);
@@ -335,9 +335,72 @@ describe("自制派系接口：只能试玩（关掉写）", () => {
         const list = await call("GET", "/factions");
         expect(list.status).toBe(200);
         expect(list.data.writable).toBe(false);
+        expect(list.data.adoptable).toBe(false);
         expect((list.data.factions as unknown[]).length).toBe(1);
         expect((await call("GET", "/factions/u-1234567890abcdef")).status).toBe(200);
         expect((await call("GET", "/factions/log")).status).toBe(200);
         expect((await fetch(`${base}/faction-art/${sha(PNG)}.png`)).status).toBe(200);
+    });
+});
+
+describe("自制派系接口：能存、不能收录（12-10）", () => {
+    it("开发、测试时开着；部署以后默认关着，AOI_FACTION_ADOPT=1 才打开；保存关着时收录也关着", () => {
+        expect(factionAdoptOn({})).toBe(true);
+        expect(factionAdoptOn({ NODE_ENV: "production" })).toBe(false);
+        expect(factionAdoptOn({ NODE_ENV: "production", AOI_FACTION_WRITES: "1" })).toBe(false);
+        expect(factionAdoptOn({ NODE_ENV: "production", AOI_FACTION_WRITES: "1", AOI_FACTION_ADOPT: "1" })).toBe(true);
+        expect(factionAdoptOn({ NODE_ENV: "production", AOI_FACTION_ADOPT: "1" })).toBe(false);
+    });
+    it("收录、取消收录回绝，什么都不改；保存、传图、删除照常；名单里说明能写、不能收录", async () => {
+        const { db, call, save } = await serve({}, false, true, false);
+        const id = (await save(record("甲"), { author: "秋源" })).data.id as string;
+        expect((await call("PUT", "/faction-art", WEBP)).status).toBe(200);
+        for (const adopted of [true, false]) {
+            expect(await call("POST", `/factions/${id}/adopt`, { adopted, by: "秋源" })).toMatchObject({ status: 403, data: { error: ADOPT_OFF_MESSAGE } });
+        }
+        expect(db.getFaction(id)?.adopted).toBe(false);
+        expect(db.listFactionLog(10).map((e) => e.action)).toEqual(["create"]);
+        const list = await call("GET", "/factions");
+        expect(list.data).toMatchObject({ writable: true, adoptable: false });
+        expect((await call("DELETE", `/factions/${id}?by=秋源`)).status).toBe(200);
+    });
+});
+
+describe("自制派系接口：收录关着时，收录了的派系不能改、不能删（12-10）", () => {
+    it("改（换下收录了的那一份）、删：回绝，什么都不改；没收录的照常能改、能删", async () => {
+        const { db, call, save } = await serve({}, false, true, false);
+        const adopted = (await save(record("甲"), { author: "秋源" })).data.id as string;
+        db.setFactionAdopted(adopted, true);
+        const plain = (await save(record("乙"), { author: "秋源" })).data.id as string;
+        expect(await save(record("甲", { start: { coins: 5 } }), { replaces: adopted })).toMatchObject({ status: 403, data: { error: ADOPTED_LOCKED_MESSAGE } });
+        expect(await call("DELETE", `/factions/${adopted}?by=秋源`)).toMatchObject({ status: 403, data: { error: ADOPTED_LOCKED_MESSAGE } });
+        expect(db.listFactions().map((f) => f.id)).toEqual([adopted, plain]);
+        const edited = await save(record("乙", { start: { coins: 5 } }), { replaces: plain });
+        expect(edited.status).toBe(200);
+        expect((await call("DELETE", `/factions/${edited.data.id as string}?by=秋源`)).status).toBe(200);
+    });
+    it("收录开着时照常能改、能删", async () => {
+        const { db, call, save } = await serve();
+        const adopted = (await save(record("甲"))).data.id as string;
+        db.setFactionAdopted(adopted, true);
+        const edited = await save(record("甲", { start: { coins: 5 } }), { replaces: adopted });
+        expect(edited.status).toBe(200);
+        expect((await call("DELETE", `/factions/${edited.data.id as string}`)).status).toBe(200);
+    });
+});
+
+describe("自制派系接口：名字不能重（12-10）", () => {
+    it("新建的派系和服务器上的重名：回绝；改名改成别人的名字也回绝；不改名、同样的内容再存一次照常", async () => {
+        const { db, save } = await serve();
+        const a = (await save(record("甲"), { author: "秋源" })).data.id as string;
+        const b = (await save(record("乙"))).data.id as string;
+        const again = await save(record("甲", { start: { coins: 9 } }));
+        expect(again.status).toBe(409);
+        expect(again.data.error).toBe("服务器上已经有一个叫“甲”的派系了（秋源做的），换一个名字");
+        expect((await save(record("甲", { start: { coins: 7 } }), { replaces: b })).status).toBe(409); // 乙改名叫甲
+        expect((await save(record("甲"))).status).toBe(200); // 一模一样的内容再存一次
+        const changed = await save(record("甲", { start: { coins: 9 } }), { replaces: a }); // 甲改了数，名字不变
+        expect(changed.status).toBe(200);
+        expect(db.listFactions().map((f) => (f.record as { name: string }).name).sort()).toEqual(["乙", "甲"]);
     });
 });

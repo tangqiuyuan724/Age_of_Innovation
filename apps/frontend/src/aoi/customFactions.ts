@@ -256,9 +256,11 @@ interface CustomStore {
     error: string | null;
     /** 服务器让不让保存、收录、删除（部署以后默认不让，派系工坊只能试玩）。还没问到、问不到时当作不让 */
     writable: boolean;
+    /** 服务器让不让收录、取消收录（可以单独关掉：能存、不能收录）。还没问到、问不到时当作不让 */
+    adoptable: boolean;
 }
 
-export const useCustomFactions = create<CustomStore>(() => ({ entries: [], loaded: false, loading: false, error: null, writable: false }));
+export const useCustomFactions = create<CustomStore>(() => ({ entries: [], loaded: false, loading: false, error: null, writable: false, adoptable: false }));
 
 /**
  * 向服务器要一次名单，拿到的派系都登记上（开局设置里才看得到名字）。已经在要了就不再要。
@@ -269,7 +271,7 @@ export async function loadCustomFactions(): Promise<void> {
     useCustomFactions.setState({ loading: true });
     const reply = await call<FactionList>("GET", "/factions");
     if (!reply.ok) {
-        useCustomFactions.setState({ loaded: true, loading: false, error: reply.message, writable: false });
+        useCustomFactions.setState({ loaded: true, loading: false, error: reply.message, writable: false, adoptable: false });
         return;
     }
     const entries = reply.data.factions.filter((f) => {
@@ -280,7 +282,11 @@ export async function loadCustomFactions(): Promise<void> {
             return false;
         }
     });
-    useCustomFactions.setState({ entries, loaded: true, loading: false, error: null, writable: reply.data.writable === true });
+    useCustomFactions.setState({
+        entries, loaded: true, loading: false, error: null, writable: reply.data.writable === true,
+        // 老的服务器没有这一项：照以前，能写就能收录
+        adoptable: reply.data.adoptable ?? reply.data.writable === true,
+    });
 }
 
 /** 这几个编号对应的记录（本地试玩开局时抄进开局设置当快照）。名单里没有的跳过 */

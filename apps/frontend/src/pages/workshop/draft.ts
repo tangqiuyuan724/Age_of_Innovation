@@ -188,6 +188,8 @@ export interface WorkshopNotice {
     text: string;
     problems?: string[];
     bad?: boolean;
+    /** "home"：写给派系工坊首页的（只在首页显示）；不写：写给改派系那一页的（只在那一页显示） */
+    page?: "home";
 }
 
 export const useWorkshopNotice = create<{ notice: WorkshopNotice | null }>(() => ({ notice: null }));

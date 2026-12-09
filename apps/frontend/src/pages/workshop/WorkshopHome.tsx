@@ -40,8 +40,8 @@ function useBoard(record: FactionRecord): string {
     return composed?.key === key ? composed.url : src;
 }
 
-function FactionCard({ card, selecting, selected, disabled, onClick }: {
-    card: Card; selecting: boolean; selected: boolean; disabled: boolean; onClick: () => void;
+function FactionCard({ card, selecting, selected, disabled, lockedTitle, onClick }: {
+    card: Card; selecting: boolean; selected: boolean; disabled: boolean; lockedTitle: string; onClick: () => void;
 }) {
     const record = card.kind === "server" ? card.entry.record : card.draft.record;
     const img = useBoard(record);
@@ -62,7 +62,7 @@ function FactionCard({ card, selecting, selected, disabled, onClick }: {
     return (
         <button
             type="button" className={`ccard ws-card${selecting ? " is-selecting" : ""}${selected ? " is-selected" : ""}`}
-            disabled={selecting && disabled} title={selecting && disabled ? "现在只能试玩：服务器上的派系删不了" : title} onClick={onClick}
+            disabled={selecting && disabled} title={selecting && disabled ? lockedTitle : title} onClick={onClick}
             aria-pressed={selecting ? selected : undefined}
         >
             <span className="ccard-art ccard-portrait" style={{ backgroundImage: `url(${img})`, backgroundPosition: position }} aria-hidden />
@@ -77,9 +77,10 @@ function FactionCard({ card, selecting, selected, disabled, onClick }: {
 
 export function WorkshopHome() {
     const nickname = useProfile((s) => s.nickname);
-    const { entries, loaded, error: listError, writable } = useCustomFactions();
+    const { entries, loaded, error: listError, writable, adoptable } = useCustomFactions();
     const drafts = useWorkshopDraft((s) => s.drafts);
-    const notice = useWorkshopNotice((s) => s.notice);
+    /** 只显示写给首页的提示（批量删除、在改派系那一页删掉了）；改派系那一页的提示（“图裁好了”之类）不带到首页 */
+    const notice = useWorkshopNotice((s) => (s.notice?.page === "home" ? s.notice : null));
     const tryOnly = loaded && listError === null && !writable;
     /** 批量删除：正在选；选了哪些（卡片的 id：服务器上的是派系编号，草稿是草稿的编号） */
     const [selecting, setSelecting] = useState(false);
@@ -99,10 +100,12 @@ export function WorkshopHome() {
         },
     ];
     const all = cards.flatMap((g) => g.cards);
+    /** 批量删除时选不了的卡片：只能试玩时服务器上的都选不了；收录关着时收录了的选不了 */
+    const lockedCard = (c: Card) => c.kind === "server" && (!writable || (c.entry.adopted && !adoptable));
 
     const open = (card: Card) => {
         if (selecting) {
-            if (card.kind === "server" && !writable) return;
+            if (card.kind === "server" && (!writable || (card.entry.adopted && !adoptable))) return;
             setSelected((s) => (s.includes(card.id) ? s.filter((x) => x !== card.id) : [...s, card.id]));
             setConfirming(false);
             return;
@@ -146,8 +149,8 @@ export function WorkshopHome() {
             ...(pickedDrafts.length > 0 ? [`${pickedDrafts.length} 份草稿`] : []),
         ];
         setWorkshopNotice(failed.length > 0
-            ? { text: `有 ${failed.length} 个没删掉${parts.length > 0 ? `（删掉了${parts.join("、")}）` : ""}`, problems: failed, bad: true }
-            : { text: `删掉了 ${parts.join("、")}。${pickedServer.length > 0 ? "服务器上的想找回来：点“修改记录”，那条“删除”点“载入”再保存" : ""}` });
+            ? { text: `有 ${failed.length} 个没删掉${parts.length > 0 ? `（删掉了${parts.join("、")}）` : ""}`, problems: failed, bad: true, page: "home" }
+            : { text: `删掉了 ${parts.join("、")}。${pickedServer.length > 0 ? "服务器上的想找回来：点“修改记录”，那条“删除”点“载入”再保存" : ""}`, page: "home" });
     };
 
     return (
@@ -160,6 +163,7 @@ export function WorkshopHome() {
                         <p className="muted">
                             把官方派系用过的能力拼成一个新派系，或者复制一个官方派系来改数值。
                             {tryOnly ? "现在只能试玩：做好了点“试玩”开一局看看，保存、收录、删除先关掉了。" : "做好的存在服务器上，开局设置里打开“民间派系”就能用。能进这个网站的人都能新建、修改、删除，每一次改动都记在修改记录里。"}
+                            {!tryOnly && loaded && listError === null && !adoptable && "收录先关掉了：存好的派系都在“未收录”一栏，开局设置里勾上就能用。"}
                         </p>
                     </div>
                     <div className="ws-home-buttons">
@@ -187,10 +191,10 @@ export function WorkshopHome() {
                     <div className="ui-panel ui-pad ws-select-bar" role="status">
                         <span>
                             点卡片选上要删的：选了 {picked.length} 个
-                            {!writable && "（现在只能试玩：只能删草稿，服务器上的派系删不了）"}
+                            {!writable ? "（现在只能试玩：只能删草稿，服务器上的派系删不了）" : !adoptable && "（收录了的派系现在不能删）"}
                         </span>
                         <span className="ws-select-buttons">
-                            <button type="button" className="ui-btn ui-btn-sm ui-btn-quiet" onClick={() => { setSelected(all.filter((c) => c.kind === "draft" || writable).map((c) => c.id)); setConfirming(false); }}>全选</button>
+                            <button type="button" className="ui-btn ui-btn-sm ui-btn-quiet" onClick={() => { setSelected(all.filter((c) => !lockedCard(c)).map((c) => c.id)); setConfirming(false); }}>全选</button>
                             <button type="button" className="ui-btn ui-btn-sm ui-btn-quiet" disabled={picked.length === 0} onClick={() => { setSelected([]); setConfirming(false); }}>全不选</button>
                             {confirming ? (
                                 <button type="button" className="ui-btn ui-btn-sm ws-danger" disabled={busy} onClick={() => void removePicked()}>确定删除这 {picked.length} 个</button>
@@ -216,7 +220,8 @@ export function WorkshopHome() {
                             {g.cards.map((card) => (
                                 <FactionCard
                                     key={card.id} card={card} selecting={selecting} selected={selected.includes(card.id)}
-                                    disabled={card.kind === "server" && !writable} onClick={() => open(card)}
+                                    disabled={lockedCard(card)} lockedTitle={!writable ? "现在只能试玩：服务器上的派系删不了" : "收录了的派系现在不能删（服务器上关掉了收录）"}
+                                    onClick={() => open(card)}
                                 />
                             ))}
                         </div>

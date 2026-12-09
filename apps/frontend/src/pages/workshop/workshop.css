@@ -155,5 +155,3 @@
 .ws-log-dialog .ws-log { max-height: 62vh; }
 
 /* ---------- 改一个派系：顶上返回首页 ---------- */
-.ws-edit-head { display: grid; justify-items: start; gap: 4px; }
-.ws-back { margin-bottom: 4px; }
