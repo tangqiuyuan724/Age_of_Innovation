@@ -15,6 +15,8 @@ import { innovationDef, type InnovationDef } from "./content/innovations.js";
 import { palaceTileDef, type PalaceSpecial } from "./content/palaceTiles.js";
 import { factionOf } from "./faction.js";
 import { activePalace } from "./palace.js";
+import { LAST_ROUND } from "./constants.js";
+import { scienceBonusOf } from "./round.js";
 import { gainResources, scaleBundle } from "./resources.js";
 import { advanceTrackFree, trackRewards } from "./tracks.js";
 import { checkMainAction, type Applied } from "./turn.js";
@@ -55,9 +57,15 @@ export function competencyHasSpecial(c: CompetencyId): boolean {
     return COMPETENCIES[c].special !== undefined || COMPETENCIES[c].specialPerGuild !== undefined;
 }
 
+/** source 是 "faction"、派系有"立刻拿学科奖励"的特殊行动（圣者 pyc）：返回它；没有返回 undefined */
+function scienceBonusActionOf(state: GameState, seat: Seat, source: string) {
+    return source === "faction" ? factionOf(state, seat).scienceBonusAction : undefined;
+}
+
 /** 这个来源有没有特殊行动 */
 function hasSpecial(state: GameState, seat: Seat, source: string): boolean {
     if (factionSpecialOf(state, seat, source) !== undefined) return true;
+    if (scienceBonusActionOf(state, seat, source) !== undefined) return true;
     const tile = bonusTileOf(state, seat, source);
     if (tile !== null) return bonusTileDef(tile, state.options).special !== undefined;
     const competency = competencyOf(state, seat, source);
@@ -94,14 +102,26 @@ function validatePick(state: GameState, seat: Seat, special: PalaceSpecial | und
     return null;
 }
 
-export function validateSpecialAction(state: GameState, seat: Seat, source: string, hex?: HexId, pick?: SpecialPick): RuleError | null {
+/**
+ * round 只给"立刻拿学科奖励"的派系特殊行动（圣者 pyc）用：第 6 轮一定要写，是 1~5；第 1~5 轮不能写（拿的就是这一轮的）。
+ * 别的特殊行动不能写 round
+ */
+function validateRound(state: GameState, seat: Seat, source: string, round: number | undefined): RuleError | null {
+    if (scienceBonusActionOf(state, seat, source) === undefined) return round === undefined ? null : "bad-move";
+    if (state.round !== LAST_ROUND) return round === undefined ? null : "bad-move";
+    return Number.isInteger(round) && round! >= 1 && round! < LAST_ROUND ? null : "bad-move";
+}
+
+export function validateSpecialAction(
+    state: GameState, seat: Seat, source: string, hex?: HexId, pick?: SpecialPick, round?: number,
+): RuleError | null {
     const error = checkMainAction(state, seat);
     if (error !== null) return error;
     // 不是自己手上的板块、这个板块没有特殊行动、写错格式
     if (!hasSpecial(state, seat, source)) return "bad-move";
     if (state.players[seat].specialsUsed.includes(source)) return "action-taken";
     const palace = palaceSpecialOf(state, seat, source);
-    return validateHex(state, seat, palace, hex) ?? validatePick(state, seat, palace, pick);
+    return validateHex(state, seat, palace, hex) ?? validatePick(state, seat, palace, pick) ?? validateRound(state, seat, source, round);
 }
 
 /** 这个特殊行动算不算主行动：通灵者的派系特殊行动、DIY 版宫殿板块 12、DIY 版能力板块「6 能量」不算 */
@@ -113,17 +133,17 @@ export function specialIsFree(state: GameState, seat: Seat, source: string): boo
 }
 
 /** 做特殊行动：记下本轮用过了，按种类排一个决策或者直接拿东西。调用前先用 validateSpecialAction 检查 */
-export function applySpecialAction(state: GameState, seat: Seat, source: string, hex?: HexId, pick?: SpecialPick): Applied {
+export function applySpecialAction(state: GameState, seat: Seat, source: string, hex?: HexId, pick?: SpecialPick, round?: number): Applied {
     const pending: Decision[] = [...state.pending];
     const events: GameEvent[] = [];
     let player: PlayerState = { ...state.players[seat], specialsUsed: [...state.players[seat].specialsUsed, source] };
     let hexes = state.hexes;
     let builtHexes = state.turn!.builtHexes;
     const id = `special-${state.version}`;
-    const gain = (bundle: Parameters<typeof gainResources>[1]) => {
+    const gain = (bundle: Parameters<typeof gainResources>[1], reason: "specialAction" | "scienceBonus" = "specialAction") => {
         const gained = gainResources(player, bundle);
         player = gained.player;
-        events.push({ type: "resources", seat, delta: bundle, reason: "specialAction" });
+        events.push({ type: "resources", seat, delta: bundle, reason });
         if (gained.bookChoices > 0) pending.push({ id: `${id}-books`, seat, kind: "bookColor", count: gained.bookChoices });
     };
     /** hex 上自己的建筑换成行会：from 放回规划板，行会从规划板上拿走，算建了一座行会（邻居吸能） */
@@ -141,8 +161,15 @@ export function applySpecialAction(state: GameState, seat: Seat, source: string,
     const palace = palaceSpecialOf(state, seat, source);
     const innovation = innovationSpecialOf(state, seat, source);
     const faction = factionSpecialOf(state, seat, source);
+    const scienceBonus = scienceBonusActionOf(state, seat, source);
     if (faction !== undefined) {
         gain(faction.gain);
+    } else if (scienceBonus !== undefined) {
+        // 圣者 pyc：拿这一轮（第 6 轮是选的那一轮）回合计分板块上的学科奖励，学科等级当作高几级。
+        // 资源马上给（事件原因和轮末的一样是 scienceBonus）；铲子是行动阶段的铲子：能顺带建工坊、缺的能付工具补
+        const { gain: bonus, spades } = scienceBonusOf(state, seat, round ?? state.round, scienceBonus.levels);
+        if (Object.keys(bonus).length > 0) gain(bonus, "scienceBonus");
+        if (spades > 0) pending.push({ id, seat, kind: "spades", spades, canBuild: true });
     } else if (tile !== null) {
         const special = bonusTileDef(tile, state.options).special;
         if (special === "spade") pending.push({ id, seat, kind: "spades", spades: 1, canBuild: true });

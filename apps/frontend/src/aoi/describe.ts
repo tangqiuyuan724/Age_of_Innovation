@@ -5,7 +5,7 @@ import {
     factionDef, factionModule, factionVersion, nextSetupPiece, palaceTileIncome,
     type ActionSpace, type FactionId, type FactionReward, type FactionRules, type FactionVersion, type GameState, type FuturistIncomeId, type FuturistProfit30, type FuturistProfit40, type LibellasTileId, type SetupOptions,
     type BonusTileId, type BookColor, type CompetencyId, type Decision, type DraftItem, type GameEvent, type HexId,
-    type InnovationId, type Move, type PalaceTileId, type ResourceBundle, type Seat,
+    type InnovationId, type Move, type PalaceTileId, type ResourceBundle, type Seat, type StructureType,
 } from "@aoi/engine/aoi";
 import {
     BONUS_TILE_LABEL, BOOK_NAME, bonusTileLabel, bookActionLabel, competencyLabel, palaceEffect, CITY_TILE_LABEL, COMPETENCY_LABEL, CONVERSION_LABEL, DISCIPLINE_NAME,
@@ -191,6 +191,10 @@ export function describeDecision(d: Decision, name: (seat: Seat) => string, stat
             return `把一座${what}放到任意一个空的家园地形格上（不用在范围内）`;
         }
         case "swapTower": return "刚建了大学：可以把自己的一座塔和一座行会对调位置";
+        case "split": {
+            const each = `从「${describeBundle(d.options[0])}」「${describeBundle(d.options[1])}」里挑一样（可以一部分拿这样、一部分拿那样）`;
+            return d.id.endsWith("-pass-neutral") ? `pass：自己的 ${d.count} 座中立建筑，每座${each}` : `${d.count} 份奖励，每份${each}`;
+        }
         case "upgradeWorkshop": {
             // 城市规划师 pyc 是建筑能量值合计到了倍数时给的（编号里有 -milestone-），学校降成行会不得分
             const why = d.id.includes("-milestone-") ? "建筑能量值合计到了新的倍数" : "组成了城市";
@@ -243,7 +247,7 @@ export function describeMove(m: Move, n: Namer, noPay = false): string {
             const occupied = m.occupied === true ? "（派系特殊行动：这一格已经有人做过）" : "";
             return `书本行动：${bookActionLabel(m.id, { diyTiles: n.tiles })}${guild}${occupied}${paid(m.books)}`;
         }
-        case "specialAction": return `特殊行动：${specialSourceName(m.source, n.diy === true, n.tiles === true)}${m.hex === undefined ? "" : `（${n.hex(m.hex)}）`}`;
+        case "specialAction": return `特殊行动：${specialSourceName(m.source, n.diy === true, n.tiles === true)}${m.hex === undefined ? "" : `（${n.hex(m.hex)}）`}${m.round === undefined ? "" : `（拿第 ${m.round} 轮的学科奖励）`}`;
         case "placeAnnex": return `在 ${n.hex(m.hex)} 放附楼`;
         case "pass": return m.bonusTile ? `pass，拿回合奖励板块「${BONUS_TILE_LABEL[m.bonusTile].short}」` : "pass（最后一轮，碗 II 的能量自动牺牲）";
         case "endTurn": return "结束回合";
@@ -268,6 +272,7 @@ export function describeMove(m: Move, n: Namer, noPay = false): string {
                 case "neutralBuilding": return "skip" in c ? "不放中立建筑" : `${c.flight ? "飞过去，" : c.tunnel ? "挖隧道过去，" : ""}在 ${n.hex(c.hex)} 放中立建筑`;
                 case "placeBuilding": return "skip" in c ? "不放建筑" : `在 ${n.hex(c.hex)} 放下建筑`;
                 case "swapTower": return "skip" in c ? "不对调" : `把 ${n.hex(c.tower)} 的塔和 ${n.hex(c.guild)} 的行会对调`;
+                case "split": return `分好了：${c.first} 份拿第一样，其余拿第二样`; // 下一行的资源事件写着拿了什么
                 case "futuristSetup": return `摆板块：${futuristSetupText(c.income, c.profit30, c.profit40)}`;
                 case "libellasTile": return `拿专属能力板块「${LIBELLAS_TILE_LABEL[c.tile].short}」`;
                 // DIY 版的城市规划师也可以选学校（日志里下一行的事件会写"学校变回行会"）
@@ -461,6 +466,13 @@ export function factionAbilityLines(id: FactionId, options: Pick<SetupOptions, "
     if (f.special !== undefined) {
         lines.push(`特殊行动（每轮一次）：获得 ${describeBundle(f.special.gain)}${f.special.freeAction === true ? "，不算主行动（要在主行动之前做）" : ""}`);
     }
+    if (f.scienceBonusAction !== undefined) {
+        lines.push(`特殊行动（每轮一次）：立刻拿这一轮回合计分板块上的学科奖励，学科等级当作高 ${f.scienceBonusAction.levels} 级（铲子能顺带建工坊、缺的能付工具补）；第 6 轮从第 1~5 轮里任选一份`);
+        lines.push("轮末不再拿学科奖励");
+    }
+    if (f.passPerNeutral !== undefined) {
+        lines.push(`pass 时：自己的每座中立建筑，${describeBundle(f.passPerNeutral[0])}或者 ${describeBundle(f.passPerNeutral[1])}（可以一部分拿这样、一部分拿那样）`);
+    }
     if (f.tunnel !== undefined) {
         const levels = f.tunnel.levels > 0 ? `，再任选学科前进 ${f.tunnel.levels} 级` : "";
         lines.push(`改造并建造时可以挖隧道：付 ${f.tunnel.tools} 工具，越过一格；得 ${f.tunnel.vp[n] ?? 0} 分（${n} 人局）${levels}`);
@@ -496,6 +508,16 @@ export function factionAbilityLines(id: FactionId, options: Pick<SetupOptions, "
     }
     if (f.setupBridge === true) lines.push("开局：所有人放完工坊以后，免费建一座桥（用自己的 3 座桥里的一座，可以不建）");
     if (f.incomePerBridge !== undefined) lines.push(`每轮收入：版图上自己的每座桥（白桥也算）${describeBundle(f.incomePerBridge)}`);
+    if (f.bridgeEndIncome !== undefined) {
+        // 按 STRUCTURE_NAME 的顺序写：塔 1 本任选颜色的书、工坊 1 工具……
+        const parts = (Object.keys(STRUCTURE_NAME) as StructureType[]).flatMap((t) => {
+            const r = f.bridgeEndIncome![t];
+            if (r === undefined) return [];
+            const what = [...(r.gain !== undefined ? [describeBundle(r.gain)] : []), ...((r.levels ?? 0) > 0 ? [`任选学科前进 ${r.levels} 级`] : [])];
+            return [`${STRUCTURE_NAME[t]} ${what.join("、")}`];
+        });
+        lines.push(`每轮收入：自己的每座桥（白桥也算）两头格子上的建筑，不管是谁的，每一种只算一次：${parts.join("；")}`);
+    }
     // 民间派系：上面是从它的数值算出来的几行，后面接它自己写的能力说明
     const own = factionModule(id)?.text.lines ?? [];
     return [...lines, ...own];

@@ -41,6 +41,7 @@ function what(d: Decision): string {
         case "neutralBuilding": return `放中立${STRUCTURE_NAME[d.structure]}`;
         case "placeBuilding": return `放${d.neutral === true ? "中立" : ""}${STRUCTURE_NAME[d.structure]}`;
         case "swapTower": return "塔和行会对调";
+        case "split": return d.id.endsWith("-pass-neutral") ? `${d.count} 座中立建筑各挑一样` : `${d.count} 份奖励各挑一样`;
         case "upgradeWorkshop": return "免费升行会";
         case "libellasTile": return "选专属能力板块";
         case "chrono": return "放时间旅行板块";

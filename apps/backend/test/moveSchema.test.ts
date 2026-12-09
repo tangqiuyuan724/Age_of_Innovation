@@ -208,6 +208,18 @@ describe("MoveSchema：指令的格式检查", () => {
         expect(MoveSchema.safeParse({ t: "powerAction", id: "coins7", pay: true }).success).toBe(false);
         expect(MoveSchema.parse({ t: "powerAction", id: "coins7" })).toEqual({ t: "powerAction", id: "coins7" });
     });
+    it("圣者 pyc 第 6 轮的派系特殊行动带 round（1~5）；奥马尔 pyc 的\"几份拿第一样\"", () => {
+        const good: Move[] = [
+            { t: "specialAction", source: "faction", round: 1 },
+            { t: "specialAction", source: "faction", round: 5 },
+            { t: "decide", id: "faction-3-pass-neutral", choice: { kind: "split", first: 0 } },
+            { t: "decide", id: "faction-3-pass-neutral", choice: { kind: "split", first: 2 } },
+        ];
+        for (const move of good) expect(MoveSchema.parse(move)).toEqual(move);
+        for (const round of [0, 6, 2.5, "3"]) expect(MoveSchema.safeParse({ t: "specialAction", source: "faction", round }).success).toBe(false);
+        for (const first of [-1, 1.5, "1"]) expect(MoveSchema.safeParse({ t: "decide", id: "x", choice: { kind: "split", first } }).success).toBe(false);
+        expect(MoveSchema.safeParse({ t: "decide", id: "x", choice: { kind: "split" } }).success).toBe(false);
+    });
     it("二选一的宫殿特殊行动（宫殿板块 2 的 DIY 版）带 pick", () => {
         const good: Move[] = [
             { t: "specialAction", source: "palace:2", pick: "spades" },

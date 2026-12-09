@@ -16,7 +16,7 @@ import { payTunnel, tunnelTools, validateTunnel } from "./tunnel.js";
 import { applyNeutralBuilding, validateNeutralBuilding } from "./neutral.js";
 import { applyPlaceBuilding, validatePlaceBuilding } from "./palace.js";
 import { isInReach } from "./reach.js";
-import { addBundles, negateBundle, payResources } from "./resources.js";
+import { addBundles, gainResources, negateBundle, payResources, scaleBundle } from "./resources.js";
 import { applyScienceLevels, validateScienceLevels } from "./science.js";
 import {
     applyDraftPick, applyFuturistSetup, applyInitialWorkshop, applySetupTower, applyPickSet, continueSetup, nextSetupPiece,
@@ -152,6 +152,7 @@ export function validateDecide(original: GameState, seat: Seat, id: string, choi
         case "swapTower":
             if ("skip" in choice) return d.seat === seat ? null : "not-your-decision";
             return validateSwapTower(state, seat, choice.tower, choice.guild);
+        case "split": return validateSplit(state, seat, choice.first);
         case "chrono": return validateChrono(state, seat, "skip" in choice ? null : choice.hex);
         case "upgradeWorkshop":
             if ("skip" in choice) return d.seat === seat ? null : "not-your-decision";
@@ -196,6 +197,7 @@ export function applyDecide(state: GameState, seat: Seat, choice: DecisionChoice
             return placed;
         }
         case "swapTower": return "skip" in choice ? applySkip(state) : applySwapTower(state, seat, choice.tower, choice.guild);
+        case "split": return applySplit(state, seat, choice.first);
         case "chrono": return applyChrono(state, seat, "skip" in choice ? null : choice.hex);
         case "upgradeWorkshop": return "skip" in choice ? applySkip(state) : applyUpgradeWorkshop(state, seat, choice.hex);
         case "libellasTile": return applyLibellasTile(state, seat, choice.tile);
@@ -448,6 +450,33 @@ export function applySkipSpades(state: GameState): Applied {
         return { state: { ...state, pending: [{ ...d, id: `${d.id}-rest`, spades: 0 }, ...state.pending.slice(1)] }, events: [] };
     }
     return applySkip(state);
+}
+
+// ---------- 几份奖励各挑一样（奥马尔 pyc pass 时，每座中立建筑 1 分或 1 金币） ----------
+
+export function validateSplit(state: GameState, seat: Seat, first: number): RuleError | null {
+    const d = state.pending[0];
+    if (d === undefined || d.kind !== "split") return "wrong-phase";
+    if (d.seat !== seat) return "not-your-decision";
+    if (!Number.isInteger(first) || first < 0 || first > d.count) return "invalid-choice";
+    return null;
+}
+
+/** first 份拿第一样，剩下的拿第二样，马上加上（要选颜色的书再排一个决策）。决策移出队列。调用前先用 validateSplit 检查 */
+export function applySplit(state: GameState, seat: Seat, first: number): Applied {
+    const d = state.pending[0];
+    if (d.kind !== "split") throw new Error("队列第一个不是几份奖励各挑一样");
+    const total = addBundles(scaleBundle(d.options[0], first), scaleBundle(d.options[1], d.count - first));
+    const gained = gainResources(state.players[seat], total);
+    const books: Decision[] = gained.bookChoices > 0 ? [{ id: `${d.id}-books`, seat, kind: "bookColor", count: gained.bookChoices }] : [];
+    return {
+        state: {
+            ...state,
+            players: state.players.map((p) => (p.seat === seat ? gained.player : p)),
+            pending: [...books, ...state.pending.slice(1)],
+        },
+        events: Object.keys(total).length > 0 ? [{ type: "resources", seat, delta: total, reason: "faction" }] : [],
+    };
 }
 
 /** 放弃这个决策（免费铲子、建桥、学科前进、中立建筑都能放弃）：移出队列，别的都不变 */

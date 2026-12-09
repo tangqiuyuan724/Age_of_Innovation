@@ -5,7 +5,7 @@
 // 所有类型都必须能直接 JSON 序列化：不用 class、Map、Set、Date。
 // ============================================================
 
-export const CONTRACT_VERSION = 44; // 27、28 在分支 feat/bot-handicap 上（电脑的开关和强度）；39 在分支 feat/community-factions 上；42 起在分支 feat/diy-pyc 上（DIY@pyc）
+export const CONTRACT_VERSION = 45; // 27、28 在分支 feat/bot-handicap 上（电脑的开关和强度）；39 在分支 feat/community-factions 上；42 起在分支 feat/diy-pyc 上（DIY@pyc）
 
 // ---------- 基础 ----------
 
@@ -698,6 +698,11 @@ export type Decision =
     | (DecisionBase & { kind: "upgradeWorkshop"; schoolVp?: number })
     | (DecisionBase & { kind: "chrono" }) // 放一个时间旅行板块（过去与未来扩展）：没有能放的格子时可以跳过
     | (DecisionBase & { kind: "swapTower" }) // 奥马尔（DIY）建大学时：要不要把自己的一座塔和一座行会对调位置
+    /**
+     * count 份奖励，每一份从 options 两样里挑一样（可以一部分拿这样、一部分拿那样）。
+     * 回应写几份拿第一样（0~count），剩下的拿第二样（奥马尔 pyc pass 时，每座中立建筑 1 分或 1 金币）
+     */
+    | (DecisionBase & { kind: "split"; count: number; options: [ResourceBundle, ResourceBundle] })
     /** 登记进来的派系自己的决策（extension.ts）。key：是哪一种；data：这次决策带的数据。能选什么由派系列出来 */
     | (DecisionBase & { kind: "faction"; key: string; data?: Json })
 
@@ -729,6 +734,7 @@ export type DecisionChoice =
     | { kind: "placeBuilding"; skip: true }
     | { kind: "swapTower"; tower: HexId; guild: HexId } // tower 上的塔和 guild 上的行会对调
     | { kind: "swapTower"; skip: true }
+    | { kind: "split"; first: number } // 几份拿第一样，剩下的拿第二样
     /** income：依次是放在第 2、4、6 轮旁边的收入板块（3 种各一块） */
     | { kind: "futuristSetup"; income: FuturistIncomeId[]; profit30: FuturistProfit30; profit40: FuturistProfit40 }
     | { kind: "libellasTile"; tile: LibellasTileId }
@@ -786,7 +792,10 @@ export type Move =
     /** source：特殊行动从哪来。回合奖励板块上的写成 "bonus:板块编号"（比如 "bonus:spadeAction"），能力板块上的写成 "competency:板块编号"，宫殿板块上的写成 "palace:板块编号"，创新板块上的写成 "innovation:板块编号"，派系板上的写成 "faction" */
     /** 宫殿板块 3、4 的特殊行动要用 hex 说明对哪座建筑做；别的特殊行动不填 hex */
     /** pick：特殊行动是二选一的（宫殿板块 2 的 DIY 版：2 把免费铲子或者航行轨前进 1 格）时选哪个；别的特殊行动不填 */
-    | { t: "specialAction"; source: string; hex?: HexId; pick?: SpecialPick }
+    /**
+     * round：派系特殊行动"立刻拿学科奖励"（圣者 pyc）在第 6 轮做时，拿第几轮（1~5）的那一份；别的时候不写
+     */
+    | { t: "specialAction"; source: string; hex?: HexId; pick?: SpecialPick; round?: number }
     /** 把一个手上的中立附楼放到自己的一座建筑上（这座建筑还没有附楼） */
     | { t: "placeAnnex"; hex: HexId }
     /** 鼹鼠：付 1 工具，在 a 和 b 之间建一座桥（可以跨过陆地格） */

@@ -27,7 +27,7 @@ export function startRound(original: GameState): Applied {
     const neutral = state.board.neutral;
     if (neutral !== null && state.round === LAST_ROUND) events.push({ type: "areaTileRevealed", area: neutral.area! });
     for (const p of state.players) {
-        const income = incomeOf(p, state.options, state.bridges);
+        const income = incomeOf(p, state.options, state.bridges, state.hexes);
         if (Object.keys(income).length > 0) events.push({ type: "resources", seat: p.seat, delta: income, reason: "income" });
         const special = futuristIncome(p, state.round); // 未来人第 2、4、6 轮的收入板块
         if (Object.keys(special).length > 0) events.push({ type: "resources", seat: p.seat, delta: special, reason: "futuristIncome" });
@@ -51,11 +51,15 @@ export function beginActions(state: GameState): Applied {
 
 /**
  * seat 这一轮的科学奖励：回合计分板块右半边的奖励，乘上学科等级里有几个 per。铲子单独拿出来。
- * 圣者算的时候学科等级当作高几级（超过 12 级也照算）
+ * 圣者算的时候学科等级当作高几级（超过 12 级也照算）。
+ * round、extraLevels 不传就是这一轮、派系的 scienceBonusLevels（和以前一样）；
+ * 圣者 pyc 的特殊行动传它要拿的那一轮、高几级
  */
-export function scienceBonusOf(state: GameState, seat: Seat): { gain: ResourceBundle; spades: number } {
-    const { discipline, per, reward } = ROUND_SCORE_TILES[state.board.roundScores[state.round - 1]].science;
-    const level = state.players[seat].science[discipline] + (factionOf(state, seat).scienceBonusLevels ?? 0);
+export function scienceBonusOf(
+    state: GameState, seat: Seat, round = state.round, extraLevels = factionOf(state, seat).scienceBonusLevels ?? 0,
+): { gain: ResourceBundle; spades: number } {
+    const { discipline, per, reward } = ROUND_SCORE_TILES[state.board.roundScores[round - 1]].science;
+    const level = state.players[seat].science[discipline] + extraLevels;
     const times = Math.floor(level / per);
     const { spades, ...gain } = scaleBundle(reward, times);
     return { gain, spades: spades ?? 0 };
@@ -74,6 +78,8 @@ export function endActions(state: GameState): Applied {
     const pending: Decision[] = [...state.pending];
     let players: PlayerState[] = state.players;
     for (const seat of state.nextTurnOrder) {
+        // 圣者 pyc：学科奖励用特殊行动拿，轮末不再发（别的派系没有这一项，照常发）
+        if (factionOf(state, seat).scienceBonusAction !== undefined) continue;
         const { gain, spades } = scienceBonusOf(state, seat);
         const { player, bookChoices } = gainResources(players[seat], gain);
         players = players.map((q) => (q.seat === seat ? player : q));

@@ -67,6 +67,7 @@ const DecisionChoice = z.union([
     z.object({ kind: z.literal("placeBuilding"), skip: z.literal(true) }),
     z.object({ kind: z.literal("swapTower"), tower: HexId, guild: HexId }),
     z.object({ kind: z.literal("swapTower"), skip: z.literal(true) }),
+    z.object({ kind: z.literal("split"), first: z.number().int().min(0).max(99) }), // 几份拿第一样（奥马尔 pyc pass 时）
     z.object({
         kind: z.literal("futuristSetup"),
         income: z.array(z.enum(FUTURIST_INCOME_IDS)).length(3),
@@ -105,6 +106,7 @@ export const MoveSchema = z.discriminatedUnion("t", [
     z.object({
         t: z.literal("specialAction"), source: z.string().max(40), hex: HexId.optional(),
         pick: z.enum(["spades", "sailing"]).optional(), // 二选一的特殊行动（宫殿板块 2 的 DIY 版）
+        round: z.number().int().min(1).max(5).optional(), // 圣者 pyc 第 6 轮：拿第几轮的学科奖励
     }),
     z.object({ t: z.literal("placeAnnex"), hex: HexId }),
     z.object({ t: z.literal("toolBridge"), a: HexId, b: HexId }),

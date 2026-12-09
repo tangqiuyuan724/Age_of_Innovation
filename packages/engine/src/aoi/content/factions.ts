@@ -8,7 +8,7 @@
 // 引擎里用 factionOf（faction.ts）拿到这局实际用的那一份。
 import { factionModule } from "../extension.js";
 import type {
-    Discipline, DiySet, FactionId, FuturistIncomeId, FuturistProfit30, FuturistProfit40, LibellasTileId, OfficialFactionId, ResourceBundle, SetupOptions,
+    Discipline, DiySet, FactionId, FuturistIncomeId, FuturistProfit30, FuturistProfit40, LibellasTileId, OfficialFactionId, ResourceBundle, SetupOptions, StructureType,
 } from "../types.js";
 
 /** 按人数给的数值：下标是人数 2~5 */
@@ -61,6 +61,17 @@ export interface FactionDef {
      * （和"组成城市时"同一组奖励；reach：铲子和免费工坊的可达范围再 +N）。每个倍数一局一次（猫人族、蜥蜴、城市规划师 pyc）
      */
     milestone?: { every: number; reward: NonNullable<FactionDef["city"]> };
+    /**
+     * 派系的特殊行动（主行动，每轮一次）：立刻拿这一轮回合计分板块上的学科奖励，学科等级当作高 levels 级；
+     * 第 6 轮从第 1~5 轮里任选一份。轮末不再发学科奖励（圣者 pyc）
+     */
+    scienceBonusAction?: { levels: number };
+    /** pass 时，自己的每座中立建筑从两样里挑一样（可以一部分拿这样、一部分拿那样）（奥马尔 pyc） */
+    passPerNeutral?: [ResourceBundle, ResourceBundle];
+    /**
+     * 收入：自己的每座桥（白桥也算）两头格子上的建筑，不管是谁的，每一种建筑只算一次，按种类拿 gain、任选学科前进 levels 次（河流守卫 pyc）
+     */
+    bridgeEndIncome?: Partial<Record<StructureType, { gain?: ResourceBundle; levels?: number }>>;
     /** 拿到能力板块时，另外拿 1 本这块板块所在学科的书（哲学家） */
     competencyBook?: boolean;
     /** 派系的特殊行动（每轮一次）：得到 gain；freeAction 为真时不算主行动，做完还能做主行动（通灵者） */
@@ -275,6 +286,32 @@ export const PYC_FACTIONS: Partial<Record<OfficialFactionId, FactionDef>> = {
         startScience: { law: 1, banking: 1 },
         startAnnexes: 2,
         milestone: { every: 7, reward: { power: 3, freeGuild: true, schoolGuildVp: 0 } },
+    }),
+    // 圣者：开局四门学科各 1 级；派系特殊行动立刻拿这一轮的学科奖励（当作高 4 级），第 6 轮任选第 1~5 轮的一份；轮末不再拿
+    blessed: faction("blessed", {
+        startScience: { banking: 1, law: 1, engineering: 1, medicine: 1 },
+        scienceBonusAction: { levels: 4 },
+    }),
+    // 奥马尔：开局同官方（银行 1、工程 1，多放一座中立塔，收入 2 能量 2 金币）；pass 时每座自己的中立建筑 1 分或 1 金币
+    omar: faction("omar", {
+        startScience: { banking: 1, engineering: 1 },
+        setup: "tower",
+        income: { power: 2, coins: 2 },
+        passPerNeutral: [{ vp: 1 }, { coins: 1 }],
+    }),
+    // 河流守卫：开局同官方（法律 1、医学 1，免费建一座桥）；收入看自己的桥两头的建筑，每种一次（代替"每座桥 1 工具"）
+    riverguards: faction("riverguards", {
+        startScience: { law: 1, medicine: 1 },
+        setupBridge: true,
+        bridgeEndIncome: {
+            tower: { gain: { books: { gray: 1 } } },
+            workshop: { gain: { tools: 1 } },
+            guild: { gain: { coins: 3 } },
+            school: { levels: 1 },
+            palace: { gain: { power: 4 } },
+            university: { gain: { scholars: 1 } },
+            monument: { gain: { vp: 3 } },
+        },
     }),
     // 魔术师：能量行动少花 1 能量、得 2 分；派系特殊行动能做有人做过的能量行动，也能做书本行动
     illusionists: faction("illusionists", {

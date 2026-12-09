@@ -7,6 +7,7 @@
 import { DISCIPLINES, LAST_ROUND } from "./constants.js";
 import { bonusTileDef } from "./content/bonusTiles.js";
 import { COMPETENCIES } from "./content/competencies.js";
+import { factionOf } from "./faction.js";
 import { innovationPassVp } from "./innovation.js";
 import { palacePassVp } from "./palace.js";
 import { sacrificePower } from "./power.js";
@@ -83,6 +84,12 @@ export function applyPass(state: GameState, seat: Seat, bonusTile: BonusTileId |
     if (fromInnovations > 0) {
         player = { ...player, vp: player.vp + fromInnovations };
         events.push({ type: "resources", seat, delta: { vp: fromInnovations }, reason: "innovationPass" });
+    }
+    // 奥马尔 pyc：自己的每座中立建筑从两样里挑一样（排一个决策，几座拿第一样自己定）。没有这项能力的派系不排
+    const perNeutral = factionOf(state, seat).passPerNeutral;
+    if (perNeutral !== undefined) {
+        const count = Object.values(state.hexes).filter((h) => h.structure?.owner === seat && h.structure.neutral).length;
+        if (count > 0) pending.push({ id: `faction-${state.version}-pass-neutral`, seat, kind: "split", count, options: perNeutral });
     }
 
 

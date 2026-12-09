@@ -7,7 +7,7 @@ import { palaceTileDef, palaceTileIncome } from "./content/palaceTiles.js";
 import { PLANNING_DISPLAYS } from "./content/planning.js";
 import { discardFuturistIncome, futuristIncome } from "./futurist.js";
 import { addBundles, gainResources, scaleBundle } from "./resources.js";
-import type { Bridge, BuildingType, GameState, PlayerState, ResourceBundle, SetupOptions } from "./types.js";
+import type { Bridge, BuildingType, GameState, PlayerState, ResourceBundle, Seat, SetupOptions, StructureType } from "./types.js";
 
 const BUILDING_TYPES: readonly BuildingType[] = ["workshop", "guild", "school", "university", "palace"];
 
@@ -20,15 +20,17 @@ const BUILDING_TYPES: readonly BuildingType[] = ["workshop", "guild", "school", 
  *  5. 学科 9 级及以上的额外收入
  *  6. 能力板块
  *  7. 创新板块
- *  8. 派系（奥马尔 2 能量 2 金币；通灵者 pyc 3 金币；河流守卫每座桥 1 工具，要传 bridges；登记进来的派系也认）。
+ *  8. 派系（奥马尔 2 能量 2 金币；通灵者 pyc 3 金币；河流守卫每座桥 1 工具，要传 bridges；河流守卫 pyc 看桥两头的建筑，要再传 hexes；登记进来的派系也认）。
  *     强化包、DIY@洛瑞 都没改收入，以前用的是不带开关的 factionDef；DIY@pyc 改了（通灵者），所以现在带上这局的开关取，
  *     没开 DIY@pyc 的局取出来的和以前一样
  * 创新板块的收入基础版和 DIY 版不一样（宫殿 4 / 6 能量等），按 options.diyBalance 用 innovationDef 挑。
  * 宫殿板块、回合奖励板块的收入 DIY 版也有不一样的，按 options.diyTiles 用 palaceTileIncome、bonusTileDef 挑。
  * 能力板块"任选学科前进 1 级"不是资源，不算在这里，见 collectIncome。
+ * hexes（地图上的格子）：河流守卫 pyc 看自己的桥两头是什么建筑（bridgeEndIncome）。不传就当没有建筑，别的派系用不到
  */
 export function incomeOf(
     p: PlayerState, options: Pick<SetupOptions, "enhanced" | "diyBalance" | "diyTiles" | "diyFactions"> = {}, bridges: readonly Bridge[] = [],
+    hexes: GameState["hexes"] = {},
 ): ResourceBundle {
     const display = PLANNING_DISPLAYS[p.planning];
     let total = display.baseIncome;
@@ -52,7 +54,27 @@ export function incomeOf(
     const perBridge = faction.incomePerBridge;
     const own = bridges.filter((b) => b.owner === p.seat).length;
     if (perBridge !== undefined && own > 0) total = addBundles(total, scaleBundle(perBridge, own));
+    // 河流守卫 pyc：桥两头的建筑，每种一次（没有这一项的派系不算）
+    const ends = faction.bridgeEndIncome;
+    if (ends !== undefined) {
+        for (const type of bridgeEndTypes(hexes, bridges, p.seat)) total = addBundles(total, ends[type]?.gain ?? {});
+    }
     return total;
+}
+
+const STRUCTURE_ORDER: readonly StructureType[] = ["workshop", "guild", "school", "university", "palace", "tower", "monument"];
+
+/** seat 自己的每座桥（白桥也算）两头格子上有哪几种建筑（不管是谁的，每种只算一次），按固定的顺序 */
+export function bridgeEndTypes(hexes: GameState["hexes"], bridges: readonly Bridge[], seat: Seat): StructureType[] {
+    const found = new Set<StructureType>();
+    for (const b of bridges) {
+        if (b.owner !== seat) continue;
+        for (const end of [b.a, b.b]) {
+            const s = hexes[end]?.structure;
+            if (s !== null && s !== undefined) found.add(s.type);
+        }
+    }
+    return STRUCTURE_ORDER.filter((t) => found.has(t));
 }
 
 /** 宫殿板块收入时一门学科前进几级（宫殿板块 11 的 DIY 版，宫殿建好以后才有）；没有是 0 */
@@ -66,7 +88,7 @@ export function collectIncome(state: GameState): GameState {
     const pending = [...state.pending];
     const players = state.players.map((p) => {
         // 未来人（过去与未来扩展）第 2、4、6 轮多拿旁边那块收入板块，拿完弃掉
-        const total = addBundles(incomeOf(p, state.options, state.bridges), futuristIncome(p, state.round));
+        const total = addBundles(incomeOf(p, state.options, state.bridges, state.hexes), futuristIncome(p, state.round));
         const gained = gainResources(p, total);
         const player = discardFuturistIncome(gained.player, state.round);
         const bookChoices = gained.bookChoices;
@@ -82,6 +104,14 @@ export function collectIncome(state: GameState): GameState {
         const bonusLevels = p.bonusTile === null ? 0 : bonusTileDef(p.bonusTile, state.options).incomeLevels ?? 0;
         for (let i = 0; i < bonusLevels; i++) {
             pending.push({ id: `income-${state.round}-${p.seat}-bonus-${i}`, seat: p.seat, kind: "scienceLevels", levels: 1 });
+        }
+        // 河流守卫 pyc：桥两头有学校，任选学科前进 1 级（没有这一项的派系不排）
+        const ends = factionDef(p.faction, state.options).bridgeEndIncome;
+        if (ends !== undefined) {
+            const levels = bridgeEndTypes(state.hexes, state.bridges, p.seat).reduce((n, t) => n + (ends[t]?.levels ?? 0), 0);
+            for (let i = 0; i < levels; i++) {
+                pending.push({ id: `income-${state.round}-${p.seat}-bridge-${i}`, seat: p.seat, kind: "scienceLevels", levels: 1 });
+            }
         }
         // 宫殿板块 11 的 DIY 版（宫殿建好以后）：收入时一门学科前进 2 级（同一门，可以放弃）
         const palaceLevels = palaceIncomeLevels(p, state.options);

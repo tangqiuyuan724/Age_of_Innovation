@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
-    DISCIPLINES, FUTURIST_INCOME_IDS, FUTURIST_INCOME_ROUNDS, FUTURIST_PROFIT30, FUTURIST_PROFIT40, bridgeOptions, canPlaceSetupTower, chronoLeft, chronoOptions, canPlaceSetupWorkshop, decisionGroup, decisionRun, factionChoices, swapTowerOptions, upgradeWorkshopOptions, validateMove,
+    DISCIPLINES, FUTURIST_INCOME_IDS, FUTURIST_INCOME_ROUNDS, FUTURIST_PROFIT30, FUTURIST_PROFIT40, addBundles, bridgeOptions, canPlaceSetupTower, chronoLeft, chronoOptions, canPlaceSetupWorkshop, decisionGroup, decisionRun, factionChoices, scaleBundle, swapTowerOptions, upgradeWorkshopOptions, validateMove,
     type Decision, type DecisionChoice, type Discipline, type FuturistIncomeId, type FuturistProfit30, type FuturistProfit40,
     type GameState, type HexId, type Move, type Seat,
 } from "@aoi/engine/aoi";
@@ -8,7 +8,7 @@ import { MyTurn } from "./ActionMenu.tsx";
 import { BookStepper } from "./ActionRow.tsx";
 import type { MenuState } from "./actionMenu.ts";
 import { decisionTabs } from "./decisions.ts";
-import { describeDecision } from "./describe.ts";
+import { describeBundle, describeDecision } from "./describe.ts";
 import { winnerText } from "./FinalScoreSheet.tsx";
 import { FUTURIST_INCOME_LABEL, FUTURIST_PROFIT_LABEL, LIBELLAS_TILE_LABEL, reasonText } from "./labels.ts";
 import { Art } from "./pieces.tsx";
@@ -226,6 +226,16 @@ function DecisionControls({ state, d, hexName, send }: {
                     {option("skip", { kind: "swapTower", skip: true }, "不对调")}
                 </span>
             );
+        case "split": {
+            // 几份拿第一样：从全拿第一样到全拿第二样，每种分法一个按钮，按钮上写合起来拿什么（奥马尔 pyc：2 分 / 1 分、1 金币 / 2 金币）
+            const [a, b] = d.options;
+            return (
+                <span className="prompt-buttons">
+                    {Array.from({ length: d.count + 1 }, (_, k) => d.count - k).map((first) => option(String(first), { kind: "split", first },
+                        describeBundle(addBundles(scaleBundle(a, first), scaleBundle(b, d.count - first))) || "什么都不拿"))}
+                </span>
+            );
+        }
         case "futuristSetup":
             return <FuturistSetupPicker key={d.id} onDone={(choice) => send({ t: "decide", id: d.id, choice: { kind: "futuristSetup", ...choice } })} />;
         case "libellasTile":

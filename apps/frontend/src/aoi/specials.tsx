@@ -41,9 +41,10 @@ const FACTION_DIY_SPOT: Record<string, Spot> = {
 };
 
 // "DIY@pyc"的派系板（《DIY官方种族修改202612》里的图）：魔术师、机械人的八边形在左下角，做一个这轮已经有人做过的能量行动或书本行动。
-// 还没做的派系（圣者的八边形在左上角）做到的时候再加
+// 圣者的八边形在左上角，是"立刻拿学科奖励"
 const FACTION_PYC_SPOT: Record<string, Spot> = {
     illusionists: { x: 0.128, y: 0.815, d: 0.215 }, mechas: { x: 0.129, y: 0.813, d: 0.215 },
+    blessed: { x: 0.128, y: 0.318, d: 0.205 }, // 圣者的八边形在左上角：立刻拿这一轮的学科奖励
 };
 
 const SPOTS: Partial<Record<AssetKind, Record<string, Spot>>> = {
@@ -143,6 +144,10 @@ function useSpecialAction(p: PlayerState | undefined, kind: AssetKind, id: strin
         return { run: ctx.pickOccupied, title: "派系特殊行动：点一下，选做哪个这轮已经有人做过的行动，或者放弃" };
     }
     if (moves.length === 0) return null;
+    // 圣者 pyc 第 6 轮：点一下，在特殊行动列表里选拿第几轮的学科奖励
+    if (moves.some((m) => m.t === "specialAction" && m.round !== undefined)) {
+        return { run: ctx.pickSpecialHex, title: "特殊行动：点一下，再选拿第 1~5 轮里哪一轮的学科奖励" };
+    }
     // 二选一的（宫殿板块 2 的 DIY 版）：点一下，在特殊行动列表里选铲子还是航行；只剩一种能做（航行轨到顶）就直接做
     const picks = moves.filter((m) => m.t === "specialAction" && m.pick !== undefined);
     if (picks.length > 1) return { run: ctx.pickSpecialHex, title: "特殊行动：点一下，再选 2 把免费铲子还是航行轨前进 1 格" };

@@ -131,6 +131,8 @@ function decisionMoves(state: GameState, d: Decision): Move[] {
                 ...landHexes(state).map((hex) => decide({ kind: "placeBuilding", hex })),
                 decide({ kind: "placeBuilding", skip: true }),
             ];
+        case "split":
+            return Array.from({ length: d.count + 1 }, (_, first) => decide({ kind: "split", first }));
         case "swapTower":
             return [
                 ...swapTowerOptions(state, d.seat).map(({ tower, guild }) => decide({ kind: "swapTower", tower, guild })),
@@ -227,6 +229,10 @@ function turnMoves(state: GameState, seat: Seat): Move[] {
     }
     if (p.bonusTile !== null) moves.push({ t: "specialAction", source: `bonus:${p.bonusTile}` });
     moves.push({ t: "specialAction", source: "faction" });
+    // 圣者 pyc 第 6 轮：拿第 1~5 轮里哪一轮的学科奖励，各列一条（没有这项能力的派系不多列）
+    if (state.round === LAST_ROUND && factionOf(state, seat).scienceBonusAction !== undefined) {
+        for (let round = 1; round < LAST_ROUND; round++) moves.push({ t: "specialAction", source: "faction", round });
+    }
     for (const c of p.competencies) {
         if (competencyHasSpecial(c)) moves.push({ t: "specialAction", source: `competency:${c}` });
     }

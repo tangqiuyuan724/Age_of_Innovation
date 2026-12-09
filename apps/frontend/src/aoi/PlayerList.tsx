@@ -83,7 +83,8 @@ export function nextIncome(state: GameState, p: PlayerState): ResourceBundle {
     const returning = state.round >= 1 && !p.passed;
     // 第三个参数：整局的桥。河流守卫（过去与未来扩展）每座桥 1 工具
     // 未来人（过去与未来扩展）：下一轮是第 2、4、6 轮时，旁边那块收入板块也算
-    return addBundles(incomeOf(returning ? { ...p, bonusTile: null } : p, state.options, state.bridges), futuristIncome(p, state.round + 1));
+    // 第四个参数：地图上的格子。河流守卫 pyc 看自己的桥两头是什么建筑
+    return addBundles(incomeOf(returning ? { ...p, bonusTile: null } : p, state.options, state.bridges, state.hexes), futuristIncome(p, state.round + 1));
 }
 
 /** 这块回合奖励板块现在还算不算进下一轮收入（nextIncome 里不算的话，收入的说明里提一句） */
@@ -97,6 +98,8 @@ export function bonusTileNote(state: GameState, p: PlayerState): string {
  */
 export function roundBonus(state: GameState, seat: Seat): ResourceBundle | null {
     if (state.round < 1 || state.round >= LAST_ROUND) return null;
+    // 圣者 pyc：学科奖励用派系特殊行动拿，轮末没有
+    if (factionOf(state, seat).scienceBonusAction !== undefined) return null;
     const { gain, spades } = scienceBonusOf(state, seat);
     return spades > 0 ? { ...gain, spades } : gain;
 }

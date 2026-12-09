@@ -4,7 +4,7 @@
 import {
     BOOK_ACTION_COST, BUILD_WORKSHOP_COST, COMPETENCIES, DISCIPLINES, LAST_ROUND,
     SCHOLAR_SPACE_LEVELS, UPGRADE_FROM,
-    activePalace, addBundles, bonusTileDef, palaceTileDef, applyMove, competencyHasSpecial, innovationDef, bridgeOptions, canPlaceSetupTower, canPlaceSetupWorkshop, factionActions, factionChoices, factionOf, nextSetupPiece, flightReward, hasOccupiedSpecial, neutralBuildingCost, powerActionCost, spadeCost, spadesBuildCost,
+    activePalace, addBundles, bonusTileDef, palaceTileDef, applyMove, competencyHasSpecial, innovationDef, bridgeOptions, canPlaceSetupTower, canPlaceSetupWorkshop, factionActions, factionChoices, factionOf, nextSetupPiece, flightReward, hasOccupiedSpecial, neutralBuildingCost, powerActionCost, scienceBonusOf, spadeCost, spadesBuildCost,
     terrainDistance, terraformToward, tunnelTools, upgradeCost, validateFlight, validateMove, validateTunnel,
     type BookActionId, type BookPayment, type Decision, type Discipline, type GameState, type HexId, type MapGeometry,
     type Move, type PlayerState, type PowerActionId, type ResourceBundle, type RuleError, type Seat, type Terrain,
@@ -411,6 +411,18 @@ export function specialActionChoices(state: GameState, seat: Seat): Choice[] {
     if (faction !== undefined) {
         const free = faction.freeAction === true ? "，不算主行动" : "";
         result.push(choice(state, seat, `派系板：获得 ${describeBundle(faction.gain)}${free}`, { t: "specialAction", source: "faction" }));
+    }
+    // 圣者 pyc：立刻拿学科奖励。第 1~5 轮一个按钮（这一轮的），第 6 轮第 1~5 轮各一个；按钮上写按现在的学科等级能拿到什么
+    const bonusAction = factionOf(state, seat).scienceBonusAction;
+    if (bonusAction !== undefined) {
+        const rounds = state.round === LAST_ROUND ? [1, 2, 3, 4, 5] : [state.round];
+        for (const round of rounds) {
+            if (round < 1) continue;
+            const { gain, spades } = scienceBonusOf(state, seat, round, bonusAction.levels);
+            const what = describeBundle(spades > 0 ? { ...gain, spades } : gain) || "按现在的学科等级什么都拿不到";
+            const move: Move = state.round === LAST_ROUND ? { t: "specialAction", source: "faction", round } : { t: "specialAction", source: "faction" };
+            result.push(choice(state, seat, `派系板：拿第 ${round} 轮的学科奖励（${what}）`, move));
+        }
     }
     const special = p.bonusTile === null ? undefined : bonusTileDef(p.bonusTile, state.options).special;
     if (p.bonusTile !== null && special !== undefined) {
