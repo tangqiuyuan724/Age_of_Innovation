@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
 import {
-    actionPoints, applyPass, applySpecialAction, getLegalMoves, validateSpecialAction,
+    actionPoints, applyMove, applyPass, applySpecialAction, getLegalMoves, validateSpecialAction,
     type CompetencyId, type GameState,
 } from "../../src/aoi/index.ts";
-import { readyGame, seatOf, turnOf, withPlayer } from "./fixtures.ts";
+import { readyGame, seatOf, turnOf, withPlayer, withStructure } from "./fixtures.ts";
 
 const base = readyGame();
 const plains = seatOf(base, "plains");
@@ -40,6 +40,49 @@ describe("pass 时得分", () => {
             science: { banking: 2, law: 2, engineering: 2, medicine: 2 },
         });
         expect(pass(s).state.players[plains].vp - s.players[plains].vp).toBe(4 + 2);
+    });
+});
+
+describe("最低的学科：pass 时拿到的学科前进也算（先前进、再算分）", () => {
+    // 回合奖励板块"学校"：pass 时每座学校任选学科前进 1 级。平原给 2 座学校
+    const withSchools = (state: GameState) => {
+        const p = state.players[plains];
+        let s = withPlayer(state, plains, { bonusTile: "schoolsPass", buildingsLeft: { ...p.buildingsLeft, school: p.buildingsLeft.school - 2 } });
+        s = withStructure(withStructure(s, "C6", plains, "school"), "E1", plains, "school");
+        return s;
+    };
+    const tile = game.board.bonusTiles.find((t) => t.id !== "schoolsPass")!.id;
+    const start = withSchools(withPlayer(game, plains, {
+        competencies: ["passLowestScience"],
+        science: { banking: 6, law: 7, engineering: 6, medicine: 9 },
+    }));
+    const pick = (state: GameState, discipline: "banking" | "law" | "engineering" | "medicine") => {
+        const d = state.pending.find((x) => x.seat === plains && x.kind === "scienceLevels")!;
+        return applyMove(state, plains, { t: "decide", id: d.id, choice: { kind: "scienceLevels", discipline } });
+    };
+
+    it("pass 时先按当时最低的 6 级给 6 分；两次前进把银行、工程都推到 7 级，最低变成 7 级，再补 1 分", () => {
+        const passed = applyMove(start, plains, { t: "pass", bonusTile: tile }).state;
+        expect(passed.players[plains].vp - start.players[plains].vp).toBe(6);
+        const one = pick(passed, "banking"); // 最低还是工程 6 级
+        expect(one.state.players[plains].vp).toBe(passed.players[plains].vp);
+        const two = pick(one.state, "engineering"); // 最低变成 7 级
+        expect(two.state.players[plains].vp - passed.players[plains].vp).toBe(1);
+        expect(two.events).toContainEqual({ type: "resources", seat: plains, delta: { vp: 1 }, reason: "competencyPass" });
+    });
+    it("前进的不是最低的那门：不补分", () => {
+        const passed = applyMove(start, plains, { t: "pass", bonusTile: tile }).state;
+        const after = pick(pick(passed, "medicine").state, "law").state;
+        expect(after.players[plains].vp).toBe(passed.players[plains].vp);
+    });
+    it("没有这块能力板块：不补分；不是 pass 时的学科前进：不补分", () => {
+        const none = withPlayer(start, plains, { competencies: [] });
+        const passed = applyMove(none, plains, { t: "pass", bonusTile: tile }).state;
+        const after = pick(pick(passed, "banking").state, "engineering").state;
+        expect(after.players[plains].vp).toBe(passed.players[plains].vp);
+        const other: GameState = { ...start, pending: [{ id: "x-1", seat: plains, kind: "scienceLevels", levels: 1 }] };
+        expect(applyMove(other, plains, { t: "decide", id: "x-1", choice: { kind: "scienceLevels", discipline: "banking" } }).state.players[plains].vp)
+            .toBe(start.players[plains].vp);
     });
 });
 

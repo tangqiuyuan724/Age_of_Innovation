@@ -148,10 +148,10 @@ describe("所有人选完组合：建立玩家", () => {
         expect(p1.science).toEqual({ banking: 1, law: 0, engineering: 1, medicine: 0 });
         expect(p1.power).toEqual([5, 7, 0]);
     });
-    it("沼泽 + 航海家：开局 1 学者，能量 3/9/0，法律 3 级", () => {
+    it("沼泽 + 航海家：开局 1 学者，法律 3 级；能量 3/9/0，法律升到 3 级拿 1 能量，变成 2/10/0", () => {
         expect(p2.scholars).toBe(1);
         expect(p2.scholarsInSupply).toBe(6);
-        expect(p2.power).toEqual([3, 9, 0]);
+        expect(p2.power).toEqual([2, 10, 0]);
         expect(p2.science.law).toBe(3);
     });
     it("森林 + 圣者：每门学科 1+1 级，能量 4/8/0", () => {

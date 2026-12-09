@@ -1,7 +1,7 @@
 // 派系数据表、"派系强化包"和"DIY 平衡"两个开关、开局资源
 import { describe, it, expect } from "vitest";
 import {
-    DIY_FACTIONS, ENHANCED_FACTIONS, FACTIONS, FACTION_IDS, applyPickSet, createGame, createPlayer, factionDef, factionOf,
+    DIY_FACTIONS, ENHANCED_FACTIONS, FACTIONS, FACTION_IDS, applyPickSet, createGame, createPlayer, factionDef, factionOf, gainPower, startSciencePower,
     type FactionId, type GameState,
 } from "../../src/aoi/index.ts";
 import { readyGame } from "./fixtures.ts";
@@ -73,13 +73,24 @@ describe("开局资源", () => {
         expect(player("blessed").science).toEqual({ banking: 1, law: 1, engineering: 1, medicine: 1 });
         expect(player("blessed", true).science).toEqual({ banking: 2, law: 2, engineering: 2, medicine: 2 });
     });
-    it("航海家：官方法律 3 级；DIY 法律 2 级、1 学者", () => {
+    it("航海家：官方法律 3 级，经过 3 级的能量格拿 1 能量（强化包一样）；DIY 法律 2 级、1 学者，没有能量", () => {
         expect(player("navigators").science.law).toBe(3);
+        expect(player("navigators").power).toEqual(gainPower(plain.power, 1).bowls);
+        const enhanced = createPlayer(0, { planning: "plains", faction: "navigators", bonusTile: "coins6" }, { enhanced: true });
+        expect(enhanced.power).toEqual(gainPower(plain.power, 1).bowls);
+        expect(player("navigators", true).power).toEqual(plain.power);
         expect(player("navigators").scholars).toBe(plain.scholars);
         const diy = player("navigators", true);
         expect(diy.science.law).toBe(2);
         expect(diy.scholars).toBe(plain.scholars + 1);
         expect(diy.scholarsInSupply).toBe(plain.scholarsInSupply - 1);
+    });
+    it("开局学科等级按规划板 + 派系一起算：森林规划板四门各 +1，DIY 圣者四门都到 3 级，拿 4 能量", () => {
+        const blessed = createPlayer(0, { planning: "forest", faction: "blessed", bonusTile: "coins6" }, { diyBalance: true });
+        const inventors = createPlayer(0, { planning: "forest", faction: "inventors", bonusTile: "coins6" }, { diyBalance: true });
+        expect(blessed.science).toEqual({ banking: 3, law: 3, engineering: 3, medicine: 3 });
+        expect(blessed.power).toEqual(gainPower(inventors.power, 4).bowls);
+        expect(startSciencePower({ banking: 5, law: 7, engineering: 0, medicine: 2 })).toBe(3 + 5);
     });
     it("蜥蜴：DIY 多 1 工具", () => {
         expect(player("lizards").tools).toBe(plain.tools);

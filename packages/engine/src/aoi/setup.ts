@@ -1,6 +1,6 @@
 // 开局：摆版图、选规划板和派系（固定组合或轮抽两种方式）、放初始工坊。
 import {
-    AREA_SCORE_TILES, BRIDGES_TOTAL, BUILDINGS_TOTAL, COMPETENCY_COPIES, COMPETENCY_SLOTS, DISCIPLINES, DRAFT_EXTRA, DRAFT_PLANNING, SCHOLARS_TOTAL, STARTING_POWER,
+    AREA_SCORE_TILES, BRIDGES_TOTAL, BUILDINGS_TOTAL, COMPETENCY_COPIES, COMPETENCY_SLOTS, DISCIPLINES, DRAFT_EXTRA, DRAFT_PLANNING, SCHOLARS_TOTAL, SCIENCE_POWER, STARTING_POWER,
     STARTING_VP,
 } from "./constants.js";
 import { BONUS_TILE_IDS, EXPANSION_BONUS_TILE_IDS } from "./content/bonusTiles.js";
@@ -25,7 +25,7 @@ import { neutralFaction, startingScholarSpaces } from "./twoPlayer.js";
 import {
     CONTRACT_VERSION,
     type BonusTileId, type BuildingType, type CityTileId, type CompetencyId, type Decision, type DraftCategory, type DraftItem, type DraftPicks, type DraftPool,
-    type FactionId,
+    type Discipline, type FactionId,
     type FuturistIncomeId, type FuturistProfit30, type FuturistProfit40,
     type GameState, type HexId, type HexState, type PalaceTileId, type PlayerState, type RuleError,
     type Seat, type SetupOptions, type SetupSet, type SetupSetId,
@@ -376,8 +376,19 @@ export function createPlayer(seat: Seat, choice: SetupChoice, rules: FactionRule
         ...(faction.libellas === true ? { libellasTiles: [...LIBELLAS_TILE_IDS] } : {}),
         ...botFree(rules.bots, seat),
     };
+    // 开局的学科等级（规划板 + 派系，比如航海家法律 3 级）也算"升上去的"：经过 3、5、7 级的能量格照样拿（startSciencePower）
     // 任选颜色的书（荒地）在这里先不加，放完工坊后再让玩家选
-    return gainResources(blank, addBundles(display.start, faction.start)).player;
+    const power = startSciencePower(science);
+    return gainResources(blank, addBundles(addBundles(display.start, faction.start), power > 0 ? { power } : {})).player;
+}
+
+/** 开局学科等级经过的能量格加起来（从 0 级升到开局等级时经过的 3、5、7、12 级），和后来在学科轨上前进时拿的一样 */
+export function startSciencePower(science: Record<Discipline, number>): number {
+    let power = 0;
+    for (const d of DISCIPLINES) {
+        for (let level = 1; level <= science[d]; level++) power += SCIENCE_POWER[level] ?? 0;
+    }
+    return power;
 }
 
 /** 这个座位的电脑开了哪几个规则开关（SetupOptions.bots），写成 PlayerState.free；一个都没开就什么都不加 */

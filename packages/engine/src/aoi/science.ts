@@ -5,6 +5,7 @@
 //  - 9 级及以上每轮收入阶段有额外收入（income.ts）；收入阶段里才前进到 9 级的，当场补上这一笔
 // 超过上限的等级作废。
 import { DISCIPLINES, SCIENCE_INCOME, SCIENCE_INCOME_LEVEL, SCIENCE_KEY_THRESHOLD, SCIENCE_MAX, SCIENCE_POWER } from "./constants.js";
+import { COMPETENCIES } from "./content/competencies.js";
 import { palaceTileDef } from "./content/palaceTiles.js";
 import { gainPower } from "./power.js";
 import { gainResources } from "./resources.js";
@@ -76,9 +77,29 @@ export function validateScienceLevels(state: GameState, seat: Seat, discipline: 
     return null;
 }
 
-/** 在选的学科上前进，决策移出队列。调用前先用 validateScienceLevels 检查 */
+/** 最低的那门学科是几级 */
+function lowestScience(p: PlayerState): number {
+    return Math.min(...DISCIPLINES.map((d) => p.science[d]));
+}
+
+/**
+ * 在选的学科上前进，决策移出队列。调用前先用 validateScienceLevels 检查。
+ * pass 时拿到的学科前进（决策编号 pass-…，回合奖励板块"学校"等）：pass 的几样奖励先拿哪样自己定，
+ * 所以能力板块"最低的学科有几级得几分"要按这些前进做完以后的等级算。pass 那一刻先按当时的最低等级给了分，
+ * 这里最低等级每抬高 1 级，再补 1 分
+ */
 export function applyScienceLevels(state: GameState, seat: Seat, discipline: Discipline): Applied {
     const d = state.pending[0];
     if (d.kind !== "scienceLevels") throw new Error("队列第一个不是选学科");
-    return advanceScience({ ...state, pending: state.pending.slice(1) }, seat, discipline, d.levels);
+    const advanced = advanceScience({ ...state, pending: state.pending.slice(1) }, seat, discipline, d.levels);
+    if (!d.id.startsWith("pass-")) return advanced;
+    const before = state.players[seat];
+    const after = advanced.state.players[seat];
+    const tiles = after.competencies.filter((c) => COMPETENCIES[c].pass === "lowestScience").length;
+    const vp = tiles * (lowestScience(after) - lowestScience(before));
+    if (vp <= 0) return advanced;
+    return {
+        state: { ...advanced.state, players: advanced.state.players.map((q) => (q.seat === seat ? { ...after, vp: after.vp + vp } : q)) },
+        events: [...advanced.events, { type: "resources", seat, delta: { vp }, reason: "competencyPass" }],
+    };
 }
