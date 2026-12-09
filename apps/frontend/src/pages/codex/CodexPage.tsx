@@ -2,7 +2,8 @@ import "./codex.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Shell } from "../../app/Shell.tsx";
 import { href, navigate } from "../../app/router.ts";
-import { categoriesOf, groupsOf, itemsOf, viewOf, type CodexCategory, type CodexItem } from "./data.ts";
+import { loadCustomFactions, useCustomFactions } from "../../aoi/customFactions.ts";
+import { categoriesOf, groupsOf, itemsOf, viewOf, withCustomFactions, type CodexCategory, type CodexItem } from "./data.ts";
 import { EDITIONS, setCodexEdition, useCodexEdition, type CodexEdition } from "./edition.ts";
 
 /**
@@ -12,7 +13,12 @@ import { EDITIONS, setCodexEdition, useCodexEdition, type CodexEdition } from ".
  */
 export function CodexPage({ category, item }: { category: string | null; item: string | null }) {
     const edition = useCodexEdition((s) => s.edition);
-    const categories = categoriesOf(edition);
+    // 派系工坊里做的派系：从服务器拿名单（拿过就不再拿），"民间"这一套里列出来
+    const entries = useCustomFactions((s) => s.entries);
+    const loaded = useCustomFactions((s) => s.loaded);
+    useEffect(() => { if (!loaded) void loadCustomFactions(); }, [loaded]);
+    const all = useMemo(() => withCustomFactions(entries), [entries]);
+    const categories = categoriesOf(edition, all);
     const current = categories.find((c) => c.id === category) ?? categories[0];
     const [query, setQuery] = useState("");
     const q = query.trim();
@@ -20,7 +26,7 @@ export function CodexPage({ category, item }: { category: string | null; item: s
     // 搜索：这一套里所有分类，名字或说明里有这几个字的
     const results = useMemo(() => {
         if (q === "") return null;
-        return categoriesOf(edition)
+        return categoriesOf(edition, all)
             .map((c) => ({
                 category: c,
                 items: itemsOf(c, edition).filter((i) => {
@@ -29,7 +35,7 @@ export function CodexPage({ category, item }: { category: string | null; item: s
                 }),
             }))
             .filter((r) => r.items.length > 0);
-    }, [q, edition]);
+    }, [q, edition, all]);
 
     const open = (c: CodexCategory, i: CodexItem) => navigate({ name: "codex", category: c.id, item: i.id });
     // 大图：在整类里找（包括这一套里看不到的扩展组件），分享出去的链接换了一套也能打开

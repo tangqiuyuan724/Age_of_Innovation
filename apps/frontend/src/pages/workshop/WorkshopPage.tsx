@@ -3,18 +3,20 @@
 //   左边：表单（名字、派系板图、开局、能力）
 //   右边：上面是预览（派系板图、头像、照数值生成的能力说明），下面是新建、从官方派系复制一个来改、
 //         服务器上的派系名单、修改记录（谁、什么时候做了什么，能把以前的内容载回来）
-//   按钮：保存（存到服务器）、试玩（不用保存，直接开一局本地试玩）、收录 / 取消收录、删除
+//   按钮：保存（存到服务器）、试玩（不用保存，直接开一局本地试玩）、自检（后台打十几局随机对局，看会不会出错）、
+//         导出（一个 .json 文件，图也在里面）、收录 / 取消收录、删除；右边"新的派系"里还能从文件导入
 //
 // 表单是照能力清单（packages/community 的 CATALOG）自动画的：清单里每一项写明自己有哪些参数、能填多大，
 // 这里只管"整数、是否、一份资源、按人数填的数"这四种参数各画成什么样。以后清单加了项，这里自动多出来，不用改这个文件。
 // 填得对不对由 validateRecord 说了算（服务器保存时用的是同一个函数），问题一条条列在表单上面。
 //
-// 第 4 步再加：拖框裁图、右上角白底变透明、导出导入、自检。现在图只能传现成的（webp、png、jpg，1 MB 以内）
+// 派系板图：选一张图（浏览器打得开的都行），拖框裁出派系板那一块，浏览器存成 750 × 508 的 webp（存不了 webp 就存 jpg），
+// 保存时才传到服务器（CropBox.tsx）。原图不上传
 import "./workshop.css";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ALL_FACTION_IDS, DISCIPLINES, diyFactionIds, diyFactionsOf, factionDef, type FactionId, type FactionRules, type Json, type OfficialFactionId } from "@aoi/engine/aoi";
 import {
-    ART_KINDS, BUNDLE_KEYS, BUNDLE_LABEL, CATALOG, OPENING_LIMITS, RECORD_LIMITS, SETUP_VARIANTS, SETUP_VARIANT_LABEL, START_MAX,
+    BUNDLE_KEYS, BUNDLE_LABEL, CATALOG, OPENING_LIMITS, RECORD_LIMITS, SETUP_VARIANTS, SETUP_VARIANT_LABEL, START_MAX,
     artKind, catalogItem, defToRecord, defaultParams, emptyRecord, normalizeRecord, recordId, sha256Bytes, validateRecord,
     type BundleLimits, type ByCountValue, type FactionRecord, type ParamSpec, type ParamValue, type RecordBundle, type SetupVariant,
 } from "@aoi/community";
@@ -31,9 +33,13 @@ import { DISCIPLINE_NAME, factionName } from "../../aoi/labels.ts";
 import { startLocalGame } from "../../aoi/localGame.ts";
 import { FactionToken } from "../../aoi/pieces.tsx";
 import { shortTime } from "../games/data.ts";
+import { CropBox } from "./CropBox.tsx";
 import { setWorkshopDraft, useWorkshopDraft, type Draft } from "./draft.ts";
+import { exportFaction, importFaction } from "./exchange.ts";
+import { clearSelfCheck, startSelfCheck, stopSelfCheck, useSelfCheck } from "./selfCheck.ts";
 
-const ART_MAX_BYTES = 1024 * 1024;
+/** 选的原图最大多大：原图只在浏览器里裁，不上传，所以可以比较大；太大了手机上会卡 */
+const SOURCE_MAX_BYTES = 30 * 1024 * 1024;
 const VERSIONS: { id: string; name: string; rules: FactionRules }[] = [
     { id: "official", name: "官方版", rules: {} },
     { id: "enhanced", name: "派系强化包版", rules: { enhanced: true } },
@@ -231,6 +237,57 @@ function BundleTable({ rows, params, onChange }: {
     );
 }
 
+// ---------- 自检的结果 ----------
+
+/** 自检的进度和结果。stale：表单改过了，结果是改之前那一版的 */
+function SelfCheckPanel({ stale }: { stale: boolean }) {
+    const c = useSelfCheck();
+    const seconds = (c.ms / 1000).toFixed(1);
+    if (c.status === "running") {
+        return (
+            <div className="ui-notice ws-check" role="status">
+                <div>
+                    <b>正在自检“{c.name}”</b>：{c.total === 0 ? "准备中…" : `打完 ${c.done} / ${c.total}`}
+                    <progress max={Math.max(c.total, 1)} value={c.done} />
+                </div>
+                <button type="button" className="ui-btn ui-btn-sm ui-btn-quiet" onClick={stopSelfCheck}>停下</button>
+            </div>
+        );
+    }
+    if (c.status === "failed") {
+        return (
+            <div className="ui-notice ui-notice-error ws-check" role="alert">
+                <div>自检自己出错了（不一定是派系的问题）：{c.message}</div>
+                <button type="button" onClick={clearSelfCheck} aria-label="关闭">×</button>
+            </div>
+        );
+    }
+    const r = c.report!;
+    const untested = Object.entries(r.used).filter(([, n]) => n === 0).map(([k]) => k);
+    return (
+        <div className={r.ok ? "ui-notice ws-check" : "ui-notice ui-notice-error ws-check"} role={r.ok ? "status" : "alert"}>
+            <div>
+                {stale && <p className="ws-check-stale">这是改之前那一版的结果，表单改过了，要再点一次“自检”。</p>}
+                {r.ok ? (
+                    <b>“{c.name}”自检通过</b>
+                ) : (
+                    <b>“{c.name}”自检有 {r.errors.length} 处出错</b>
+                )}
+                <span>：打完 {r.games.length} 局随机对局（2~5 人 × 固定组合、轮抽、全摆轮抽），和 {r.openings} 个别的派系各打了开局，用了 {seconds} 秒。</span>
+                {!r.ok && (
+                    <ul>
+                        {r.errors.slice(0, 12).map((e) => <li key={e}>{e}</li>)}
+                        {r.errors.length > 12 && <li>……还有 {r.errors.length - 12} 处</li>}
+                    </ul>
+                )}
+                {untested.length > 0 && <p className="muted">这几样一次都没用到，没测到：{untested.join("、")}</p>}
+                {!r.ok && <p className="muted">出错多半是能力的组合引擎没料到。把出错的内容（或者导出的文件）发给开发的人看看。</p>}
+            </div>
+            <button type="button" onClick={clearSelfCheck} aria-label="关闭">×</button>
+        </div>
+    );
+}
+
 // ---------- 页面 ----------
 
 export function WorkshopPage() {
@@ -248,6 +305,9 @@ export function WorkshopPage() {
     const [confirmDelete, setConfirmDelete] = useState(false);
     const [copyFrom, setCopyFrom] = useState<OfficialFactionId>(COPYABLE[0]);
     const [copyVersion, setCopyVersion] = useState("diy");
+    /** 正在裁的原图（浏览器里的临时地址）；没在裁是 null */
+    const [cropSrc, setCropSrc] = useState<string | null>(null);
+    const check = useSelfCheck();
 
     /** 重新拿名单和修改记录 */
     const reload = async () => {
@@ -300,18 +360,33 @@ export function WorkshopPage() {
 
     // ---------- 图 ----------
 
-    const pickImage = async (file: File | undefined) => {
+    /** 选了一张原图：先拖框裁 */
+    const pickImage = (file: File | undefined) => {
         if (file === undefined) return;
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        const ext = artKind(bytes);
-        if (ext === null) return setNotice({ text: "只能用 webp、png、jpg 格式的图。别的格式先转一下（第 4 步会加上在这里直接裁图、转格式）", bad: true });
-        if (bytes.length > ART_MAX_BYTES) return setNotice({ text: `这张图 ${Math.round(bytes.length / 1024)} KB，太大了，最多 1024 KB。先缩小一点再传（派系板图宽 750 像素就够）`, bad: true });
-        const name = `${sha256Bytes(bytes)}.${ext}`;
-        // 图先留在浏览器里（预览、试玩都用这一份），保存时才传到服务器
-        keepLocalArt(name, new Blob([bytes], { type: ART_KINDS[ext] }));
-        setDraft((d) => ({ ...d, record: { ...d.record, art: { board: name, avatar: d.record.art?.avatar ?? { x: 0.5, y: 0.5 } } } }));
+        if (file.size > SOURCE_MAX_BYTES) return setNotice({ text: `这张图 ${Math.round(file.size / 1024 / 1024)} MB，太大了，最多 ${SOURCE_MAX_BYTES / 1024 / 1024} MB`, bad: true });
+        closeCrop();
+        setCropSrc(URL.createObjectURL(file));
         setNotice(null);
     };
+    const closeCrop = () => {
+        setCropSrc((src) => {
+            if (src !== null) URL.revokeObjectURL(src);
+            return null;
+        });
+    };
+    /** 裁好了：这一张就是派系板图。先留在浏览器里（预览、试玩都用这一份），保存时才传到服务器 */
+    const takeCropped = async (image: Blob) => {
+        const bytes = new Uint8Array(await image.arrayBuffer());
+        const ext = artKind(bytes);
+        if (ext === null) return setNotice({ text: "浏览器存出来的图格式不对，换一个浏览器试试", bad: true });
+        const name = `${sha256Bytes(bytes)}.${ext}`;
+        keepLocalArt(name, image);
+        // 头像位置：换了图，原来点的那一点多半不对了，放回正中间，再在右边的图上点一下
+        setDraft((d) => ({ ...d, record: { ...d.record, art: { board: name, avatar: { x: 0.5, y: 0.5 } } } }));
+        closeCrop();
+        setNotice({ text: `图裁好了（${Math.round(bytes.length / 1024)} KB）。在右边预览的图上点一下人物的脸，头像就裁那一块` });
+    };
+    useEffect(() => () => { if (cropSrc !== null) URL.revokeObjectURL(cropSrc); }, [cropSrc]);
     /** 在图上点一下：头像把这一点放在圆心 */
     const pickAvatar = (e: React.MouseEvent<HTMLImageElement>) => {
         if (record.art === null) return;
@@ -355,10 +430,12 @@ export function WorkshopPage() {
         void reload();
     };
 
+    /** 派系用到"解锁"（扩展的东西）：试玩、自检都要开扩展 */
+    const needsExpansion = ready !== null && JSON.stringify(ready.record).includes('"unlocks"');
+
     /** 不用保存，直接用现在填的开一局本地试玩：2 人、全摆轮抽，所有派系都摆出来，这个派系一定在里面 */
     const tryOut = () => {
         if (ready === null || preview === null) return;
-        const needsExpansion = JSON.stringify(ready.record).includes('"unlocks"');
         startLocalGame({
             kind: "new", seed: `工坊试玩-${Math.floor(Math.random() * 100000)}`,
             options: {
@@ -370,6 +447,28 @@ export function WorkshopPage() {
             workshop: { base: draft.base },
         }, ["玩家1", "玩家2"]);
         navigate({ name: "local" });
+    };
+
+    /** 自检：后台打 12 局随机对局（2~5 人 × 三种开局）和每个别的派系各打一个开局，看会不会出错 */
+    const selfCheck = () => {
+        if (ready === null || preview === null) return;
+        startSelfCheck(preview.id, ready.record.name, { record: ready.record, options: needsExpansion ? { expansion: true } : {} });
+    };
+
+    const exportIt = async () => {
+        if (ready === null) return;
+        const warning = await exportFaction(ready.record);
+        setNotice(warning === null ? { text: `导出了“${ready.record.name}”：下载的 .json 文件里有记录和派系板图。右下“新的派系”里点“从文件导入”能载回来` } : { text: warning, bad: true });
+    };
+    const importIt = async (file: File | undefined) => {
+        if (file === undefined) return;
+        const result = await importFaction(file);
+        if (!result.ok) return setNotice({ text: `没导入：${result.message}`, bad: true });
+        // 服务器上已经有一模一样的（编号一样）：当作打开它
+        const ok = validateRecord(result.record).length === 0;
+        const id = ok ? recordId(normalizeRecord(result.record)) : null;
+        const same = entries.find((f) => f.id === id);
+        open({ record: result.record, base: same?.id ?? null }, `导入了“${result.record.name}”${same !== undefined ? "（服务器上已经有一模一样的）" : ""}。${result.note}`);
     };
 
     const adopt = async () => {
@@ -443,6 +542,8 @@ export function WorkshopPage() {
                     <div className="ws-bar-buttons">
                         <button type="button" className="ui-btn ui-btn-primary" disabled={ready === null || busy || !changed || !writable} title={tryOnly ? TRY_ONLY_TITLE : undefined} onClick={() => void save()}>{changed ? "保存" : "已保存"}</button>
                         <button type="button" className="ui-btn" disabled={ready === null} title="不用保存，直接用现在填的开一局 2 人的本地试玩（会盖掉上一局本地试玩的存档）" onClick={tryOut}>试玩</button>
+                        <button type="button" className="ui-btn" disabled={ready === null || check.status === "running"} title="在后台打十几局随机对局，看这个派系会不会把游戏弄坏（要十几秒）" onClick={selfCheck}>自检</button>
+                        <button type="button" className="ui-btn" disabled={ready === null} title="下载一个 .json 文件，记录和派系板图都在里面" onClick={() => void exportIt()}>导出</button>
                         {saved !== undefined && (
                             <button type="button" className="ui-btn" disabled={busy || !writable} title={tryOnly ? TRY_ONLY_TITLE : saved.adopted ? "放回“未收录”一栏" : "放进开局设置的“民间”一栏，默认勾着"} onClick={() => void adopt()}>
                                 {saved.adopted ? "取消收录" : "收录"}
@@ -475,6 +576,7 @@ export function WorkshopPage() {
                         <ul>{problems.map((p) => <li key={p}>{p}</li>)}</ul>
                     </div>
                 )}
+                {check.status !== "idle" && <SelfCheckPanel stale={preview === null || check.id !== preview.id} />}
 
                 <div className="ws-cols">
                     <div className="ws-form">
@@ -486,12 +588,18 @@ export function WorkshopPage() {
                             <div className="ws-art-row">
                                 <label className="ui-btn ws-file">
                                     {record.art === null ? "选一张图" : "换一张图"}
-                                    <input type="file" accept="image/webp,image/png,image/jpeg" onChange={(e) => { void pickImage(e.target.files?.[0]); e.target.value = ""; }} />
+                                    <input type="file" accept="image/*" onChange={(e) => { pickImage(e.target.files?.[0]); e.target.value = ""; }} />
                                 </label>
-                                {record.art !== null && <button type="button" className="ui-btn ui-btn-quiet" onClick={() => edit({ art: null })}>不要图</button>}
-                                <small className="muted">webp、png、jpg，1 MB 以内，宽 750 像素左右。不传也行，会用一张写着名字的占位图</small>
+                                {record.art !== null && cropSrc === null && <button type="button" className="ui-btn ui-btn-quiet" onClick={() => edit({ art: null })}>不要图</button>}
+                                {cropSrc === null && <small className="muted">照片、截图都行，选好以后框出派系板那一块。不传也行，会用一张写着名字的占位图</small>}
                             </div>
-                            {record.art !== null && <p className="muted ws-hint">在右边预览的图上点一下人物的脸，头像就裁那一块。</p>}
+                            {cropSrc !== null && (
+                                <CropBox
+                                    src={cropSrc} onDone={(image) => void takeCropped(image)} onCancel={closeCrop}
+                                    onFail={() => { closeCrop(); setNotice({ text: "浏览器打不开这张图（格式不认识，或者文件坏了）。换成 jpg、png 再试", bad: true }); }}
+                                />
+                            )}
+                            {record.art !== null && cropSrc === null && <p className="muted ws-hint">在右边预览的图上点一下人物的脸，头像就裁那一块。</p>}
                         </section>
 
                         <section className="ui-panel ui-pad">
@@ -638,6 +746,10 @@ export function WorkshopPage() {
                                     </select>
                                     <button type="button" className="ui-btn" onClick={copyOfficial}>复制过来</button>
                                 </div>
+                                <label className="ui-btn ws-wide ws-file" title="载入一个导出的 .json 文件（记录和派系板图）">
+                                    从文件导入
+                                    <input type="file" accept=".json,application/json" onChange={(e) => { void importIt(e.target.files?.[0]); e.target.value = ""; }} />
+                                </label>
                             </section>
 
                             {/* 只能试玩、服务器上也没有存过的派系和记录时，这两栏是空的，不显示 */}

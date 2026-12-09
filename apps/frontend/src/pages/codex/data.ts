@@ -10,6 +10,7 @@ import {
 } from "@aoi/engine/aoi";
 import { assetUrl, bonusArt, bookActionArt, competencyArt, factionArt, palaceArt } from "../../aoi/assets.ts";
 import { TERRAIN_COLOR } from "../../aoi/colors.ts";
+import type { FactionEntry } from "../../aoi/customFactions.ts";
 import { describeBundle, factionAbilityLines } from "../../aoi/describe.ts";
 import {
     BOOK_ACTION_LABEL, BONUS_TILE_LABEL, CITY_TILE_LABEL, CITY_TILES_IN_ORDER, COMPETENCY_LABEL, DISCIPLINE_NAME, FINAL_ROUND_LABEL,
@@ -320,12 +321,38 @@ export const CATEGORIES: CodexCategory[] = [
 
 export const CODEX_TOTAL = CATEGORIES.reduce((n, c) => n + c.groups.reduce((m, g) => m + g.items.length, 0), 0);
 
+/**
+ * 加上派系工坊里做的派系（存在服务器上的，名单要等拿到才有，所以现算）：
+ * 收录的排在"民间派系"那一组里内置的后面；没收录的另成一组"未收录"。都只在"民间"这一套里出现。
+ * 名单里的派系拿到时已经登记过了（loadCustomFactions），能力说明、图都能照编号拿
+ */
+export function withCustomFactions(entries: readonly FactionEntry[]): CodexCategory[] {
+    if (entries.length === 0) return CATEGORIES;
+    const item = (f: FactionEntry): CodexItem => {
+        const lines = factionAbilityLines(f.id as FactionId, { playerCount: 4 });
+        return {
+            id: f.id, name: f.record.name, lines: [...lines, `${f.author || "有人"}在派系工坊里做的`],
+            note: lines.length > 0 ? lines.join("；") : "没有特别的能力", img: assetUrl("factionCommunity", f.id),
+            ...(f.record.art !== null ? { focus: f.record.art.avatar } : {}),
+        };
+    };
+    const adopted = entries.filter((f) => f.adopted).map(item);
+    const unadopted = entries.filter((f) => !f.adopted).map(item);
+    return CATEGORIES.map((c) => c.id !== "faction" ? c : {
+        ...c,
+        groups: c.groups.flatMap((g) => g.items !== communityFactions ? [g] : [
+            { ...g, items: [...g.items, ...adopted] },
+            ...(unadopted.length > 0 ? [{ title: "未收录（派系工坊里存着、还没收录的）", items: unadopted, editions: ["community"] as CodexEdition[] }] : []),
+        ]),
+    });
+}
+
 /** "民间"这一套只列民间的组件：没写明属于它的组不出现（别的几套：没写 editions 的组每套都有） */
 const OWN_ONLY: CodexEdition[] = ["community"];
 
-/** 这一套里有的分类（一组都不剩的分类不出现） */
-export function categoriesOf(edition: CodexEdition): CodexCategory[] {
-    return CATEGORIES.filter((c) => (!c.editions || c.editions.includes(edition)) && groupsOf(c, edition).length > 0);
+/** 这一套里有的分类（一组都不剩的分类不出现）。all：所有分类，默认是固定的那些（加上自制派系的见 withCustomFactions） */
+export function categoriesOf(edition: CodexEdition, all: readonly CodexCategory[] = CATEGORIES): CodexCategory[] {
+    return all.filter((c) => (!c.editions || c.editions.includes(edition)) && groupsOf(c, edition).length > 0);
 }
 
 /** 这一套里这一类有的几组；不给 edition 就是全部 */

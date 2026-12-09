@@ -75,6 +75,19 @@ describe("写坏的派系会被查出来", () => {
         registerCommunity();
     });
 
+    it("进度：每打完一局、一个开局配对报一次，最后一次正好是总数；不做开局配对时总数只算对局", () => {
+        const id = COMMUNITY_FACTIONS[0].def.id;
+        const calls: [number, number][] = [];
+        const sets = [{ kind: "sets" as const }];
+        const report = acceptFaction(id, { playerCounts: [2], modes: sets, onProgress: (done, total) => calls.push([done, total]) });
+        expect(report.ok).toBe(true);
+        const total = 1 + report.openings;
+        expect(report.openings).toBeGreaterThan(10);
+        expect(calls).toEqual(Array.from({ length: total }, (_, i) => [i + 1, total]));
+        const quiet: [number, number][] = [];
+        acceptFaction(id, { playerCounts: [2, 3], modes: sets, rounds: 2, openings: false, onProgress: (done, t) => quiet.push([done, t]) });
+        expect(quiet).toEqual([1, 2, 3, 4].map((n) => [n, 4]));
+    }, 60_000);
     it("没登记的编号", () => {
         const report = acceptFaction("c-zz-nobody");
         expect(report.ok).toBe(false);

@@ -88,3 +88,33 @@
 @media (max-width: 1180px) {
     .ws-cols { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* 拖框裁图：框外面压暗；最上面那一条（玩家板上看不到）画斜线；四个角能拉 */
+.ws-crop { display: grid; gap: 8px; margin-top: 10px; }
+/* 舞台和图一样大（框的位置按图的大小算）：图最宽占满一栏，最高 70% 屏幕高 */
+.ws-crop-stage { position: relative; justify-self: center; width: fit-content; max-width: 100%; overflow: hidden; border-radius: 8px; line-height: 0; touch-action: none; user-select: none; }
+.ws-crop-stage img { display: block; width: auto; height: auto; max-width: 100%; max-height: 70vh; pointer-events: none; }
+.ws-crop-frame { position: absolute; cursor: move; outline: 2px solid #fff; box-shadow: 0 0 0 2000px rgba(8, 12, 18, .62); touch-action: none; }
+.ws-crop-strip {
+    position: absolute; left: 0; right: 0; top: 0; pointer-events: none;
+    background: repeating-linear-gradient(135deg, rgba(255, 255, 255, .28) 0 6px, rgba(0, 0, 0, .18) 6px 12px);
+    border-bottom: 1px dashed rgba(255, 255, 255, .8);
+}
+/* 四个角的把手放在框里面：框贴着图边的时候也整个露在外面，好抓 */
+.ws-crop-handle { position: absolute; width: 18px; height: 18px; background: #fff; box-shadow: 0 0 0 2px rgba(0, 0, 0, .55); touch-action: none; }
+.ws-crop-handle.nw { left: 0; top: 0; border-radius: 0 0 9px 0; cursor: nwse-resize; }
+.ws-crop-handle.ne { right: 0; top: 0; border-radius: 0 0 0 9px; cursor: nesw-resize; }
+.ws-crop-handle.sw { left: 0; bottom: 0; border-radius: 0 9px 0 0; cursor: nesw-resize; }
+.ws-crop-handle.se { right: 0; bottom: 0; border-radius: 9px 0 0 0; cursor: nwse-resize; }
+/* 手机上手指粗，把手做大一点 */
+@media (pointer: coarse) {
+    .ws-crop-handle { width: 28px; height: 28px; }
+}
+
+/* 自检的进度和结果 */
+.ws-check { margin: 0; align-items: flex-start; font-size: 13px; }
+.ws-check > div { display: grid; gap: 4px; flex: 1; }
+.ws-check progress { width: 100%; height: 8px; margin-top: 4px; accent-color: var(--accent); }
+.ws-check ul { margin: 4px 0 0; padding-left: 18px; }
+.ws-check p { margin: 2px 0 0; }
+.ws-check-stale { font-weight: 600; }

@@ -28,6 +28,11 @@ export interface AcceptOptions {
     maxSteps?: number;
     /** 做不做"开局配对"。默认做 */
     openings?: boolean;
+    /**
+     * 每打完一局（或者一个开局配对）报一次：done 是打完了几个，total 是一共要打几个。网页上的自检用它画进度条。
+     * 换种子没摆出这个派系、开局就报错的那一局也算"打完了"一个
+     */
+    onProgress?: (done: number, total: number) => void;
 }
 
 export interface AcceptGame {
@@ -215,9 +220,18 @@ export function acceptFaction(id: FactionId, options: AcceptOptions = {}): Accep
     }
     for (const key of Object.keys(module.text.decisions ?? {})) report.used[`决策 ${key}`] = 0;
     const maxSteps = options.maxSteps ?? 6000;
-    for (const playerCount of options.playerCounts ?? [2, 3, 4, 5]) {
-        for (const mode of options.modes ?? DEFAULT_MODES) {
-            for (let round = 0; round < (options.rounds ?? 1); round++) {
+    const playerCounts = options.playerCounts ?? [2, 3, 4, 5];
+    const modes = options.modes ?? DEFAULT_MODES;
+    const rounds = options.rounds ?? 1;
+    // 开局配对的对手：官方的每个派系，和这个包里写成代码的民间派系（登记了的）。别的自制派系不配：它们来来去去，配不过来
+    const builtIn = COMMUNITY_FACTIONS.map((m) => m.def.id).filter((f) => factionModule(f) !== undefined);
+    const others = options.openings === false ? [] : [...ALL_FACTION_IDS, ...builtIn].filter((f) => f !== id);
+    const total = playerCounts.length * modes.length * rounds + others.length;
+    let done = 0;
+    const tick = () => options.onProgress?.(++done, total);
+    for (const playerCount of playerCounts) {
+        for (const mode of modes) {
+            for (let round = 0; round < rounds; round++, tick()) {
                 const setup: SetupOptions = { mapId: "aoi-base", ...options.options, playerCount, setupMode: mode, communityFactions: [id] };
                 const name = `${playerCount} 人、${modeName(mode)}`;
                 // 换种子，直到这个派系被摆出来
@@ -256,15 +270,11 @@ export function acceptFaction(id: FactionId, options: AcceptOptions = {}): Accep
             }
         }
     }
-    if (options.openings !== false) {
-        // 对手：官方的每个派系，和这个包里写成代码的民间派系（登记了的）。别的自制派系不配：它们来来去去，配不过来
-        const builtIn = COMMUNITY_FACTIONS.map((m) => m.def.id).filter((f) => factionModule(f) !== undefined);
-        const others = [...ALL_FACTION_IDS, ...builtIn].filter((f) => f !== id);
-        for (const other of others) {
-            const problem = playOpening(id, other, options);
-            if (problem === null) report.openings++;
-            else report.errors.push(`开局配对（2 人局，对手 ${factionModule(other)?.text.name ?? other}）${problem}`);
-        }
+    for (const other of others) {
+        const problem = playOpening(id, other, options);
+        if (problem === null) report.openings++;
+        else report.errors.push(`开局配对（2 人局，对手 ${factionModule(other)?.text.name ?? other}）${problem}`);
+        tick();
     }
     report.ok = report.errors.length === 0;
     return report;
