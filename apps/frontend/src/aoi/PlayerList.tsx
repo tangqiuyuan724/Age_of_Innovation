@@ -1,5 +1,5 @@
 import {
-    BOT_ACTIONS_PER_ROUND, DISCIPLINES, LAST_ROUND, addBundles, factionModule, futuristIncome, incomeOf, largestArea, sailingLevel, sailingValue, scienceBonusOf, toolsPerSpade,
+    BOT_ACTIONS_PER_ROUND, DISCIPLINES, LAST_ROUND, addBundles, buildingPowerTotal, factionModule, factionOf, futuristIncome, incomeOf, largestArea, sailingLevel, sailingValue, scienceBonusOf, toolsPerSpade,
     type GameState, type PlayerState, type ResourceBundle, type Seat,
 } from "@aoi/engine/aoi";
 import { AnimatedNumber } from "./anim.tsx";
@@ -54,7 +54,7 @@ export function PlayerList({ state, name, me, meLabel, offline = [], viewed, onV
                                 </span>
                                 <span className="pcard-vp" aria-label={`${p ? p.vp : 0} 分`}><span className="num">{p ? <AnimatedNumber value={p.vp} /> : "—"}</span></span>
                             </span>
-                            {p === undefined ? <span className="pcard-sub">还没选派系</span> : <Holdings p={p} color={color} status={status} on={active || deciding} area={largestArea(state, seat)} base={nextIncome(state, p)} note={bonusTileNote(state, p)} bonus={roundBonus(state, seat)} botLimit={BOT_ACTIONS_PER_ROUND[state.options.bots?.find((b) => b.seat === seat)?.strength ?? "mid"]} />}
+                            {p === undefined ? <span className="pcard-sub">还没选派系</span> : <Holdings p={p} color={color} status={status} on={active || deciding} area={largestArea(state, seat)} base={nextIncome(state, p)} note={bonusTileNote(state, p)} bonus={roundBonus(state, seat)} milestone={milestoneOf(state, seat)} botLimit={BOT_ACTIONS_PER_ROUND[state.options.bots?.find((b) => b.seat === seat)?.strength ?? "mid"]} />}
                         </button>
                     </li>
                 );
@@ -101,9 +101,18 @@ export function roundBonus(state: GameState, seat: Seat): ResourceBundle | null 
     return spades > 0 ? { ...gain, spades } : gain;
 }
 
+/** 派系有"建筑能量值合计每到 N 的倍数"的：现在合计多少、下一次到多少拿奖励（拿过的倍数不再给，所以从拿到的下一个算）；别的派系 null */
+function milestoneOf(state: GameState, seat: Seat): { total: number; next: number } | null {
+    const def = factionOf(state, seat).milestone;
+    if (def === undefined || def.every <= 0) return null;
+    return { total: buildingPowerTotal(state, seat), next: ((state.players[seat].milestones ?? 0) + 1) * def.every };
+}
+
 /** 一位玩家手上的东西。收入 = 下一轮收入阶段拿的（nextIncome）+ 这一轮轮末的科学奖励 */
-function Holdings({ p, color, status, on, area, base, note, bonus, botLimit }: {
+function Holdings({ p, color, status, on, area, base, note, bonus, milestone, botLimit }: {
     p: PlayerState; color: string; status: string; on: boolean; area: number; base: ResourceBundle; note: string; bonus: ResourceBundle | null;
+    /** 派系有"建筑能量值合计每到 N 的倍数"的（猫人族、蜥蜴、城市规划师 pyc）：现在合计多少、下一次到多少拿奖励；别的派系是 null */
+    milestone: { total: number; next: number } | null;
     /** 这个座位的电脑开了"无视资源"时，每轮做几个主行动就 pass（按它的强度） */
     botLimit: number;
 }) {
@@ -180,6 +189,11 @@ function Holdings({ p, color, status, on, area, base, note, bonus, botLimit }: {
                 <span className="pcard-area" title="最大区域：互相够得着的建筑连成一片，最大那片有几座（终局按这个排名）">
                     区域 <b className="num"><AnimatedNumber value={area} /></b>
                 </span>
+                {milestone !== null && (
+                    <span title={`派系能力：版图上自己的建筑（中立的也算）能量值合计现在是 ${milestone.total}（附楼 +1），到 ${milestone.next} 时拿派系奖励`}>
+                        能量值 <b className="num"><AnimatedNumber value={milestone.total} /></b> / {milestone.next}
+                    </span>
+                )}
                 {/* 开了"无视航行轨 / 改造轨"的电脑：航行按 3 级、每铲按 1 工具算（轨道上的标记不动） */}
                 {sailingValue(p) > p.sailing
                     ? <span title={p.free?.tracks === true

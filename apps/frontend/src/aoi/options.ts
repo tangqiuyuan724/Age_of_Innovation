@@ -76,7 +76,7 @@ export function hexChoices(state: GameState, seat: Seat, hex: HexId, hexName: (i
             // 城市规划师组成城市：免费把一座工坊升成行会。只在自己的工坊上给按钮；DIY 版自己的学校也给（降成行会并得分）
             const move: Move = { t: "decide", id: d.id, choice: { kind: "upgradeWorkshop", hex } };
             if (h.structure?.owner !== seat) return [];
-            if (h.structure.type === "school" && d.schoolVp !== undefined) return [choice(state, seat, `学校降成行会（+${d.schoolVp} 分）`, move)];
+            if (h.structure.type === "school" && d.schoolVp !== undefined) return [choice(state, seat, `学校降成行会${d.schoolVp > 0 ? `（+${d.schoolVp} 分）` : "（不得分）"}`, move)];
             if (h.structure.type !== "workshop") return [];
             return [choice(state, seat, "免费升级成行会", move)];
         }

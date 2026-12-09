@@ -57,9 +57,9 @@ export function reachRange(p: PlayerState): number {
 }
 
 /** 这一格在不在这位玩家的可达范围内。自己的时间旅行板块所在的格子一定算（在上面建造不用再看够不够得着） */
-export function isInReach(state: GameState, seat: Seat, hex: HexId): boolean {
+export function isInReach(state: GameState, seat: Seat, hex: HexId, extra = 0): boolean {
     if (state.hexes[hex]?.chrono === seat) return true;
     const ownBridges = state.bridges.filter((b) => b.owner === seat);
-    const reach = hexesInReach(geometryOf(state), reachOrigins(state, seat), reachRange(state.players[seat]), ownBridges);
+    const reach = hexesInReach(geometryOf(state), reachOrigins(state, seat), reachRange(state.players[seat]) + extra, ownBridges);
     return reach.includes(hex);
 }

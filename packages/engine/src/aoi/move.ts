@@ -14,6 +14,7 @@ import { applyEndTurn, validateEndTurn } from "./endturn.js";
 import { afterMoveHooks, applyFactionAction, validateFactionAction } from "./extension.js";
 import { factionTriggers } from "./faction.js";
 import { futuristProfits } from "./futurist.js";
+import { milestones } from "./milestone.js";
 import { applyDevelopInnovation, validateDevelopInnovation } from "./innovation.js";
 import { recordBuilds } from "./leech.js";
 import { applyPass, validatePass } from "./pass.js";
@@ -76,7 +77,8 @@ export function validateMove(state: GameState, seat: Seat, original: Move): Rule
  *  1. 建了建筑、升级了建筑、建了桥、放了附楼的人，整理城市（可能组成新城市）
  *  2. 派系能力：看这一步发生了哪些事，给派系的奖励（faction.ts）
  *  3. 按这一步发生的事件加行动分（回合计分板块、回合奖励板块）
- *  4. 未来人的利润板块（分数第一次到 30 / 40 分），自动推进（开始第 1 轮、一轮结束、进入下一轮……）
+ *  4. 未来人的利润板块（分数第一次到 30 / 40 分）；派系的"建筑能量值合计每到 N 的倍数"（milestone.ts，猫人族、蜥蜴、城市规划师 pyc）；
+ *     自动推进（开始第 1 轮、一轮结束、进入下一轮……）
  *  5. 解锁的公共储备只有 9 个：这一步拿超了的还回去（unlock.ts）
  *  6. 这一步建造 / 升级了的格子：记下这时版图上有几座桥（吸能按建造那一刻的桥算，leech.ts 的 recordBuilds）
  * 最后把 version 加 1
@@ -98,9 +100,11 @@ export function applyMove(before: GameState, seat: Seat, original: Move): Applie
     // 未来人的利润板块：这一步里分数到了 30 / 40 分。先于自动推进检查（排出来的决策要在一轮结束、游戏结束之前做）；
     // 自动推进里也可能得分（收入给的分），推进完再查一次
     const profit = futuristProfits(points.state);
-    const advanced = autoAdvance(profit.state);
+    // 建筑能量值合计到了 N 的倍数（没有这项能力的派系什么都不做）。也在自动推进之前：排出来的决定要在一轮结束之前做
+    const mile = milestones(profit.state);
+    const advanced = autoAdvance(mile.state);
     const profitAfter = futuristProfits(advanced.state);
-    const next = { state: profitAfter.state, events: [...profit.events, ...advanced.events, ...profitAfter.events] };
+    const next = { state: profitAfter.state, events: [...profit.events, ...mile.events, ...advanced.events, ...profitAfter.events] };
     const supply = limitUnlocks(state, next.state);
     // 这一份（宫殿板块 15）、这一批（几次学科前进）还没做完：剩下的标成已经开始，做完之前别的决策不能动
     const packed = terraformOnly(startBatch(startPack(supply.state, decided?.pack), state.phase === "setup" ? undefined : decided));

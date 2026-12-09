@@ -244,7 +244,7 @@ function DecisionControls({ state, d, hexName, send }: {
             // DIY 版（d.schoolVp）学校也能选：降成行会并得分
             const options = upgradeWorkshopOptions(state, d.seat, d.schoolVp !== undefined);
             const label = (hex: HexId) => (state.hexes[hex].structure?.type === "school"
-                ? `${hexName(hex)} 学校降成行会（+${d.schoolVp} 分）`
+                ? `${hexName(hex)} 学校降成行会${(d.schoolVp ?? 0) > 0 ? `（+${d.schoolVp} 分）` : "（不得分）"}`
                 : `${hexName(hex)} 升成行会`);
             return (
                 <span className="prompt-buttons">

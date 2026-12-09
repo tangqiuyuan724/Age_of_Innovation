@@ -3,7 +3,7 @@
 import {
     DISCIPLINES, FUTURIST_INCOME_ROUNDS, INNOVATION_COINS_WITHOUT_PALACE,
     factionDef, factionModule, factionVersion, nextSetupPiece, palaceTileIncome,
-    type ActionSpace, type FactionId, type FactionRules, type FactionVersion, type GameState, type FuturistIncomeId, type FuturistProfit30, type FuturistProfit40, type LibellasTileId, type SetupOptions,
+    type ActionSpace, type FactionId, type FactionReward, type FactionRules, type FactionVersion, type GameState, type FuturistIncomeId, type FuturistProfit30, type FuturistProfit40, type LibellasTileId, type SetupOptions,
     type BonusTileId, type BookColor, type CompetencyId, type Decision, type DraftItem, type GameEvent, type HexId,
     type InnovationId, type Move, type PalaceTileId, type ResourceBundle, type Seat,
 } from "@aoi/engine/aoi";
@@ -171,14 +171,11 @@ export function describeDecision(d: Decision, name: (seat: Seat) => string, stat
         }
         case "leech":
             return `${name(d.from)}在旁边建造：可以获得 ${d.power} 点能量，扣 ${d.vpCost} 分`;
-        case "spades":
-            // 第一格已经改成家园地形了：多的铲子用在别的格子；行动阶段的铲子都用完了再问建不建
-            if (d.firstHex !== undefined) {
-                if (d.spades === 0) return "铲子都用完了：决定要不要在第一格建工坊";
-                return `还多 ${d.spades} 把免费铲子，可以用在别的格子（只能改造）${d.canBuild ? "；用完再决定要不要在第一格建工坊" : ""}`;
-            }
-            if (d.spades === 0) return "免费建一座工坊（建在可达范围内的家园地形上，不花钱）";
-            return `使用 ${d.spades} 把免费铲子${d.canBuild ? (d.freeWorkshop === true ? "，可以顺带建工坊（工坊不花钱）" : "，可以顺带建工坊") : ""}`;
+        case "spades": {
+            // 蜥蜴 pyc 的那一次：可达范围 +N，接在说明后面
+            const reach = (d.reach ?? 0) > 0 ? `（这一次可达范围 +${d.reach}）` : "";
+            return spadesText(d) + reach;
+        }
         case "bridge": return d.id.startsWith("setup-bridge-") ? "河流守卫开局：免费建一座桥（用自己的桥），选择位置"
             : d.neutral === true ? "建一座白桥（创新板块「老桥」，不占自己 3 座桥的名额）：选择位置" : "选择桥的位置";
         case "scienceLevels": return `选择一门学科前进 ${d.levels} 级`;
@@ -194,9 +191,12 @@ export function describeDecision(d: Decision, name: (seat: Seat) => string, stat
             return `把一座${what}放到任意一个空的家园地形格上（不用在范围内）`;
         }
         case "swapTower": return "刚建了大学：可以把自己的一座塔和一座行会对调位置";
-        case "upgradeWorkshop": return d.schoolVp === undefined
-            ? "组成了城市：可以免费把自己的一座工坊升成行会"
-            : `组成了城市：可以免费把自己的一座工坊升成行会，或者把一座学校降成行会并得 ${d.schoolVp} 分`;
+        case "upgradeWorkshop": {
+            // 城市规划师 pyc 是建筑能量值合计到了倍数时给的（编号里有 -milestone-），学校降成行会不得分
+            const why = d.id.includes("-milestone-") ? "建筑能量值合计到了新的倍数" : "组成了城市";
+            if (d.schoolVp === undefined) return `${why}：可以免费把自己的一座工坊升成行会`;
+            return `${why}：可以免费把自己的一座工坊升成行会，或者把一座学校降成行会${d.schoolVp > 0 ? `并得 ${d.schoolVp} 分` : "（不得分）"}`;
+        }
         case "futuristSetup": return "未来人开局：3 块收入板块分给第 2、4、6 轮，两块利润板块各选一面朝上";
         case "libellasTile": return `蜻蜓人：选一块专属能力板块；同时${DISCIPLINE_NAME[d.discipline]}前进 1 级、拿 1 本${BOOK_NAME[d.discipline]}书`;
         case "chrono": return "放一个时间旅行板块：从供应区拿 1 个学者放上去，放在可达范围内一个空格子上";
@@ -290,6 +290,36 @@ export function futuristSetupText(income: readonly FuturistIncomeId[], profit30:
     return `${rounds}；30 分：${FUTURIST_PROFIT_LABEL[profit30].short}；40 分：${FUTURIST_PROFIT_LABEL[profit40].short}`;
 }
 
+/** 免费铲子的决定写成一句话（不含可达范围 +N） */
+function spadesText(d: Extract<Decision, { kind: "spades" }>): string {
+    // 第一格已经改成家园地形了：多的铲子用在别的格子；行动阶段的铲子都用完了再问建不建
+    if (d.firstHex !== undefined) {
+        if (d.spades === 0) return "铲子都用完了：决定要不要在第一格建工坊";
+        return `还多 ${d.spades} 把免费铲子，可以用在别的格子（只能改造）${d.canBuild ? "；用完再决定要不要在第一格建工坊" : ""}`;
+    }
+    if (d.spades === 0) return "免费建一座工坊（建在可达范围内的家园地形上，不花钱）";
+    return `使用 ${d.spades} 把免费铲子${d.canBuild ? (d.freeWorkshop === true ? "，可以顺带建工坊（工坊不花钱）" : "，可以顺带建工坊") : ""}`;
+}
+
+/** 派系的一组奖励（组成城市时、建筑能量值合计到 N 的倍数时给的）写成一句话 */
+function factionRewardText(r: FactionReward): string {
+    const parts: string[] = [];
+    if (r.power !== undefined) parts.push(`${r.power} 能量`);
+    if (r.levels !== undefined) parts.push(`任选学科前进 ${r.levels} 次（每次 1 级）`);
+    if (r.books !== undefined) parts.push(`${r.books} 本任选颜色的书`);
+    if (r.spadeAndWorkshop === true) {
+        parts.push((r.reach ?? 0) > 0
+            ? `再来一次改造并建造：1 把免费铲子（不够再用工具买），建工坊不花钱，铲子和工坊可以用在不同的格子，这一次可达范围 +${r.reach}`
+            : "再来一次改造并建造：1 把免费铲子（不够再用工具买），建工坊不花钱");
+    }
+    if (r.freeGuild === true) {
+        parts.push(r.schoolGuildVp === undefined
+            ? "可以免费把自己的一座工坊升成行会"
+            : `二选一（可以都不做）：免费把自己的一座工坊升成行会，或者把自己的一座学校降成行会${r.schoolGuildVp > 0 ? `并得 ${r.schoolGuildVp} 分` : "（不得分）"}（都算建了一座行会）`);
+    }
+    return parts.join("；");
+}
+
 /** 把一个事件写成一句话 */
 export function describeEvent(e: GameEvent, n: Namer): string {
     switch (e.type) {
@@ -298,6 +328,7 @@ export function describeEvent(e: GameEvent, n: Namer): string {
         case "unlockUsed": return `${n.name(e.seat)}用解锁拿掉了${actionSpaceName(e.space, n.diy === true, n.tiles === true)}的叉`;
         case "futuristSetup": return `${n.name(e.seat)}摆好了未来人的板块：${futuristSetupText(e.income, e.profit30, e.profit40)}`;
         case "futuristProfit": return `${n.name(e.seat)}到了 ${e.vp} 分，拿利润板块：${FUTURIST_PROFIT_LABEL[e.side].short}`;
+        case "milestone": return `${n.name(e.seat)}的建筑能量值合计到了 ${e.value}，拿派系奖励`;
         case "chronoPlaced": return `${n.name(e.seat)}在 ${n.hex(e.hex)} 放了时间旅行板块（供应区的 1 个学者放在上面）`;
         case "chronoResolved": return `${n.name(e.seat)}在自己的时间旅行板块 ${n.hex(e.hex)} 上建了建筑：板块拿走，学者回到手上`;
         case "faction": return `${n.name(e.seat)}：${e.text}`; // 登记的派系（M7-1）自己写的一句话
@@ -421,18 +452,10 @@ export function factionAbilityLines(id: FactionId, options: Pick<SetupOptions, "
     }
     const riverWorkshop = gainAndLevels(f.riverWorkshop, f.riverWorkshopLevels);
     if (riverWorkshop !== null) lines.push(`在河边建工坊，${riverWorkshop}`);
-    if (f.city !== undefined) {
-        const city: string[] = [];
-        if (f.city.power !== undefined) city.push(`${f.city.power} 能量`);
-        if (f.city.levels !== undefined) city.push(`任选学科前进 ${f.city.levels} 次（每次 1 级）`);
-        if (f.city.books !== undefined) city.push(`${f.city.books} 本任选颜色的书`);
-        if (f.city.spadeAndWorkshop === true) city.push("再来一次改造并建造：1 把免费铲子（不够再用工具买），建工坊不花钱");
-        if (f.city.freeGuild === true) {
-            city.push(f.city.schoolGuildVp === undefined
-                ? "可以免费把自己的一座工坊升成行会"
-                : `二选一（可以都不做）：免费把自己的一座工坊升成行会，或者把自己的一座学校降成行会并得 ${f.city.schoolGuildVp} 分（都算建了一座行会）`);
-        }
-        lines.push(`组成城市时：${city.join("；")}`);
+    if (f.city !== undefined) lines.push(`组成城市时：${factionRewardText(f.city)}`);
+    if (f.milestone !== undefined) {
+        const m = f.milestone;
+        lines.push(`版图上自己的建筑（中立的也算）能量值合计（附楼 +1）第一次到达或越过 ${m.every} 的每个倍数（${m.every}、${m.every * 2}、${m.every * 3}……）时：${factionRewardText(m.reward)}`);
     }
     if (f.competencyBook === true) lines.push("拿能力板块时，另外拿 1 本这块板块所在学科的书");
     if (f.special !== undefined) {

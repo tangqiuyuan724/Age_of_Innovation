@@ -327,7 +327,7 @@ export function validateSpades(
         if (d.flown === true) return "invalid-choice";
         const flightError = validateFlight(state, seat, hex);
         if (flightError !== null) return flightError;
-    } else if (!lastBuild && !isInReach(state, seat, hex)) {
+    } else if (!lastBuild && !isInReach(state, seat, hex, d.reach ?? 0)) { // reach：蜥蜴 pyc 那一次范围 +N，平常是 0
         return "not-in-reach";
     }
     const tools = tunnel ? { tools: tunnelTools(state, seat) } : {};

@@ -45,5 +45,6 @@ export * from "./undo.js";
 export * from "./unlock.js";
 export * from "./bot.js";export * from "./chrono.js";
 export * from "./futurist.js";
+export * from "./milestone.js";
 export * from "./extension.js";
 export * from "./invariants.js";

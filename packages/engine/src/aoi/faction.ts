@@ -200,7 +200,8 @@ export type FactionReward = NonNullable<FactionDef["city"]>;
  * 一组派系奖励（FactionReward）给这位玩家的东西：资源马上加到返回的 player 上，事件、要排的决定也一起返回，
  * 决定排在哪由调用的地方管。id 是决定编号的前缀，编号是 `${id}-level-0`、`${id}-spade`、`${id}-guild`、`${id}-books`。
  * 给的顺序：任选学科前进几次 → 几能量 → 带免费铲子的改造和免费工坊 → 工坊升行会 / 学校降行会 → 几本任选颜色的书。
- * 现在只有组成城市时用（factionCityRewards）
+ * 组成城市时（factionCityRewards）、建筑能量值合计到 N 的倍数时（milestone.ts）用。
+ * reach：铲子和免费工坊的可达范围再 +N（铲子决策带上 reach）；没有这一项时决策和以前一样
  */
 export function factionReward(player: PlayerState, def: FactionReward, id: string): { player: PlayerState; events: GameEvent[]; decisions: Decision[] } {
     const seat = player.seat;
@@ -214,7 +215,7 @@ export function factionReward(player: PlayerState, def: FactionReward, id: strin
         events.push({ type: "resources", seat, delta: { power: def.power! }, reason: "faction" });
     }
     if (def.spadeAndWorkshop === true) {
-        decisions.push({ id: `${id}-spade`, seat, kind: "spades", spades: 1, canBuild: true, freeWorkshop: true });
+        decisions.push({ id: `${id}-spade`, seat, kind: "spades", spades: 1, canBuild: true, freeWorkshop: true, ...((def.reach ?? 0) > 0 ? { reach: def.reach } : {}) });
     }
     // 城市规划师（过去与未来扩展）：可以免费把一座工坊升成行会；DIY 版也可以改成把一座学校降成行会，得 schoolGuildVp 分
     if (def.freeGuild === true) {

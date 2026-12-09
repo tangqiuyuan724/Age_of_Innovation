@@ -5,7 +5,7 @@
 // 所有类型都必须能直接 JSON 序列化：不用 class、Map、Set、Date。
 // ============================================================
 
-export const CONTRACT_VERSION = 43; // 27、28 在分支 feat/bot-handicap 上（电脑的开关和强度）；39 在分支 feat/community-factions 上；42 起在分支 feat/diy-pyc 上（DIY@pyc）
+export const CONTRACT_VERSION = 44; // 27、28 在分支 feat/bot-handicap 上（电脑的开关和强度）；39 在分支 feat/community-factions 上；42 起在分支 feat/diy-pyc 上（DIY@pyc）
 
 // ---------- 基础 ----------
 
@@ -362,6 +362,11 @@ export interface PlayerState {
     specialsUsed: string[];
     /** 手上还没放出去的中立附楼（能力板块"附楼"给 2 个） */
     annexes: number;
+    /**
+     * 派系的"建筑能量值合计每到 N 的倍数"（派系数值表的 milestone，猫人族、蜥蜴、城市规划师 pyc）：已经拿到第几个倍数的奖励。
+     * 第一次拿到时才写；别的派系没有这一项
+     */
+    milestones?: number;
     /** 手上的解锁（过去与未来扩展）。主行动之前可以用 1 个，拿掉一个行动格上的叉 */
     unlocks: number;
     /** 蜻蜓人：身边还没拿的专属能力板块（开局 4 块）。别的派系没有这一项 */
@@ -665,9 +670,10 @@ export type Decision =
      *  - 行动阶段的铲子：多的都用完（或放弃）以后，才决定要不要在第一格建工坊。没有多的铲子时，建不建在第一格那一步就选了
      * canBuild：行动阶段的铲子，能建工坊、能买缺的铲子；开局、轮末奖励的铲子是 false。
      * firstHex：第一格（改成家园地形以后还有多的铲子才记）。带 firstHex、spades 大于 0：多的铲子用在别的格子；
-     * 带 firstHex、spades 为 0：只剩"要不要在 firstHex 建工坊"，回应 { hex: firstHex, build: true } 或者 skip
+     * 带 firstHex、spades 为 0：只剩"要不要在 firstHex 建工坊"，回应 { hex: firstHex, build: true } 或者 skip。
+     * reach：这一次的可达范围再 +N（蜥蜴 pyc 的 7 的倍数，铲子和免费工坊都算）；平常不写
      */
-    | (DecisionBase & { kind: "spades"; spades: number; canBuild: boolean; firstHex?: HexId; flown?: boolean; tunneled?: boolean; freeWorkshop?: boolean })
+    | (DecisionBase & { kind: "spades"; spades: number; canBuild: boolean; firstHex?: HexId; flown?: boolean; tunneled?: boolean; freeWorkshop?: boolean; reach?: number })
     | (DecisionBase & { kind: "bridge"; neutral?: true })   // 建桥；neutral：建的是白桥（创新板块"老桥"），不占名额
     | (DecisionBase & { kind: "scienceLevels"; levels: number })    // 选科学轨前进
     /** 选能力板块。extra：拿到的这块那一格的学科多前进几级、那种颜色的书多拿几本（宫殿板块 5 的 DIY 版）；平常不写 */
@@ -815,7 +821,9 @@ export type GameEvent =
     | { type: "areaTileRevealed"; area: number }  // 双人局第 6 轮开始时翻开区域计分板块
     | { type: "unlockUsed"; seat: Seat; space: ActionSpace }  // 用解锁拿掉了一个行动格上的叉（过去与未来扩展）
     | { type: "futuristSetup"; seat: Seat; income: FuturistIncomeId[]; profit30: FuturistProfit30; profit40: FuturistProfit40 }  // 未来人摆好了板块
-    | { type: "futuristProfit"; seat: Seat; vp: 30 | 40; side: FuturistProfit30 | FuturistProfit40 }  // 未来人第一次到达或越过 30 / 40 分，拿利润板块
+    | { type: "futuristProfit"; seat: Seat; vp: 30 | 40; side: FuturistProfit30 | FuturistProfit40 }
+    /** 建筑能量值合计第一次到达或越过 value（派系的 milestone 每几点的倍数），拿派系的奖励（猫人族、蜥蜴、城市规划师 pyc） */
+    | { type: "milestone"; seat: Seat; value: number }  // 未来人第一次到达或越过 30 / 40 分，拿利润板块
     | { type: "chronoPlaced"; seat: Seat; hex: HexId }  // 放了时间旅行板块（从供应区拿 1 个学者放在上面）
     | { type: "chronoResolved"; seat: Seat; hex: HexId }  // 在自己的时间旅行板块上建了建筑：板块拿走，学者回到手上
     | { type: "faction"; seat: Seat; text: string }  // 登记进来的派系写进日志的一句话

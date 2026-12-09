@@ -55,7 +55,12 @@ export interface FactionDef {
      * freeGuild：可以免费把自己的一座工坊升成行会（城市规划师，过去与未来扩展）；
      * schoolGuildVp：也可以改成把自己的一座学校降成行会，得这么多分（城市规划师，DIY）
      */
-    city?: { levels?: number; books?: number; power?: number; spadeAndWorkshop?: boolean; freeGuild?: boolean; schoolGuildVp?: number };
+    city?: { levels?: number; books?: number; power?: number; spadeAndWorkshop?: boolean; freeGuild?: boolean; schoolGuildVp?: number; reach?: number };
+    /**
+     * 版图上自己的建筑（中立的也算）能量值合计（附楼 +1）第一次到达或越过 every 的每个倍数时，拿 reward
+     * （和"组成城市时"同一组奖励；reach：铲子和免费工坊的可达范围再 +N）。每个倍数一局一次（猫人族、蜥蜴、城市规划师 pyc）
+     */
+    milestone?: { every: number; reward: NonNullable<FactionDef["city"]> };
     /** 拿到能力板块时，另外拿 1 本这块板块所在学科的书（哲学家） */
     competencyBook?: boolean;
     /** 派系的特殊行动（每轮一次）：得到 gain；freeAction 为真时不算主行动，做完还能做主行动（通灵者） */
@@ -252,6 +257,24 @@ export const PYC_FACTIONS: Partial<Record<OfficialFactionId, FactionDef>> = {
         startScience: { banking: 1, engineering: 1 },
         perSpade: { power: 1, coins: 1 },
         perSpadeLevels: 1,
+    }),
+    // 猫人族：开局 2 个附楼；建筑能量值合计每到 7 的倍数，任选学科前进 3 次（每次 1 级）、1 本任选颜色的书；组城没有奖励了
+    felines: faction("felines", {
+        startScience: { banking: 1, medicine: 1 },
+        startAnnexes: 2,
+        milestone: { every: 7, reward: { levels: 3, books: 1 } },
+    }),
+    // 蜥蜴：开局自选学科 2 次、2 个附楼；每到 7 的倍数，1 把免费铲子和一座免费工坊（可以不在同一格），可达范围 +1；组城没有奖励了
+    lizards: faction("lizards", {
+        scienceChoices: 2,
+        startAnnexes: 2,
+        milestone: { every: 7, reward: { spadeAndWorkshop: true, reach: 1 } },
+    }),
+    // 城市规划师：开局 2 个附楼；每到 7 的倍数，3 能量，再免费把一座工坊升成行会或者把一座学校降成行会（不得分）；组城没有奖励了
+    urbaneers: faction("urbaneers", {
+        startScience: { law: 1, banking: 1 },
+        startAnnexes: 2,
+        milestone: { every: 7, reward: { power: 3, freeGuild: true, schoolGuildVp: 0 } },
     }),
     // 魔术师：能量行动少花 1 能量、得 2 分；派系特殊行动能做有人做过的能量行动，也能做书本行动
     illusionists: faction("illusionists", {
