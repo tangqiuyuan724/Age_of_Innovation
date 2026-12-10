@@ -295,3 +295,14 @@ describe("准入测试：3 个派系", () => {
         }, 600_000);
     }
 });
+
+describe("派系工坊的表单（M7-4 第 3 步）", () => {
+    it("“从几样里挑一样”的四组参数：表单一开始摆 2 组，每组就是效果 v2 的那几个参数", () => {
+        const item = CATALOG.find((i) => i.key === "specialPick")!;
+        expect(item.groups!.shown).toBe(2);
+        expect(item.groups!.keys).toHaveLength(4);
+        const keys = new Set(item.params.map((p) => p.key));
+        for (const group of item.groups!.keys) for (const k of group) expect(keys.has(k), k).toBe(true);
+        expect(item.groups!.keys[1]).toEqual(["bGain", "bAnnexes", "bLevels", "bOneLevels", "bSpades", "bCompetency"]);
+    });
+});

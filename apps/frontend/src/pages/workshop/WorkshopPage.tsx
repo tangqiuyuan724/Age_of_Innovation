@@ -18,7 +18,7 @@ import { ALL_FACTION_IDS, DISCIPLINES, diyFactionIds, diyFactionsOf, factionDef,
 import {
     ABILITY_CATEGORIES, BUNDLE_KEYS, BUNDLE_LABEL, CATALOG, OPENING_LIMITS, RECORD_LIMITS, SETUP_VARIANTS, SETUP_VARIANT_LABEL, START_MAX,
     artKind, catalogItem, categoryOf, defToRecord, defaultParams, emptyRecord, normalizeRecord, recordId, sha256Bytes, validateRecord,
-    type BundleLimits, type ByCountValue, type CategoryKey, type FactionRecord, type ParamSpec, type ParamValue, type RecordBundle, type SetupVariant,
+    type BundleLimits, type ByCountValue, type CatalogItem, type CategoryKey, type FactionRecord, type ParamSpec, type ParamValue, type RecordBundle, type SetupVariant,
 } from "@aoi/community";
 import { Shell } from "../../app/Shell.tsx";
 import { askName, useProfile } from "../../app/profile.ts";
@@ -137,20 +137,22 @@ function Param({ spec, value, onChange }: { spec: ParamSpec; value: ParamValue |
                 </Row>
             );
         }
-        // 多选（M7-4，规划板上的工坊位）：先一排勾选框，第 3 步再画成小方块
+        // 多选（M7-4，规划板上的工坊位）：一排小方块，点亮哪个算哪个
         case "multi": {
             const picked = Array.isArray(value) ? (value as number[]) : [];
             const all = Array.from({ length: spec.max - spec.min + 1 }, (_, i) => spec.min + i);
             return (
                 <Row label={spec.label}>
-                    <div className="ws-nums">
-                        {all.map((n) => (
-                            <label key={n} className="ws-check">
-                                <input type="checkbox" checked={picked.includes(n)}
-                                    onChange={(e) => onChange(e.target.checked ? [...picked, n].sort((x, y) => x - y) : picked.filter((x) => x !== n))} />
-                                <span>{n}</span>
-                            </label>
-                        ))}
+                    <div className="ws-squares" role="group" aria-label={spec.label}>
+                        {all.map((n) => {
+                            const on = picked.includes(n);
+                            return (
+                                <button
+                                    key={n} type="button" aria-pressed={on} className={on ? "is-on" : undefined}
+                                    onClick={() => onChange(on ? picked.filter((x) => x !== n) : [...picked, n].sort((x, y) => x - y))}
+                                >{n}</button>
+                            );
+                        })}
                     </div>
                 </Row>
             );
@@ -337,6 +339,8 @@ export function WorkshopPage() {
     const [cropSrc, setCropSrc] = useState<string | null>(null);
     /** "添加一项能力"里点开的是哪一类；都没点开是 null */
     const [addCategory, setAddCategory] = useState<CategoryKey | null>(null);
+    /** "从几样里挑一样"点过"再加一样"以后摆几组（按能力在列表里的位置记；去掉能力时清空） */
+    const [shownGroups, setShownGroups] = useState<Record<number, number>>({});
     const check = useSelfCheck();
     /** 点了"自检并保存"、正在自检的那一版（派系编号）：自检通过了就保存它。只自检的是 null */
     const [saveAfterCheck, setSaveAfterCheck] = useState<string | null>(null);
@@ -555,6 +559,16 @@ export function WorkshopPage() {
     };
 
     const usedItems = record.abilities.map((a) => a.item);
+    /** 这一项还能不能再加：一般的项只能加一次；能选好几次的（"第一次达成时"）最多加到它的上限 */
+    const addable = (item: CatalogItem) => usedItems.filter((k) => k === item.key).length < (item.repeat?.max ?? 1);
+    /** 成组的参数（"从几样里挑一样"）现在摆几组：至少 shown 组；填过的组都摆；点过"再加一样"的多摆 */
+    const visibleGroups = (item: CatalogItem, params: Record<string, ParamValue | undefined>, index: number): number => {
+        const g = item.groups;
+        if (g === undefined) return 0;
+        const defaults = defaultParams(item);
+        const filled = g.keys.reduce((last, keys, i) => (keys.some((k) => JSON.stringify(params[k]) !== JSON.stringify(defaults[k])) ? i + 1 : last), 0);
+        return Math.min(g.keys.length, Math.max(g.shown, filled, shownGroups[index] ?? 0));
+    };
     const setAbility = (index: number, key: string, value: ParamValue) =>
         edit({ abilities: record.abilities.map((a, i) => (i === index ? { ...a, params: { ...a.params, [key]: value } } : a)) });
 
@@ -696,14 +710,18 @@ export function WorkshopPage() {
                                         <h4 className="ws-category-title">{category.label}</h4>
                                         {here.map(({ ability, index }) => {
                                             const item = catalogItem(ability.item);
+                                            // 成组的参数：没摆出来的那几组先不画
+                                            const shown = item === undefined ? 0 : visibleGroups(item, ability.params, index);
+                                            const hidden = new Set(item?.groups?.keys.slice(shown).flat() ?? []);
+                                            const lastGroup = item?.groups?.keys[shown - 1] ?? [];
                                             return (
                                                 <div key={`${ability.item}-${index}`} className="ws-ability">
                                                     <header>
                                                         <b>{item?.label ?? `清单里没有的一项：${ability.item}`}</b>
                                                         {item !== undefined && <small className="muted">出自{item.from}</small>}
-                                                        <button type="button" className="ui-btn ui-btn-sm ui-btn-quiet" onClick={() => edit({ abilities: record.abilities.filter((_, i) => i !== index) })}>去掉</button>
+                                                        <button type="button" className="ui-btn ui-btn-sm ui-btn-quiet" onClick={() => { setShownGroups({}); edit({ abilities: record.abilities.filter((_, i) => i !== index) }); }}>去掉</button>
                                                     </header>
-                                                    {item !== undefined && layoutOf(item.params).map((part, k) => {
+                                                    {item !== undefined && layoutOf(item.params.filter((spec) => !hidden.has(spec.key))).map((part, k) => {
                                                         if (part.kind === "table") {
                                                             return <BundleTable key={k} rows={part.rows} params={ability.params} onChange={(key, v) => setAbility(index, key, v)} />;
                                                         }
@@ -716,6 +734,21 @@ export function WorkshopPage() {
                                                         }
                                                         return <Param key={k} spec={part.spec} value={ability.params[part.spec.key]} onChange={(v) => setAbility(index, part.spec.key, v)} />;
                                                     })}
+                                                    {item?.groups !== undefined && (
+                                                        <div className="ws-group-buttons">
+                                                            {shown < item.groups.keys.length && (
+                                                                <button type="button" className="ui-btn ui-btn-sm" onClick={() => setShownGroups({ ...shownGroups, [index]: shown + 1 })}>再加一样（最多 {item.groups.keys.length} 样）</button>
+                                                            )}
+                                                            {shown > item.groups.shown && (
+                                                                <button type="button" className="ui-btn ui-btn-sm ui-btn-quiet" onClick={() => {
+                                                                    // 去掉最后一样：这一组的参数恢复成默认，少摆一组
+                                                                    const defaults = defaultParams(item);
+                                                                    setShownGroups({ ...shownGroups, [index]: shown - 1 });
+                                                                    edit({ abilities: record.abilities.map((a, i) => (i === index ? { ...a, params: { ...a.params, ...Object.fromEntries(lastGroup.map((k) => [k, defaults[k]])) } } : a)) });
+                                                                }}>去掉最后一样</button>
+                                                            )}
+                                                        </div>
+                                                    )}
                                                 </div>
                                             );
                                         })}
@@ -727,7 +760,7 @@ export function WorkshopPage() {
                                 <span className="ws-add-title">添加一项能力：先选什么时候生效</span>
                                 <div className="ws-add-categories">
                                     {ABILITY_CATEGORIES.map((category) => {
-                                        const left = CATALOG.filter((item) => categoryOf(item) === category.key && !usedItems.includes(item.key)).length;
+                                        const left = CATALOG.filter((item) => categoryOf(item) === category.key && addable(item)).length;
                                         return (
                                             <button
                                                 key={category.key} type="button" disabled={left === 0}
@@ -741,11 +774,14 @@ export function WorkshopPage() {
                                 </div>
                                 {addCategory !== null && (
                                     <ul className="ws-add-items">
-                                        {CATALOG.filter((item) => categoryOf(item) === addCategory && !usedItems.includes(item.key)).map((item) => (
+                                        {CATALOG.filter((item) => categoryOf(item) === addCategory && addable(item)).map((item) => (
                                             <li key={item.key}>
                                                 <button type="button" onClick={() => edit({ abilities: [...record.abilities, { item: item.key, params: defaultParams(item) }] })}>
                                                     <b>{item.label}</b>
-                                                    <small className="muted">出自{item.from}</small>
+                                                    <small className="muted">
+                                                        出自{item.from}
+                                                        {item.repeat !== undefined && `；已经加了 ${usedItems.filter((k) => k === item.key).length} 条，最多 ${item.repeat.max} 条`}
+                                                    </small>
                                                 </button>
                                             </li>
                                         ))}

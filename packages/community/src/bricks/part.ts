@@ -64,6 +64,17 @@ function chain<A extends unknown[]>(fns: ((state: GameState, seat: Seat, ...args
     };
 }
 
+/** 玩家卡片的几行：名字一样的接成一行（"第一次达成"选了好几条时），先后照第一次出现的 */
+function mergeRows(rows: { label: string; value: string }[]): { label: string; value: string }[] {
+    const out: { label: string; value: string }[] = [];
+    for (const row of rows) {
+        const same = out.find((r) => r.label === row.label);
+        if (same === undefined) out.push({ ...row });
+        else same.value = `${same.value}，${row.value}`;
+    }
+    return out;
+}
+
 /**
  * 把几块积木生成的部分拼起来，按清单的顺序：
  *  - 能力说明一行一行接起来
@@ -133,6 +144,6 @@ export function assemble(parts: ModulePart[]): Assembled {
                 return handler.apply(state, seat, args);
             },
         } : {}),
-        ...(statuses.length > 0 ? { status: (player: PlayerState) => statuses.flatMap((f) => f(player)) } : {}),
+        ...(statuses.length > 0 ? { status: (player: PlayerState) => mergeRows(statuses.flatMap((f) => f(player))) } : {}),
     };
 }

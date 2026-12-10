@@ -91,6 +91,10 @@ describe("3 份记录", () => {
         expect(validateRecord({ ...blank("两档"), abilities: [reach("guild", 2, { getGain: { coins: 1 } }), reach("guild", 3, { getGain: { tools: 1 } })] })).toEqual([]);
         expect(validateRecord({ ...blank("越界"), abilities: [reach("university", 2, { getGain: { coins: 1 } })] }).join()).toContain("要填 1~1");
         expect(validateRecord({ ...blank("空"), abilities: [reach("guild", 2, {})] }).join()).toContain("至少要得到一样东西");
+        // "两轨都到顶"不看 N：N 填几都是同一份记录
+        const n9 = { ...STRATEGIST, abilities: STRATEGIST.abilities.map((a) => (a.params.what === "tracksTop" ? { ...a, params: { ...a.params, n: 9 } } : a)) };
+        expect(validateRecord(n9)).toEqual([]);
+        expect(recordId(n9)).toBe(recordId(STRATEGIST));
         const reversed = { ...STRATEGIST, abilities: [...STRATEGIST.abilities].reverse() };
         expect(recordId(reversed)).toBe(recordId(STRATEGIST));
         expect(normalizeRecord(reversed).abilities).toEqual(normalizeRecord(STRATEGIST).abilities);
@@ -114,9 +118,10 @@ describe("战略家：第一次达成时", () => {
         const { before, after, seat, row } = scene(id, ["workshop"], build, { edit: (s, seat, row) => place(s, seat, row, ["workshop", "workshop", "workshop"]) });
         expect(said(after.events, "第一次达成：版图上自己的工坊有 5 座")).toBe(true);
         expect(after.events.some((e) => e.type === "resources" && e.seat === seat && e.reason === "faction" && e.delta.power === 8)).toBe(true);
-        const line = (s: GameState) => factionModule(id)!.status!(s.players[seat]).find((l) => l.label === "第一次达成：版图上自己的工坊有 5 座")!.value;
-        expect(line(after.state)).toBe("拿过了");
-        expect(line(before)).toBe("还没有");
+        // 玩家卡片：6 条合成一行，拿过的打 ✓
+        const line = (s: GameState) => factionModule(id)!.status!(s.players[seat]);
+        expect(line(after.state)).toEqual([{ label: "第一次达成", value: "工坊 5 座 ✓，行会 3 座 ○，学校 2 座 ○，宫殿大学 2 座 ○，学科 12 级 ○，两轨到顶 ○" }]);
+        expect(line(before)[0].value.startsWith("工坊 5 座 ○")).toBe(true);
         // 掉下去（升掉一座）再上来（再建一座）：不再给
         const again = { ...after.state, pending: [], turn: { seat, mainActionDone: false, builtHexes: [] } };
         const up = applyMove(again, seat, { t: "upgrade", hex: row[1], to: "guild" });
@@ -138,7 +143,7 @@ describe("战略家：第一次达成时", () => {
         });
         expect(said(after.events, "工坊有 3 座")).toBe(true);
         expect(said(after.events, "有一门学科到 3 级")).toBe(true);
-        expect(factionModule(id)!.status!(after.state.players[seat]).map((l) => l.value)).toEqual(["拿过了", "拿过了"]);
+        expect(factionModule(id)!.status!(after.state.players[seat])).toEqual([{ label: "第一次达成", value: "工坊 3 座 ✓，学科 3 级 ✓" }]);
     });
     it("别人走的一步也查（达成了马上给）", () => {
         const id = registerRecord({ ...blank("别人"), abilities: [reach("anyScience", 3, { getGain: { coins: 2 } })] });
@@ -174,7 +179,7 @@ describe("战略家：第一次达成时", () => {
         const done = placeAll(setsGame([id, "goblins"])).state;
         const ref = placeAll(setsGame([control, "goblins"])).state;
         const seat = seatOf(done, id);
-        expect(factionModule(id)!.status!(done.players[seat])[0].value).toBe("拿过了");
+        expect(factionModule(id)!.status!(done.players[seat])[0].value).toBe("四门 1 级 ✓");
         expect(done.players[seat].coins - ref.players[seatOf(ref, control)].coins).toBe(7);
     });
 });

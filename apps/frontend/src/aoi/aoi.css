@@ -245,6 +245,9 @@ body:has(.aoi-root.table) { overflow: hidden; }
 .pcard-book-none { opacity: .35; }
 .pcard-levels { font-size: 11px; color: var(--text-2); }
 .pcard-extra { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; font-size: 11px; color: var(--text-2); }
+/* 民间派系的状态行：名字不折行，值太长时折到下一行（"第一次达成"好几条合成的一行） */
+.pcard-faction > span { align-items: baseline; flex-wrap: wrap; white-space: normal; }
+.pcard-faction > span > .pcard-faction-label { white-space: nowrap; margin-right: 4px; }
 
 .log { display: grid; align-content: start; gap: 6px; }
 .log > li {

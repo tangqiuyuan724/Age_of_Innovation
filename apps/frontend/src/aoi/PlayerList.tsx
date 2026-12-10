@@ -214,7 +214,7 @@ function Holdings({ p, color, status, on, area, base, note, bonus, milestone, bo
             {/* 民间派系：模块自己要显示的几行（比如"标记 2"）。没写 status 的派系不显示 */}
             {factionStatus.length > 0 && (
                 <span className="pcard-extra pcard-faction" aria-label="派系状态">
-                    {factionStatus.map((row) => <span key={row.label}>{row.label} <b className="num">{row.value}</b></span>)}
+                    {factionStatus.map((row) => <span key={row.label}><span className="pcard-faction-label">{row.label}</span><b className="num">{row.value}</b></span>)}
                 </span>
             )}
 

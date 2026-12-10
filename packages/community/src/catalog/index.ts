@@ -113,6 +113,13 @@ interface ItemBase {
      * order 是规整记录时这几条的先后（填的先后不同也算同一份记录，编号一样）
      */
     repeat?: { max: number; sameAs(params: Params): string; label: string; order(params: Params): number };
+    /**
+     * 表单里成组出现的参数（M7-4 第 3 步，"从几样里挑一样"的四样）：一开始摆 shown 组，点"再加一样"再摆一组，最多摆完。
+     * 只管表单怎么摆，记录里每组的参数都在（没摆出来的是默认值）
+     */
+    groups?: { keys: readonly (readonly string[])[]; shown: number };
+    /** 规整记录时把用不着的参数摆成固定的值（比如"两轨都到顶"不看 N），意思一样的两份记录编号就一样 */
+    tidy?(params: Params): Params;
 }
 
 /** 引擎会处理的一项：对应数值表的一个字段 */
@@ -251,25 +258,29 @@ export const REFILL_KEYS: readonly [Exclude<BundleKey, "vp" | "unlocks">, string
  * 建筑数版图上自己的，中立的也算；城市数地图上自己的城市；附楼数版图上的
  */
 export const REACH_WHAT = [
-    { value: "workshop", label: "版图上自己的工坊有 N 座", min: 2, max: 9 },
-    { value: "guild", label: "行会有 N 座", min: 1, max: 4 },
-    { value: "school", label: "学校有 N 座", min: 1, max: 3 },
-    { value: "university", label: "大学有 N 座", min: 1, max: 1 },
-    { value: "palace", label: "宫殿有 N 座", min: 1, max: 1 },
-    { value: "big", label: "宫殿、大学加起来有 N 座", min: 1, max: 2 },
-    { value: "anyScience", label: "有一门学科到 N 级", min: 3, max: 12 },
-    { value: "allScience", label: "四门学科都到 N 级", min: 1, max: 8 },
-    { value: "sailing", label: "航行轨到 N 级", min: 1, max: 3 },
-    { value: "terraforming", label: "改造轨到 N 级", min: 1, max: 2 },
-    { value: "tracksTop", label: "航行轨、改造轨都到顶", min: 0, max: 0 },
-    { value: "city", label: "城市有 N 座", min: 1, max: 7 },
-    { value: "annex", label: "附楼有 N 个", min: 1, max: 8 },
+    { value: "workshop", label: "版图上自己的工坊有 N 座", min: 2, max: 9, short: "工坊 N 座" },
+    { value: "guild", label: "行会有 N 座", min: 1, max: 4, short: "行会 N 座" },
+    { value: "school", label: "学校有 N 座", min: 1, max: 3, short: "学校 N 座" },
+    { value: "university", label: "大学有 N 座", min: 1, max: 1, short: "大学" },
+    { value: "palace", label: "宫殿有 N 座", min: 1, max: 1, short: "宫殿" },
+    { value: "big", label: "宫殿、大学加起来有 N 座", min: 1, max: 2, short: "宫殿大学 N 座" },
+    { value: "anyScience", label: "有一门学科到 N 级", min: 3, max: 12, short: "学科 N 级" },
+    { value: "allScience", label: "四门学科都到 N 级", min: 1, max: 8, short: "四门 N 级" },
+    { value: "sailing", label: "航行轨到 N 级", min: 1, max: 3, short: "航行 N 级" },
+    { value: "terraforming", label: "改造轨到 N 级", min: 1, max: 2, short: "改造 N 级" },
+    { value: "tracksTop", label: "航行轨、改造轨都到顶", min: 0, max: 0, short: "两轨到顶" },
+    { value: "city", label: "城市有 N 座", min: 1, max: 7, short: "城市 N 座" },
+    { value: "annex", label: "附楼有 N 个", min: 1, max: 8, short: "附楼 N 个" },
 ] as const;
 /** "第一次达成时"一个派系最多选几条 */
 export const REACH_MAX = 8;
 /** "第一次达成时"的一条记成什么（玩家数据里记着拿过哪几条；同一个条件不能写两条） */
 export function reachKey(what: string, n: number): string {
     return REACH_WHAT.find((o) => o.value === what)?.max === 0 ? what : `${what}:${n}`;
+}
+/** "第一次达成时"的一条写成短的（玩家卡片上用）："工坊 5 座" */
+export function reachShort(what: string, n: number): string {
+    return (REACH_WHAT.find((o) => o.value === what)?.short ?? what).replace("N", String(n));
 }
 /** "第一次达成时"的一条写成话："版图上自己的工坊有 5 座" */
 export function reachLabel(what: string, n: number): string {
@@ -620,6 +631,7 @@ export const CATALOG: readonly CatalogItem[] = [
         ],
         check: (p) => (PICK_OPTIONS.some((prefix) => !emptyEffect2(p, prefix)) ? null : "至少要填一样"),
         usesSpecial: () => true,
+        groups: { keys: PICK_OPTIONS.map((prefix) => effect2Params(prefix, "").map((spec) => spec.key)), shown: PICK_OPTIONS_SHOWN },
     },
     {
         kind: "code", key: "specialRefill", group: "ability",
@@ -654,6 +666,8 @@ export const CATALOG: readonly CatalogItem[] = [
             }
             return emptyEffect2(p, "get") ? "至少要得到一样东西" : null;
         },
+        // "航行轨、改造轨都到顶"不看 N：规整成 1
+        tidy: (p) => (REACH_WHAT.find((o) => o.value === p.what)?.max === 0 ? { ...p, n: 1 } : p),
         repeat: {
             max: REACH_MAX, label: "同一个条件",
             sameAs: (p) => reachKey(p.what as string, p.n as number),

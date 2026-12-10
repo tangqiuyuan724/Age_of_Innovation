@@ -32,6 +32,9 @@ export const specialPick: Brick = (p: Params): ModulePart => {
     const pay = describeGain(cost);
     const what = options.map(([, e]) => describeEffect2(e)).join("，或者 ");
     const line = `${head(main)}：${pay === "" ? "" : `付 ${pay}，`}${what}${options.length > 1 ? "（挑一样）" : ""}`;
+    // 行动菜单的按钮写短的（长的那句在能力说明里）：有好几样时按钮写"派系特殊行动（付 5 金币）"，每种选法写"2 工具"；
+    // 只有一样时写"派系特殊行动（付 5 金币）：2 工具"
+    const button = `派系特殊行动${pay === "" ? "" : `（付 ${pay}）`}`;
     return {
         lines: [line],
         ...common,
@@ -41,7 +44,7 @@ export const specialPick: Brick = (p: Params): ModulePart => {
                     const player = state.players[seat];
                     if (used(player) || payResources(player, toEngineBundle(cost)) === null) return null;
                     return {
-                        label: line, main,
+                        label: options.length > 1 ? button : `${button}：${describeEffect2(options[0][1])}`, main,
                         ...(options.length > 1 ? { options: options.map(([i, e]) => ({ args: i, label: describeEffect2(e) })) } : {}),
                     };
                 },
@@ -75,7 +78,7 @@ export const specialRefill: Brick = (p: Params): ModulePart => {
         ...common,
         actions: {
             specialRefill: {
-                list: (state, seat) => (used(state.players[seat]) ? null : { label: line, main }),
+                list: (state, seat) => (used(state.players[seat]) ? null : { label: "派系特殊行动：手上少的补上", main }),
                 apply: (state, seat): Applied => {
                     const player = state.players[seat];
                     const gain: RecordBundle = {};

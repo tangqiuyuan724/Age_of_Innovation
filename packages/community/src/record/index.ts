@@ -240,7 +240,7 @@ export function normalizeRecord(record: FactionRecord): FactionRecord {
                     : spec.kind === "multi" ? [...(value as number[])].sort((x, y) => x - y)
                     : value;
             }
-            return { item: ability.item, params };
+            return { item: ability.item, params: item.tidy?.(params) ?? params };
         });
     const round = (n: number) => Math.round(n * 1000) / 1000;
     return {

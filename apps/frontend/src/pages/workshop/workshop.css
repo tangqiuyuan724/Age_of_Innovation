@@ -157,3 +157,14 @@
 .ws-log-dialog .ws-log { max-height: 62vh; }
 
 /* ---------- 改一个派系：顶上返回首页 ---------- */
+
+/* 多选（M7-4，规划板上的工坊位）：一排小方块，点亮的是选了的 */
+.ws-squares { display: flex; flex-wrap: wrap; gap: 4px; }
+.ws-squares button {
+    width: 28px; height: 28px; padding: 0; border-radius: 5px; cursor: pointer;
+    border: 1px solid var(--line); background: rgba(255, 255, 255, .03); color: inherit; font: inherit; font-size: 13px;
+}
+.ws-squares button:hover { border-color: var(--pick); }
+.ws-squares button.is-on { border-color: var(--pick); background: var(--pick); color: #1a1408; font-weight: 600; }
+/* "从几样里挑一样"：再加一样 / 去掉最后一样 */
+.ws-group-buttons { display: flex; gap: 6px; }
