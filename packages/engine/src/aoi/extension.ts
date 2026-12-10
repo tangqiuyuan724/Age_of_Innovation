@@ -64,7 +64,7 @@ export interface Modifiers {
     /** 航行值（可达范围、终局连片） */
     sailingValue(base: number, ctx: { player: PlayerState }): number;
     /** 能不能把 from 升级成 to */
-    canUpgrade(base: boolean, ctx: { state: GameState; player: PlayerState; from: StructureType; to: BuildingType }): boolean;
+    canUpgrade(base: boolean, ctx: { state: GameState; player: PlayerState; hex: HexId; from: StructureType; to: BuildingType }): boolean;
     /** 把 hex 上的建筑升级成 to 的费用 */
     upgradeCost(base: ResourceBundle, ctx: { state: GameState; player: PlayerState; hex: HexId; to: BuildingType }): ResourceBundle;
     /** 升航行轨、改造轨的费用 */

@@ -38,7 +38,7 @@ export function validateUpgrade(state: GameState, seat: Seat, hex: HexId, to: Up
     if (s === undefined || s === null || s.owner !== seat) return "no-own-building";
     const p = state.players[seat];
     // 能不能这样升：中立建筑不能升，只能沿着升级路线升；登记的派系（M7-1）可以改
-    const allowed = modified("canUpgrade", p, !s.neutral && s.type === UPGRADE_FROM[to], { state, player: p, from: s.type, to });
+    const allowed = modified("canUpgrade", p, !s.neutral && s.type === UPGRADE_FROM[to], { state, player: p, hex, from: s.type, to });
     if (!allowed) return "cannot-upgrade";
     if (p.buildingsLeft[to] === 0) return "limit-reached";
     if (payResources(p, upgradeCost(state, seat, hex, to)) === null) return "insufficient-resources";

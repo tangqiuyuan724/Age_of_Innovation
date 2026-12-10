@@ -66,7 +66,7 @@ describe("开局摆放", () => {
         expect(last).toMatchObject({ seat: omar, kind: "initialWorkshop" });
         const towerHex = firstFreeHome(s, omar);
         expect(validateMove(s, omar, { t: "decide", id: last.id, choice: { kind: "initialWorkshop", hex: towerHex } })).toBe("invalid-choice");
-        expect(getLegalMoves(s, omar).every((m) => m.t === "decide" && m.choice.kind === "initialWorkshop" && m.choice.tower === true)).toBe(true);
+        expect(getLegalMoves(s, omar).every((m) => m.t === "decide" && m.choice.kind === "initialWorkshop" && m.choice.structure === "tower")).toBe(true); // M7-4：列出来的走法改用 structure 写
 
         s = applyMove(s, omar, { t: "decide", id: last.id, choice: { kind: "initialWorkshop", hex: towerHex, tower: true } }).state;
         expect(s.hexes[towerHex].structure).toEqual({ owner: omar, type: "tower", neutral: true, annex: false, city: null });

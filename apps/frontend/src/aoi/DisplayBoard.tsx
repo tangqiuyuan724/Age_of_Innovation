@@ -24,7 +24,7 @@ interface Props {
     name: (seat: Seat) => string;
     /** 等这个人选能力板块：能选的那几张会亮，点一下就选 */
     /** extra：这次拿的那一格学科、书多给多少（宫殿板块 5 的 DIY 版） */
-    choosing: { seat: Seat; id: string; options: CompetencyId[]; extra?: { levels: number; books: number } } | null;
+    choosing: { seat: Seat; id: string; options: CompetencyId[]; extra?: { levels: number; books: number }; plain?: true } | null;
     send?: (move: Move) => void;
 }
 
@@ -43,10 +43,13 @@ export function DisplayBoard({ state, name, choosing, send }: Props) {
                     const left = competenciesLeft[tile] ?? 0;
                     const base = COMPETENCY_ROW_REWARD[row];
                     // 宫殿板块 5 的 DIY 版：这次拿的那一格多给（选的时候才算进去）
+                    // 民间派系（M7-4）的 plain：这次拿的这块不给那一格的学科和书
                     const extra = choosing?.extra;
+                    const plain = choosing?.plain === true;
                     const reward = { levels: base.levels + (extra?.levels ?? 0), books: base.books + (extra?.books ?? 0) };
                     const more = extra === undefined ? "" : "（含宫殿板块多给的）";
-                    const text = `${competencyLabel(tile, state.options).text}。拿这一格：${DISCIPLINE_NAME[d]} +${reward.levels} 级${reward.books > 0 ? `、+${reward.books} 本书` : ""}${more}。还剩 ${left} 张`;
+                    const cell = plain ? "这一次不拿那一格的学科和书" : `${DISCIPLINE_NAME[d]} +${reward.levels} 级${reward.books > 0 ? `、+${reward.books} 本书` : ""}${more}`;
+                    const text = `${competencyLabel(tile, state.options).text}。拿这一格：${cell}。还剩 ${left} 张`;
                     const owners = state.players.filter((p) => p.competencies.includes(tile));
                     const can = choosing !== null && send !== undefined && choosing.options.includes(tile);
                     const url = assetUrl(competencyArt(state.options, tile), tile);

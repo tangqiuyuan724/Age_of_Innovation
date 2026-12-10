@@ -16,12 +16,12 @@ import { competencyHasSpecial } from "./specialActions.js";
 import { chronoOptions, occupiedError } from "./chrono.js";
 import { decisionGroup, focusDecision } from "./decide.js";
 import { factionActions, factionChoices } from "./extension.js";
-import { canPlaceSetupTower, canPlaceSetupWorkshop } from "./setup.js";
+import { canPlaceSetupTower, canPlaceSetupWorkshop, setupPieceChoices } from "./setup.js";
 import { innovationCost } from "./innovation.js";
 import { validateMove } from "./move.js";
 import { terrainDistance } from "./terrain.js";
 import type {
-    BookPayment, ConversionId, Decision, Discipline, GameState, HexId, Move, PowerActionId, Seat,
+    BookPayment, BuildingType, ConversionId, Decision, Discipline, GameState, HexId, Move, PowerActionId, Seat,
 } from "./types.js";
 
 const UPGRADE_TO = Object.keys(UPGRADE_FROM) as (keyof typeof UPGRADE_FROM)[];
@@ -74,12 +74,18 @@ function decisionMoves(state: GameState, d: Decision): Move[] {
             return d.options.map((set) => decide({ kind: "pickSet", set }));
         case "draftPick":
             return d.options.map((item) => decide({ kind: "draftPick", item }));
-        case "initialWorkshop":
+        case "initialWorkshop": {
+            // 登记的派系摆放单里还没放的有两种以上建筑（圣禽族，M7-4）：每种都列，写明放哪种；只有一种时不写
+            const choices = setupPieceChoices(state, d.seat);
+            const pieces: (BuildingType | undefined)[] = choices.length >= 2 ? choices : [undefined];
             return [
-                ...(canPlaceSetupWorkshop(state, d.seat) ? landHexes(state).map((hex) => decide({ kind: "initialWorkshop", hex })) : []),
+                ...(canPlaceSetupWorkshop(state, d.seat)
+                    ? landHexes(state).flatMap((hex) => pieces.map((structure) => decide({ kind: "initialWorkshop", hex, ...(structure === undefined ? {} : { structure }) })))
+                    : []),
                 // 奥马尔：这一次也可以放中立塔
-                ...(canPlaceSetupTower(state, d.seat) ? landHexes(state).map((hex) => decide({ kind: "initialWorkshop", hex, tower: true })) : []),
+                ...(canPlaceSetupTower(state, d.seat) ? landHexes(state).map((hex) => decide({ kind: "initialWorkshop", hex, structure: "tower" })) : []),
             ];
+        }
         case "leech":
             return [decide({ kind: "leech", accept: true }), decide({ kind: "leech", accept: false })];
         case "spades":

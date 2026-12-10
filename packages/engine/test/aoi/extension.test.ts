@@ -233,6 +233,54 @@ describe("开局摆放单", () => {
         expect(state.players[guilds].buildingsLeft).toMatchObject({ workshop: 8, guild: 2, school: 2 });
         expect(invariantErrors(state)).toEqual([]);
     });
+    it("main 里有两种建筑（圣禽族，M7-4）：每一圈自己挑放哪种；挑过的那种第二圈不能再挑；别的派系不用挑", () => {
+        registerFaction("c-mix", mod("c-mix", { setup: { main: ["workshop", "guild"] } }));
+        let s = picked(["c-mix", "navigators", "goblins"]);
+        const mix = seatWith(s, "c-mix"), nav = seatWith(s, "navigators");
+        const placements = (state: GameState, seat: Seat) =>
+            getLegalMoves(state, seat).flatMap((m) => (m.t === "decide" && m.choice.kind === "initialWorkshop" ? [m.choice.structure ?? "(不写)"] : []));
+        // 第一圈：轮到 c-mix 之前别的派系只能放工坊，走法里不写 structure
+        while (s.pending[0].seat !== mix) {
+            expect(new Set(placements(s, s.pending[0].seat))).toEqual(new Set(["(不写)"]));
+            s = placeNext(s).state;
+        }
+        // c-mix 能挑工坊或行会，挑行会
+        expect(s.pending[0]).toMatchObject({ seat: mix, kind: "initialWorkshop" });
+        expect(new Set(placements(s, mix))).toEqual(new Set(["workshop", "guild"]));
+        const first = firstFreeHome(s, mix);
+        expect(validateMove(s, mix, { t: "decide", id: s.pending[0].id, choice: { kind: "initialWorkshop", hex: first, structure: "school" } })).toBe("invalid-choice");
+        expect(validateMove(s, mix, { t: "decide", id: s.pending[0].id, choice: { kind: "initialWorkshop", hex: first, structure: "tower" } })).toBe("invalid-choice");
+        const r = applyMove(s, mix, { t: "decide", id: s.pending[0].id, choice: { kind: "initialWorkshop", hex: first, structure: "guild" } });
+        expect(r.events).toContainEqual({ type: "built", seat: mix, hex: first, structure: "guild" });
+        s = r.state;
+        expect(s.hexes[first].structure).toMatchObject({ owner: mix, type: "guild", neutral: false });
+        // 别的派系：只能放工坊，走法里不写 structure
+        while (s.pending[0].seat !== mix) {
+            expect(new Set(placements(s, s.pending[0].seat))).toEqual(new Set(["(不写)"]));
+            s = placeNext(s).state;
+        }
+        // 第二圈：只剩工坊，不用挑；写了行会也不行
+        expect(new Set(placements(s, mix))).toEqual(new Set(["(不写)"]));
+        expect(validateMove(s, mix, { t: "decide", id: s.pending[0].id, choice: { kind: "initialWorkshop", hex: firstFreeHome(s, mix), structure: "guild" } })).toBe("invalid-choice");
+        const { state } = placeAll(s);
+        expect(onMap(state, mix)).toEqual({ guild: 1, workshop: 1 });
+        expect(state.players[mix].buildingsLeft).toMatchObject({ workshop: 8, guild: 3 });
+        expect(onMap(state, nav)).toEqual({ workshop: 2 });
+        expect(invariantErrors(state)).toEqual([]);
+    });
+    it("奥马尔（M7-4）：放中立塔的走法写成 structure: \"tower\"；老写法 tower: true 照样能放", () => {
+        let s = picked(["omar", "navigators", "goblins"]);
+        const omar = seatWith(s, "omar");
+        while (s.pending[0].seat !== omar) s = placeNext(s).state;
+        const moves = getLegalMoves(s, omar).filter((m) => m.t === "decide" && m.choice.kind === "initialWorkshop");
+        expect(moves.some((m) => m.t === "decide" && m.choice.kind === "initialWorkshop" && m.choice.structure === "tower")).toBe(true);
+        expect(moves.some((m) => m.t === "decide" && m.choice.kind === "initialWorkshop" && m.choice.tower === true)).toBe(false);
+        const hex = firstFreeHome(s, omar);
+        const fresh = applyMove(s, omar, { t: "decide", id: s.pending[0].id, choice: { kind: "initialWorkshop", hex, structure: "tower" } });
+        const legacy = applyMove(s, omar, { t: "decide", id: s.pending[0].id, choice: { kind: "initialWorkshop", hex, tower: true } });
+        expect(fresh.state).toEqual(legacy.state);
+        expect(fresh.state.hexes[hex].structure).toMatchObject({ owner: omar, type: "tower", neutral: true });
+    });
     it("和奥马尔、僧侣同局：先官方的（塔、大学），再登记派系的 late", () => {
         registerFaction("c-late", mod("c-late", { setup: { main: [], late: ["palace"] } }));
         const s = picked(["omar", "monks", "c-late"]);
@@ -647,6 +695,13 @@ describe("能改的数（modify）", () => {
         const { state } = applyMove(s, plains, toSchool);
         expect(state.hexes["C6"].structure).toMatchObject({ owner: plains, type: "school" });
         expect(state.players[plains].buildingsLeft).toMatchObject({ workshop: s.players[plains].buildingsLeft.workshop + 1, school: 2 });
+    });
+    it("canUpgrade 拿到的格子就是要升的那一格（M7-4）", () => {
+        const seen: string[] = [];
+        registerFaction("c-hex", mod("c-hex", { modify: { canUpgrade: (ok, { hex }) => { seen.push(hex); return ok; } } }));
+        const s = as("c-hex");
+        expect(validateMove(s, plains, { t: "upgrade", hex: "C6", to: "guild" })).toBeNull();
+        expect(seen).toEqual(["C6"]);
     });
     it("upgradeCost：升级付的是改过的费用", () => {
         registerFaction("c-cheap", mod("c-cheap", { modify: { upgradeCost: (cost, { to }) => (to === "guild" ? { coins: 1 } : cost) } }));

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
     COMPETENCY_IDS, applyCompetency, applyDecide, applyMove, applyUpgrade, competencyOptions, competencyPosition, createGame,
-    refreshCompetencyDecisions, validateCompetency, validateDecide, validateMove, type Decision, type GameState,
+    refreshCompetencyDecisions, validateCompetency, validateDecide, validateMove, type Decision, type GameEvent, type GameState,
 } from "../../src/aoi/index.ts";
 import { readyGame, seatOf, turnOf, withPlayer, withStructure } from "./fixtures.ts";
 
@@ -116,6 +116,52 @@ describe("选能力板块", () => {
         expect(applyDecide(waiting, plains, { kind: "competency", tile: grid.law[0] }).state).toEqual(take("law", 0));
     });
 });
+// M7-4：决策上写着 plain（混沌法师建出学校另拿的那块）：板块照拿、板块自己的效果照给，那一格的学科和书都不给（extra 也不给）
+describe("选能力板块：不拿那一格的学科和书（plain）", () => {
+    const g = withPlayer(turnOf(withStructure(base, "C6", plains, "guild"), plains), plains, { tools: 10, coins: 20 });
+    const waiting = applyUpgrade(g, plains, "C6", "school").state;
+    const mark = (extra?: { levels: number; books: number }): GameState => ({
+        ...waiting,
+        pending: waiting.pending.map((d) => (d.kind === "competency" ? { ...d, plain: true as const, ...(extra === undefined ? {} : { extra }) } : d)),
+    });
+    const p = waiting.players[plains];
+    it("每一行：学科不前进、不给书；板块归这位玩家，那一叠少一张", () => {
+        for (const [d, row] of [["law", 0], ["medicine", 1], ["engineering", 2]] as const) {
+            const tile = grid[d][row];
+            const after = applyCompetency(mark(), plains, tile).state;
+            expect(after.players[plains].science).toEqual(p.science);
+            expect(after.players[plains].books).toEqual(p.books);
+            expect(after.players[plains].competencies).toEqual([tile]);
+            expect(after.board.competenciesLeft[tile]).toBe(waiting.board.competenciesLeft[tile]! - 1);
+        }
+    });
+    it("板块自己的效果照给：和平常拿同一块比，只差那一格的学科和书", () => {
+        for (const tile of COMPETENCY_IDS.filter((id) => (waiting.board.competenciesLeft[id] ?? 0) > 0)) {
+            const { discipline } = competencyPosition(waiting, tile);
+            const normal = applyCompetency(waiting, plains, tile);
+            const plain = applyCompetency(mark(), plains, tile);
+            const strip = (s: GameState) => ({ ...s.players[plains], science: { ...s.players[plains].science, [discipline]: 0 }, books: { ...s.players[plains].books, [discipline]: 0 }, power: [0, 0, 0], vp: 0 });
+            expect(strip(plain.state), tile).toEqual(strip(normal.state));
+            // 学科前进和它带来的能量、那一格的书，是平常多出来的；别的事件一样
+            const rest = (events: GameEvent[]) => events.filter((e) => e.type !== "science" && !(e.type === "resources" && (e.reason === "competency" || e.reason === "science")));
+            expect(rest(plain.events), tile).toEqual(rest(normal.events));
+        }
+    });
+    it("和宫殿板块 5 的 extra 碰上：也不给", () => {
+        const after = applyCompetency(mark({ levels: 1, books: 1 }), plains, grid.medicine[1]).state.players[plains];
+        expect(after.science).toEqual(p.science);
+        expect(after.books).toEqual(p.books);
+    });
+    it("能力板块拿完时重新筛选项，标记还在", () => {
+        const tile = grid.law[0];
+        const marked = mark();
+        const empty = { ...marked, board: { ...marked.board, competenciesLeft: { ...marked.board.competenciesLeft, [tile]: 0 } } };
+        const d = refreshCompetencyDecisions(empty).pending.find((x) => x.kind === "competency") as Extract<Decision, { kind: "competency" }>;
+        expect(d.plain).toBe(true);
+        expect(d.options).not.toContain(tile);
+    });
+});
+
 // 12-10：同一个人同时等着两个"选能力板块"的决策（升学校给一块，同一步又从别处给一块），选项是排决策那一刻算的。
 // 先选的那块拿走以后，另一个决策里不能再列着它（不然能拿到两块一样的）；每一步做完照现在的局面重新筛一遍（move.ts 调 refreshCompetencyDecisions）
 describe("同时等着两个选能力板块的决策", () => {

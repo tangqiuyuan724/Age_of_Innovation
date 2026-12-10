@@ -26,8 +26,13 @@ import { terrainDistance, terraformToward } from "./terrain.js";
 import type { Applied } from "./turn.js";
 import { applyPalaceTile, validatePalaceTile } from "./upgrade.js";
 import type {
-    Decision, DecisionChoice, Discipline, GameEvent, GameState, HexId, PlayerState, ResourceBundle, RuleError, Seat, Structure,
+    BuildingType, Decision, DecisionChoice, Discipline, GameEvent, GameState, HexId, PlayerState, ResourceBundle, RuleError, Seat, Structure, StructureType,
 } from "./types.js";
+
+/** 开局放置的回应这次放哪种（M7-4）：新写法 structure；老存档的 tower: true 等于 structure: "tower" */
+function setupStructure(choice: Extract<DecisionChoice, { kind: "initialWorkshop" }>): StructureType | undefined {
+    return choice.structure ?? (choice.tower === true ? "tower" : undefined);
+}
 
 // ---------- 同一个人的几个决策并列：自己挑先做哪个 ----------
 
@@ -125,7 +130,7 @@ export function validateDecide(original: GameState, seat: Seat, id: string, choi
     switch (choice.kind) {
         case "pickSet": return validatePickSet(state, seat, choice.set);
         case "draftPick": return validateDraftPick(state, seat, choice.item);
-        case "initialWorkshop": return validateInitialWorkshop(state, seat, choice.hex, choice.tower === true);
+        case "initialWorkshop": return validateInitialWorkshop(state, seat, choice.hex, setupStructure(choice));
         case "bookColor": return validateBookColor(state, seat, choice.books);
         case "leech": return validateLeech(state, seat);
         case "palaceTile": return validatePalaceTile(state, seat, choice.tile);
@@ -172,14 +177,17 @@ export function applyDecide(state: GameState, seat: Seat, choice: DecisionChoice
     switch (choice.kind) {
         case "pickSet": return { state: applyPickSet(state, seat, choice.set), events: [] };
         case "draftPick": return { state: applyDraftPick(state, seat, choice.item), events: [] };
-        case "initialWorkshop":
-            if (choice.tower === true) {
+        case "initialWorkshop": {
+            const structure = setupStructure(choice);
+            if (structure === "tower") {
                 return { state: applySetupTower(state, seat, choice.hex), events: [{ type: "built", seat, hex: choice.hex, structure: "tower" }] };
             }
+            const type = (structure as BuildingType | undefined) ?? nextSetupPiece(state, seat);
             return {
-                state: applyInitialWorkshop(state, seat, choice.hex),
-                events: [{ type: "built", seat, hex: choice.hex, structure: nextSetupPiece(state, seat) }],
+                state: applyInitialWorkshop(state, seat, choice.hex, type),
+                events: [{ type: "built", seat, hex: choice.hex, structure: type }],
             };
+        }
         case "bookColor": return applyBookColor(state, seat, choice.books);
         case "leech": return applyLeech(state, seat, choice.accept);
         case "palaceTile": return applyPalaceTile(state, seat, choice.tile);

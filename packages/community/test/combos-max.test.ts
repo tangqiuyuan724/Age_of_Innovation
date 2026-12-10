@@ -35,8 +35,8 @@ describe("每一项都拉满的派系", () => {
         }
         it(`特殊行动的位置给“${special}”，开局变体 ${setup ?? "没有"}：选了 ${record.abilities.length} 项，${players} 人打一局`, () => {
             expect(validateRecord(record)).toEqual([]);
-            // 除了抢位置的、缺塔楼的，别的都选上了
-            expect(record.abilities.length).toBeGreaterThanOrEqual(CATALOG.length - 4);
+            // 除了抢位置的（一定占八边形的有 5 项，M7-4 起多了两个特殊行动）、缺塔楼的，别的都选上了
+            expect(record.abilities.length).toBeGreaterThanOrEqual(CATALOG.length - 6);
             const id = registerRecord(record);
             expect(factionDef(id).start).toMatchObject({ coins: 10, tools: 5 });
             const report = acceptFaction(id, { playerCounts: [players], modes: [mode], options: { expansion: true, diyBalance: true, diyTiles: true }, seed: `max-${i}` });

@@ -4,7 +4,7 @@
 import {
     BOOK_ACTION_COST, BUILD_WORKSHOP_COST, COMPETENCIES, DISCIPLINES, LAST_ROUND,
     SCHOLAR_SPACE_LEVELS, UPGRADE_FROM,
-    activePalace, addBundles, bonusTileDef, palaceTileDef, applyMove, competencyHasSpecial, innovationDef, bridgeOptions, canPlaceSetupTower, canPlaceSetupWorkshop, factionActions, factionChoices, factionOf, nextSetupPiece, flightReward, hasOccupiedSpecial, neutralBuildingCost, powerActionCost, scienceBonusOf, spadeCost, spadesBuildCost,
+    activePalace, addBundles, bonusTileDef, palaceTileDef, applyMove, competencyHasSpecial, innovationDef, bridgeOptions, canPlaceSetupTower, canPlaceSetupWorkshop, factionActions, factionChoices, factionOf, modified, nextSetupPiece, setupPieceChoices, flightReward, hasOccupiedSpecial, neutralBuildingCost, powerActionCost, scienceBonusOf, spadeCost, spadesBuildCost,
     terrainDistance, terraformToward, tunnelTools, upgradeCost, validateFlight, validateMove, validateTunnel,
     type BookActionId, type BookPayment, type Decision, type Discipline, type GameState, type HexId, type MapGeometry,
     type Move, type PlayerState, type PowerActionId, type ResourceBundle, type RuleError, type Seat, type Terrain,
@@ -55,9 +55,18 @@ export function hexChoices(state: GameState, seat: Seat, hex: HexId, hexName: (i
         if (d.kind === "initialWorkshop") {
             // 奥马尔一共放 3 次（2 座工坊、1 座中立塔），每次自己选放哪个；工坊放完了就只能放塔，塔放过了就只能放工坊
             const result: Choice[] = [];
-            // 民间派系开局放的可能不是工坊（看它的摆放单）
-            if (canPlaceSetupWorkshop(state, seat)) result.push(choice(state, seat, `在这里放初始${STRUCTURE_NAME[nextSetupPiece(state, seat)]}`, { t: "decide", id: d.id, choice: { kind: "initialWorkshop", hex } }));
-            if (canPlaceSetupTower(state, seat)) result.push(choice(state, seat, "在这里放中立塔", { t: "decide", id: d.id, choice: { kind: "initialWorkshop", hex, tower: true } }));
+            // 民间派系开局放的可能不是工坊（看它的摆放单）；摆放单里还没放的有两种以上（圣禽族，M7-4）就每种一个按钮
+            if (canPlaceSetupWorkshop(state, seat)) {
+                const pieces = setupPieceChoices(state, seat);
+                if (pieces.length >= 2) {
+                    for (const structure of pieces) result.push(choice(state, seat, `在这里放初始${STRUCTURE_NAME[structure]}`, { t: "decide", id: d.id, choice: { kind: "initialWorkshop", hex, structure } }));
+                } else {
+                    // 只剩一种：不是工坊的写上是什么（日志照着写；不写就是工坊，和以前的指令一样）
+                    const piece = nextSetupPiece(state, seat);
+                    result.push(choice(state, seat, `在这里放初始${STRUCTURE_NAME[piece]}`, { t: "decide", id: d.id, choice: { kind: "initialWorkshop", hex, ...(piece === "workshop" ? {} : { structure: piece }) } }));
+                }
+            }
+            if (canPlaceSetupTower(state, seat)) result.push(choice(state, seat, "在这里放中立塔", { t: "decide", id: d.id, choice: { kind: "initialWorkshop", hex, structure: "tower" } }));
             return result;
         }
         if (d.kind === "spades") return spadeChoices(state, seat, hex, d);
@@ -151,7 +160,8 @@ function turnHexChoices(state: GameState, seat: Seat, hex: HexId, hexName: (id: 
     const result: Choice[] = [];
     if (!h.structure.neutral) {
         const from = h.structure.type;
-        for (const to of UPGRADE_TARGETS.filter((t) => UPGRADE_FROM[t] === from)) {
+        // 能升成什么问引擎（M7-4）：官方路线以外，民间派系可以改（造物师的学校升宫殿、行会不能升宫殿）
+        for (const to of UPGRADE_TARGETS.filter((t) => modified("canUpgrade", p, UPGRADE_FROM[t] === from, { state, player: p, hex, from, to: t }))) {
             result.push(choice(state, seat, `升级成${STRUCTURE_NAME[to]}`, { t: "upgrade", hex, to }, upgradeCost(state, seat, hex, to)));
         }
     }

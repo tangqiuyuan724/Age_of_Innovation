@@ -394,7 +394,7 @@ export function Table({ state: real, name, me, actAs, send, sendSeq, log, notice
                     />
                     <DisplayBoard
                         state={state} name={name}
-                        choosing={myDecision?.kind === "competency" ? { seat: myDecision.seat, id: myDecision.id, options: myDecision.options, extra: myDecision.extra } : null}
+                        choosing={myDecision?.kind === "competency" ? { seat: myDecision.seat, id: myDecision.id, options: myDecision.options, extra: myDecision.extra, plain: myDecision.plain } : null}
                         send={send}
                     />
                 </div>

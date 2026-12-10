@@ -1,17 +1,13 @@
 // 建造 / 升级时（M7-3 清单 v1 第 9 项；异教徒）：自己每建一座、每升一次级（不花钱的也算，开局摆放不算），
 // 建筑种类对得上（升级看升成的那种），要的话再看直接相邻的格子上有没有别的玩家的建筑。
 // 给第一样；第二样也填了就二选一（专属决策 buildChoice）。每次建造或升级只给一次，不管挨着几座别人的建筑
-import { type GameEvent, type GameState, type Json, type Move, type Seat } from "@aoi/engine/aoi";
+import { type GameEvent, type GameState, type Json, type Seat } from "@aoi/engine/aoi";
 import { BUILD_TYPE, BUILD_WHEN, type Params, type RecordBundle } from "../../catalog/index.js";
-import { describeEffect, giveEffect, othersAdjacent, type Effect } from "../effects.js";
+import { describeEffect, giveEffect, isSetupPlacement, othersAdjacent, type Effect } from "../effects.js";
 import type { Brick } from "../part.js";
 
 /** 专属决策的 key */
 const CHOOSE = "buildChoice";
-
-/** 这一步是不是开局摆放（放初始工坊、开局变体放的大学 / 塔 / 宫殿） */
-const isSetupPlacement = (move: Move): boolean =>
-    move.t === "decide" && (move.id.startsWith("initialWorkshop-") || move.id.startsWith("setup-"));
 
 export const buildExtra: Brick = (p: Params) => {
     const when = p.when as string;

@@ -45,7 +45,11 @@ const DraftItem = z.discriminatedUnion("category", [
  */
 const DecisionChoice = z.union([
     z.object({ kind: z.literal("pickSet"), set: z.number().int() }),
-    z.object({ kind: z.literal("initialWorkshop"), hex: HexId, tower: z.boolean().optional() }),
+    // structure（M7-4）：这次放哪种（奥马尔的中立塔写 "tower"；圣禽族挑工坊还是行会）。tower 是老写法
+    z.object({
+        kind: z.literal("initialWorkshop"), hex: HexId,
+        structure: z.enum(["workshop", "guild", "school", "university", "palace", "tower", "monument"]).optional(), tower: z.boolean().optional(),
+    }),
     z.object({ kind: z.literal("leech"), accept: z.boolean() }),
     z.object({
         kind: z.literal("spades"), hex: HexId, build: z.boolean(), flight: z.boolean().optional(), tunnel: z.boolean().optional(),

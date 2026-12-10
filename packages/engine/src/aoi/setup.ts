@@ -28,7 +28,7 @@ import {
     type Discipline, type FactionId,
     type FuturistIncomeId, type FuturistProfit30, type FuturistProfit40,
     type GameState, type HexId, type HexState, type PalaceTileId, type PlayerState, type RuleError,
-    type Seat, type SetupOptions, type SetupSet, type SetupSetId,
+    type Seat, type SetupOptions, type SetupSet, type SetupSetId, type StructureType,
 } from "./types.js";
 
 /**
@@ -436,9 +436,29 @@ function workshopsPlacedBy(state: GameState, seat: Seat): number {
     return Math.min(piecesPlacedBy(state, seat), setupMainPieces(factionOf(state, seat)).length);
 }
 
-/** seat 这次在蛇形顺序里放的是哪种建筑：官方派系都是工坊，登记的派系看摆放单 */
+/**
+ * seat 的摆放单 main 里还没放的那几件，按摆放单的顺序（M7-4）。已经放了哪几种从规划板上少了几座算出来，
+ * 所以放的先后可以和摆放单不一样（圣禽族可以先放行会）
+ */
+function remainingSetupPieces(state: GameState, seat: Seat): BuildingType[] {
+    const left = state.players[seat].buildingsLeft;
+    const placed = Object.fromEntries((Object.keys(BUILDINGS_TOTAL) as BuildingType[]).map((t) => [t, BUILDINGS_TOTAL[t] - left[t]])) as Record<BuildingType, number>;
+    const out: BuildingType[] = [];
+    for (const piece of setupMainPieces(factionOf(state, seat))) {
+        if (placed[piece] > 0) placed[piece] -= 1;
+        else out.push(piece);
+    }
+    return out;
+}
+
+/** seat 这次在蛇形顺序里不挑的话放哪种建筑：官方派系都是工坊，登记的派系是摆放单里剩下的第一件 */
 export function nextSetupPiece(state: GameState, seat: Seat): BuildingType {
-    return setupMainPieces(factionOf(state, seat))[workshopsPlacedBy(state, seat)] ?? "workshop";
+    return remainingSetupPieces(state, seat)[0] ?? "workshop";
+}
+
+/** seat 这次能挑哪几种建筑来放（M7-4）：摆放单里还没放的，去掉重复的。只有一种时不用挑 */
+export function setupPieceChoices(state: GameState, seat: Seat): BuildingType[] {
+    return [...new Set(remainingSetupPieces(state, seat))];
 }
 
 /** 已经放了几次：所有人放的初始工坊，加上奥马尔放的中立塔 */
@@ -504,14 +524,17 @@ export function canPlaceSetupWorkshop(state: GameState, seat: Seat): boolean {
 }
 
 /**
- * 开局放置的一次：放初始工坊，或者（tower 为真，奥马尔）放中立塔。
+ * 开局放置的一次：放初始工坊，或者（structure 是 "tower"，奥马尔）放中立塔。
+ * structure 写了别的建筑（M7-4）：放摆放单里还没放的那一种（圣禽族挑这次放工坊还是行会）。
  * 都放在空的家园地形格上
  */
-export function validateInitialWorkshop(state: GameState, seat: Seat, hex: HexId, tower = false): RuleError | null {
+export function validateInitialWorkshop(state: GameState, seat: Seat, hex: HexId, structure?: StructureType): RuleError | null {
     const d = state.pending[0];
     if (state.phase !== "setup" || d === undefined || d.kind !== "initialWorkshop") return "wrong-phase";
     if (d.seat !== seat) return "not-your-decision";
+    const tower = structure === "tower";
     if (tower ? !canPlaceSetupTower(state, seat) : !canPlaceSetupWorkshop(state, seat)) return "invalid-choice";
+    if (!tower && structure !== undefined && !setupPieceChoices(state, seat).includes(structure as BuildingType)) return "invalid-choice";
     const h = state.hexes[hex];
     if (h === undefined) return "invalid-choice"; // 不存在的格子，或者是河流
     const occupied = occupiedError(state, seat, hex); // 有建筑，或者有别人的时间旅行板块（未来人开局放的）
@@ -520,9 +543,12 @@ export function validateInitialWorkshop(state: GameState, seat: Seat, hex: HexId
     return null;
 }
 
-/** 放一个初始工坊（不花钱、不吸能；登记的派系放的是 nextSetupPiece 那种建筑）。调用前先用 validateInitialWorkshop 检查 */
-export function applyInitialWorkshop(state: GameState, seat: Seat, hex: HexId): GameState {
-    const type = nextSetupPiece(state, seat);
+/**
+ * 放一个初始工坊（不花钱、不吸能）。登记的派系放 structure 写的那种，不写就放 nextSetupPiece 那种（M7-4）。
+ * 调用前先用 validateInitialWorkshop 检查
+ */
+export function applyInitialWorkshop(state: GameState, seat: Seat, hex: HexId, structure?: BuildingType): GameState {
+    const type = structure ?? nextSetupPiece(state, seat);
     const hexes: Record<HexId, HexState> = {
         ...state.hexes,
         [hex]: {

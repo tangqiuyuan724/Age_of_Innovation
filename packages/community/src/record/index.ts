@@ -110,6 +110,9 @@ function paramErrors(spec: ParamSpec, value: unknown, where: string): string[] {
         case "pick":
             return typeof value === "string" && spec.options.some((o) => o.value === value)
                 ? [] : [`${where}“${spec.label}”要从这几个里选一个：${spec.options.map((o) => o.label).join("、")}`];
+        case "multi":
+            return Array.isArray(value) && value.every((n) => isInt(n, spec.min, spec.max)) && new Set(value).size === value.length
+                ? [] : [`${where}“${spec.label}”要从 ${spec.min}~${spec.max} 里挑，不能重复`];
     }
 }
 
@@ -175,17 +178,28 @@ export function validateRecord(input: unknown): string[] {
     const abilities = input.abilities;
     if (!Array.isArray(abilities)) errors.push("能力：格式不对");
     else {
-        const seen = new Set<string>();
+        // 每一项选了几次；能选好几次的项（M7-4 的"第一次达成时"）还要看同一条有没有写两遍
+        const times = new Map<string, number>();
+        const same = new Set<string>();
         let specials = 0;
         for (const ability of abilities) {
             const result = abilityErrors(ability, setupOk ? (setup as string | null) : null);
             errors.push(...result.errors);
             if (result.item === undefined || result.params === undefined) continue;
-            if (seen.has(result.item.key)) errors.push(`能力“${result.item.label}”选了两次`);
-            seen.add(result.item.key);
+            const n = (times.get(result.item.key) ?? 0) + 1;
+            times.set(result.item.key, n);
+            const repeat = result.item.repeat;
+            if (repeat === undefined) {
+                if (n === 2) errors.push(`能力“${result.item.label}”选了两次`);
+            } else {
+                if (n === repeat.max + 1) errors.push(`能力“${result.item.label}”最多选 ${repeat.max} 条`);
+                const key = `${result.item.key}|${repeat.sameAs(result.params)}`;
+                if (same.has(key)) errors.push(`能力“${result.item.label}”：${repeat.label}写了两条`);
+                same.add(key);
+            }
             if (result.item.usesSpecial?.(result.params) === true) specials++;
         }
-        if (specials > 1) errors.push("“派系特殊行动”只有一个位置：得到资源、做别人做过的能量行动、做别人做过的书本行动或能量行动、立刻拿学科奖励，这几样只能选一样");
+        if (specials > 1) errors.push("“派系特殊行动”只有一个位置：清单里写着“派系特殊行动”的几项（还有“立刻拿学科奖励”）只能选一样");
     }
 
     if (errors.length === 0 && new TextEncoder().encode(JSON.stringify(input)).length > RECORD_LIMITS.bytes) errors.push("记录太大了");
@@ -209,14 +223,22 @@ export function normalizeRecord(record: FactionRecord): FactionRecord {
     const startScience: Partial<Record<Discipline, number>> = {};
     for (const d of DISCIPLINES) if ((record.startScience[d] ?? 0) > 0) startScience[d] = record.startScience[d];
     const order = CATALOG.map((item) => item.key as string);
+    // 同一项选了好几次的（"第一次达成时"），按这一项的 order 排、再按参数排，填的先后不同也算同一份
+    const sameItem = (a: RecordAbility, b: RecordAbility): number => {
+        const repeat = catalogItem(a.item)?.repeat;
+        return (repeat === undefined ? 0 : repeat.order(a.params) - repeat.order(b.params)) || compare(canonicalJson(a.params), canonicalJson(b.params));
+    };
     const abilities = [...record.abilities]
-        .sort((a, b) => order.indexOf(a.item) - order.indexOf(b.item))
+        .sort((a, b) => order.indexOf(a.item) - order.indexOf(b.item) || (a.item === b.item ? sameItem(a, b) : 0))
         .map((ability) => {
             const item = catalogItem(ability.item)!;
             const params: Params = {};
             for (const spec of item.params) {
                 const value = ability.params[spec.key];
-                params[spec.key] = spec.kind === "bundle" ? tidyBundle(value as RecordBundle) : spec.kind === "byCount" ? [...(value as number[])] as Params[string] : value;
+                params[spec.key] = spec.kind === "bundle" ? tidyBundle(value as RecordBundle)
+                    : spec.kind === "byCount" ? [...(value as number[])] as Params[string]
+                    : spec.kind === "multi" ? [...(value as number[])].sort((x, y) => x - y)
+                    : value;
             }
             return { item: ability.item, params };
         });
@@ -234,6 +256,8 @@ export function normalizeRecord(record: FactionRecord): FactionRecord {
         template: null,
     };
 }
+
+const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** 把一段数据写成固定样子的 JSON：字段按名字排序、没有空白。同样的内容写出来一字不差，用来算编号 */
 export function canonicalJson(value: unknown): string {

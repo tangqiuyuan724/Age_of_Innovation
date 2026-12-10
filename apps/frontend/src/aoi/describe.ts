@@ -2,7 +2,7 @@
 // labels.ts 放"一个 id 对应一个名字"的表，这里放"拼句子"的函数。
 import {
     DISCIPLINES, FUTURIST_INCOME_ROUNDS, INNOVATION_COINS_WITHOUT_PALACE,
-    factionDef, factionModule, factionVersion, nextSetupPiece, palaceTileIncome,
+    factionDef, factionModule, factionVersion, nextSetupPiece, palaceTileIncome, setupPieceChoices,
     type ActionSpace, type FactionId, type FactionReward, type FactionRules, type FactionVersion, type GameState, type FuturistIncomeId, type FuturistProfit30, type FuturistProfit40, type LibellasTileId, type SetupOptions,
     type BonusTileId, type BookColor, type CompetencyId, type Decision, type DraftItem, type GameEvent, type HexId,
     type InnovationId, type Move, type PalaceTileId, type ResourceBundle, type Seat, type StructureType,
@@ -165,9 +165,10 @@ export function describeDecision(d: Decision, name: (seat: Seat) => string, stat
     switch (d.kind) {
         case "pickSet": return "选择开局组合（派系、规划板、回合奖励板块）";
         case "initialWorkshop": {
-            // 民间派系开局放的可能不是工坊（看它的摆放单）
-            const piece = state?.players[d.seat] === undefined ? "workshop" : nextSetupPiece(state, d.seat);
-            return `放置一个初始${STRUCTURE_NAME[piece]}`;
+            // 民间派系开局放的可能不是工坊（看它的摆放单）；能挑的（圣禽族，M7-4）写成"工坊或行会"
+            if (state?.players[d.seat] === undefined) return `放置一个初始${STRUCTURE_NAME.workshop}`;
+            const pieces = setupPieceChoices(state, d.seat);
+            return `放置一个初始${pieces.length >= 2 ? pieces.map((t) => STRUCTURE_NAME[t]).join("或") : STRUCTURE_NAME[nextSetupPiece(state, d.seat)]}`;
         }
         case "leech":
             return `${name(d.from)}在旁边建造：可以获得 ${d.power} 点能量，扣 ${d.vpCost} 分`;
@@ -179,7 +180,8 @@ export function describeDecision(d: Decision, name: (seat: Seat) => string, stat
         case "bridge": return d.id.startsWith("setup-bridge-") ? "河流守卫开局：免费建一座桥（用自己的桥），选择位置"
             : d.neutral === true ? "建一座白桥（创新板块「老桥」，不占自己 3 座桥的名额）：选择位置" : "选择桥的位置";
         case "scienceLevels": return `选择一门学科前进 ${d.levels} 级`;
-        case "competency": return d.extra === undefined ? "选择一个能力板块"
+        case "competency": return d.plain === true ? "选择一个能力板块（这一块不拿那一格的学科和书）"
+            : d.extra === undefined ? "选择一个能力板块"
             : `选择一个能力板块（宫殿板块：那一格的学科多前进 ${d.extra.levels} 级、那种颜色的书多拿 ${d.extra.books} 本）`;
         case "palaceTile": return "选择一个宫殿板块";
         case "cityTile": return "选择一个城市板块";
@@ -257,7 +259,11 @@ export function describeMove(m: Move, n: Namer, noPay = false): string {
             switch (c.kind) {
                 case "pickSet": return `选了第 ${c.set + 1} 组`;
                 case "draftPick": return `轮抽拿了${DRAFT_CATEGORY_NAME[c.item.category]}：${draftItemName(c.item)}`;
-                case "initialWorkshop": return c.tower === true ? `在 ${n.hex(c.hex)} 放中立塔` : `在 ${n.hex(c.hex)} 放初始工坊`;
+                case "initialWorkshop": {
+                    // 放的是什么：M7-4 起写在 structure 里（奥马尔的塔是 "tower"）；老指令的 tower: true 也是塔；都没写是工坊
+                    const what = c.structure ?? (c.tower === true ? "tower" : "workshop");
+                    return what === "tower" ? `在 ${n.hex(c.hex)} 放中立塔` : `在 ${n.hex(c.hex)} 放初始${STRUCTURE_NAME[what]}`;
+                }
                 case "leech": return c.accept ? "接受吸能" : "不要这次吸能";
                 case "spades":
                     // 多的铲子都用完以后的那一步（决策编号以 -build 结尾）：在第一格建工坊，或者不建

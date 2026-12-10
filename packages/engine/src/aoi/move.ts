@@ -40,7 +40,7 @@ function upgradeLegacyMove(state: GameState, seat: Seat, move: Move): Move {
     if (move.t !== "decide" || move.choice.kind !== "placeBuilding" || "skip" in move.choice || !move.id.startsWith("setup-tower-")) return move;
     const d = state.pending[0];
     if (state.phase !== "setup" || d === undefined || d.kind !== "initialWorkshop" || d.seat !== seat) return move;
-    return { t: "decide", id: d.id, choice: { kind: "initialWorkshop", hex: move.choice.hex, tower: true } };
+    return { t: "decide", id: d.id, choice: { kind: "initialWorkshop", hex: move.choice.hex, structure: "tower" } };
 }
 
 /** 这条指令现在能不能执行？能返回 null，不能返回原因 */

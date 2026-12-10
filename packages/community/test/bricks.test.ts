@@ -26,7 +26,7 @@ describe("清单和代码对得上", () => {
     it("清单里每一项都归了类（派系工坊按分类列）；每一类至少有一项", () => {
         const keys = new Set(ABILITY_CATEGORIES.map((c) => c.key));
         for (const item of CATALOG) expect(keys.has(categoryOf(item)), item.key).toBe(true);
-        expect(CATALOG.filter((i) => categoryOf(i) === "action" && !["special", "powerAction", "powerActionCoins", "scienceBonusAction", "bookAction", "occupiedActions", "toolBridge"].includes(i.key))).toEqual([]);
+        expect(CATALOG.filter((i) => categoryOf(i) === "action" && !["special", "powerAction", "powerActionCoins", "scienceBonusAction", "bookAction", "occupiedActions", "toolBridge", "specialPick", "specialRefill"].includes(i.key))).toEqual([]);
         for (const c of ABILITY_CATEGORIES) expect(CATALOG.some((i) => categoryOf(i) === c.key), c.key).toBe(true);
     });
     it("清单里的名字不重复", () => {

@@ -2,19 +2,24 @@
 //  - 清单里 "def" 的项（引擎本来就会处理的能力）：把参数填进派系数值表（FactionDef）；能力说明界面照数值表自己生成
 //  - 清单里 "code" 的项（M7-3 起）：每一项一段代码（下面的 CODE_BRICKS），照参数生成模块的一部分：改数、触发器、能力说明，
 //    几项拼成一个模块（part.ts 的 assemble）
-//  - 开局变体：引擎会处理的写进数值表的 setup；"不放工坊，最后放宫殿"也是代码（palaceStart.ts）
+//  - 开局变体：引擎会处理的写进数值表的 setup；"不放工坊，最后放宫殿"（palaceStart.ts）和 M7-4 的两个（setupPieces.ts）是代码
 import { registerFaction, type Discipline, type FactionDef, type FactionId, type FactionModule } from "@aoi/engine/aoi";
 import {
     CATALOG, ENGINE_SETUP_VARIANTS, catalogItem, fromEngineBundle, toEngineBundle, type EngineSetupVariant, type SetupVariant,
 } from "../catalog/index.js";
 import { normalizeRecord, recordId, validateRecord, type FactionRecord, type RecordAbility } from "../record/index.js";
-import { buildingPower, cityBridges, cityMin } from "./modifiers.js";
+import { buildingPower, cityBridges, cityMin, palaceFrom } from "./modifiers.js";
+import { guildSwap, lateWorkshop } from "./setupPieces.js";
+import { specialPick, specialRefill } from "./special.js";
+import { buildCompetency } from "./triggers/buildCompetency.js";
 import { buildExtra } from "./triggers/buildExtra.js";
 import { cityExtra } from "./triggers/cityExtra.js";
 import { competencyExtra } from "./triggers/competencyExtra.js";
 import { incomePer } from "./triggers/incomePer.js";
 import { passPer } from "./triggers/passPer.js";
 import { trackStep } from "./triggers/trackStep.js";
+import { workshopSlots } from "./triggers/workshopSlots.js";
+import { firstReach } from "./firstReach.js";
 import { palaceStart } from "./palaceStart.js";
 import { assemble, type Brick, type ModulePart } from "./part.js";
 
@@ -26,6 +31,7 @@ export const CODE_BRICKS: Readonly<Record<string, Brick>> = {
     buildingPower,
     cityMin,
     cityBridges,
+    palaceFrom,
     // 触发器（triggers/，一项一个文件）
     incomePer,
     passPer,
@@ -33,6 +39,13 @@ export const CODE_BRICKS: Readonly<Record<string, Brick>> = {
     competencyExtra,
     trackStep,
     buildExtra,
+    buildCompetency,
+    workshopSlots,
+    // 第一次达成时（firstReach.ts；一个派系可以选好几条）
+    firstReach,
+    // 派系特殊行动（special.ts）
+    specialPick,
+    specialRefill,
 };
 
 const isEngineSetup = (setup: SetupVariant): setup is EngineSetupVariant => (ENGINE_SETUP_VARIANTS as readonly string[]).includes(setup);
@@ -49,7 +62,9 @@ export function recordToModule(record: FactionRecord, id: FactionId = recordId(r
     };
     const fields = def as unknown as Record<string, unknown>;
     // 开局变体的代码排在最前面，后面按清单的顺序
-    const parts: ModulePart[] = record.setup === "palace" ? [palaceStart()] : [];
+    const SETUP_PARTS: Partial<Record<SetupVariant, () => ModulePart>> = { palace: palaceStart, lateWorkshop, guildSwap };
+    const setupPart = record.setup === null ? undefined : SETUP_PARTS[record.setup];
+    const parts: ModulePart[] = setupPart === undefined ? [] : [setupPart()];
     for (const ability of record.abilities) {
         const item = catalogItem(ability.item);
         if (item === undefined) throw new Error(`清单里没有“${ability.item}”这一项`);

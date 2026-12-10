@@ -65,7 +65,7 @@ export function fromEngineBundle(bundle: ResourceBundle): RecordBundle | null {
 /** 按人数填的数：依次是 2、3、4、5 人局 */
 export type ByCountValue = [number, number, number, number];
 
-export type ParamValue = number | boolean | string | RecordBundle | ByCountValue;
+export type ParamValue = number | boolean | string | RecordBundle | ByCountValue | number[];
 export type Params = Record<string, ParamValue>;
 
 /** 一个参数：表单画成什么、能填多大 */
@@ -75,13 +75,16 @@ export type ParamSpec =
     | { key: string; label: string; kind: "bundle"; max: BundleLimits }
     | { key: string; label: string; kind: "byCount"; min: number; max: number; default: number }
     /** 从几个里选一个（M7-3）：表单画成下拉框；记录里写选的那个的 value */
-    | { key: string; label: string; kind: "pick"; options: readonly { value: string; label: string }[]; default: string };
+    | { key: string; label: string; kind: "pick"; options: readonly { value: string; label: string }[]; default: string }
+    /** 多选（M7-4）：min~max 里挑几个整数（规划板上的第几个工坊位）；记录里写从小到大、不重复的数组。至少挑几个由这一项的 check 管 */
+    | { key: string; label: string; kind: "multi"; min: number; max: number };
 
 /** 参数的默认值（表单里新加一项时用） */
 export function defaultParams(item: CatalogItem): Params {
     const out: Params = {};
     for (const p of item.params) {
-        out[p.key] = p.kind === "int" || p.kind === "pick" ? p.default : p.kind === "bool" ? false : p.kind === "bundle" ? {} : [p.default, p.default, p.default, p.default];
+        out[p.key] = p.kind === "int" || p.kind === "pick" ? p.default : p.kind === "bool" ? false : p.kind === "bundle" ? {} : p.kind === "multi" ? []
+            : [p.default, p.default, p.default, p.default];
     }
     return out;
 }
@@ -105,6 +108,11 @@ interface ItemBase {
     check?(params: Params, record: { setup: string | null }): string | null;
     /** 占不占"派系特殊行动"那一个位置（一个派系只能有一项占） */
     usesSpecial?(params: Params): boolean;
+    /**
+     * 一个派系最多能选几次（M7-4 起；不写是 1 次）。能选好几次的项，sameAs 给出"算同一条"的标记：标记一样的两条不能同时选；
+     * order 是规整记录时这几条的先后（填的先后不同也算同一份记录，编号一样）
+     */
+    repeat?: { max: number; sameAs(params: Params): string; label: string; order(params: Params): number };
 }
 
 /** 引擎会处理的一项：对应数值表的一个字段 */
@@ -187,6 +195,91 @@ export function emptyEffect(p: Params, prefix = ""): boolean {
     const key = (name: string) => (prefix === "" ? name : `${prefix}${name[0].toUpperCase()}${name.slice(1)}`);
     return Object.keys((p[key("gain")] ?? {}) as RecordBundle).length === 0 && ((p[key("annexes")] ?? 0) as number) === 0 && ((p[key("levels")] ?? 0) as number) === 0;
 }
+
+// ---------- M7-4 的效果 v2 ----------
+
+/**
+ * 效果 v2（M7-4 的新积木用）：M7-3 的三样（一份资源、几个附楼、任选学科前进几次），再加三样：
+ * 一门学科前进几级、几把免费铲子（行动阶段自己的回合里拿到的可以接着建工坊）、拿一块能力板块。
+ * M7-3 的老积木不加这三样：加了参数，已经存在服务器上的派系编号会变
+ */
+/**
+ * "拿一块能力板块"的三种（M7-4 v7）：效果 v2 的那一样、"建出某种建筑时另拿一块"的三格都用这一个下拉框。
+ * "plain"：板块照拿、板块自己的效果照给，不拿板块所在那一格的学科和书（引擎决定上的 plain 标记）
+ */
+export const COMPETENCY_TAKE = [
+    { value: "none", label: "不拿" }, { value: "take", label: "拿一块" }, { value: "plain", label: "拿一块，不拿那一格的学科和书" },
+] as const;
+export type CompetencyTake = typeof COMPETENCY_TAKE[number]["value"];
+
+/** "拿一块能力板块"这一格参数（共用） */
+export function competencyParam(key: string, label: string): ParamSpec {
+    return { key, label, kind: "pick", options: COMPETENCY_TAKE, default: "none" };
+}
+
+export function effect2Params(prefix: string, label: string): ParamSpec[] {
+    const key = (name: string) => `${prefix}${name[0].toUpperCase()}${name.slice(1)}`;
+    return [
+        { key: key("gain"), label: `${label}得到`, kind: "bundle", max: GAIN_MAX },
+        { key: key("annexes"), label: `${label}手上多几个附楼`, kind: "int", min: 0, max: 3, default: 0 },
+        { key: key("levels"), label: `${label}任选学科前进几次（每次 1 级）`, kind: "int", min: 0, max: 6, default: 0 },
+        { key: key("oneLevels"), label: `${label}一门学科前进几级`, kind: "int", min: 0, max: 6, default: 0 },
+        { key: key("spades"), label: `${label}几把免费铲子（在自己的回合里拿到的，可以接着建工坊）`, kind: "int", min: 0, max: 3, default: 0 },
+        competencyParam(key("competency"), `${label}拿一块能力板块`),
+    ];
+}
+
+/** 效果 v2 是不是什么都没有 */
+export function emptyEffect2(p: Params, prefix: string): boolean {
+    const key = (name: string) => `${prefix}${name[0].toUpperCase()}${name.slice(1)}`;
+    return emptyEffect(p, prefix) && (p[key("oneLevels")] ?? 0) === 0 && (p[key("spades")] ?? 0) === 0 && (p[key("competency")] ?? "none") === "none";
+}
+
+/** "特殊行动：从 n 样里挑一样"最多几样，表单里默认摆几样 */
+export const PICK_OPTIONS = ["a", "b", "c", "d"] as const;
+export const PICK_OPTIONS_SHOWN = 2;
+const PICK_LABEL = ["第一样", "第二样", "第三样", "第四样"];
+/** 特殊行动"付出"的上限 */
+/** （书不能当代价：付书要说清楚颜色，记录里的书只有"任选颜色"的） */
+export const COST_MAX: BundleLimits = { coins: 10, tools: 5, scholars: 2, power: 8, vp: 6 };
+/** "手上少的补上"看哪几样：资源、名字 */
+export const REFILL_KEYS: readonly [Exclude<BundleKey, "vp" | "unlocks">, string][] = [
+    ["coins", "金币"], ["tools", "工具"], ["books", "书（各色加起来）"], ["power", "能量（第 III 区能用的）"], ["scholars", "学者"],
+];
+/**
+ * "第一次达成时"的条件（M7-4）。min~max 是 N 能填的范围（max 0 是不用填 N）。
+ * 建筑数版图上自己的，中立的也算；城市数地图上自己的城市；附楼数版图上的
+ */
+export const REACH_WHAT = [
+    { value: "workshop", label: "版图上自己的工坊有 N 座", min: 2, max: 9 },
+    { value: "guild", label: "行会有 N 座", min: 1, max: 4 },
+    { value: "school", label: "学校有 N 座", min: 1, max: 3 },
+    { value: "university", label: "大学有 N 座", min: 1, max: 1 },
+    { value: "palace", label: "宫殿有 N 座", min: 1, max: 1 },
+    { value: "big", label: "宫殿、大学加起来有 N 座", min: 1, max: 2 },
+    { value: "anyScience", label: "有一门学科到 N 级", min: 3, max: 12 },
+    { value: "allScience", label: "四门学科都到 N 级", min: 1, max: 8 },
+    { value: "sailing", label: "航行轨到 N 级", min: 1, max: 3 },
+    { value: "terraforming", label: "改造轨到 N 级", min: 1, max: 2 },
+    { value: "tracksTop", label: "航行轨、改造轨都到顶", min: 0, max: 0 },
+    { value: "city", label: "城市有 N 座", min: 1, max: 7 },
+    { value: "annex", label: "附楼有 N 个", min: 1, max: 8 },
+] as const;
+/** "第一次达成时"一个派系最多选几条 */
+export const REACH_MAX = 8;
+/** "第一次达成时"的一条记成什么（玩家数据里记着拿过哪几条；同一个条件不能写两条） */
+export function reachKey(what: string, n: number): string {
+    return REACH_WHAT.find((o) => o.value === what)?.max === 0 ? what : `${what}:${n}`;
+}
+/** "第一次达成时"的一条写成话："版图上自己的工坊有 5 座" */
+export function reachLabel(what: string, n: number): string {
+    return (REACH_WHAT.find((o) => o.value === what)?.label ?? what).replace("N", String(n));
+}
+/** "建出某种建筑时另拿一块能力板块"看哪几种 */
+export const BUILD_COMPETENCY_TYPES: readonly ["school" | "palace" | "university", string][] = [["school", "学校"], ["palace", "宫殿"], ["university", "大学"]];
+
+/** "宫殿从哪种建筑升"能选的（官方是行会，不用选） */
+export const PALACE_FROM = [{ value: "school", label: "学校" }] as const;
 
 /** "按数量"能数的几样 */
 export const COUNT_WHAT = [
@@ -516,6 +609,75 @@ export const CATALOG: readonly CatalogItem[] = [
         },
     },
     flagItem("occupiedActions", "ability", "派系特殊行动（每轮一次）：做一个这轮已经有人做过的书本行动或能量行动", "机械人（DIY@洛瑞）", { usesSpecial: () => true }),
+    // ---- M7-4：特殊行动、修正项，代码在 src/bricks/special.ts、src/bricks/modifiers.ts ----
+    {
+        kind: "code", key: "specialPick", group: "ability",
+        label: "派系特殊行动（每轮一次）：付出……，从几样里挑一样", from: "圣禽族（DIY）",
+        params: [
+            { key: "cost", label: "付出（可以不付）", kind: "bundle", max: COST_MAX },
+            ...PICK_OPTIONS.flatMap((prefix, i) => effect2Params(prefix, `${PICK_LABEL[i]}：`)),
+            { key: "free", label: "不算主行动（自由行动）", kind: "bool" },
+        ],
+        check: (p) => (PICK_OPTIONS.some((prefix) => !emptyEffect2(p, prefix)) ? null : "至少要填一样"),
+        usesSpecial: () => true,
+    },
+    {
+        kind: "code", key: "specialRefill", group: "ability",
+        label: "派系特殊行动（每轮一次）：手上少的补上（每样不多于几个时，补几个；对不上的不补）", from: "魔盗者（DIY）",
+        params: [
+            ...REFILL_KEYS.flatMap(([k, name]): ParamSpec[] => [
+                { key: `${k}At`, label: `${name}不多于几个时`, kind: "int", min: 0, max: 10, default: 0 },
+                { key: `${k}Gain`, label: `${name}补几个（0 是不看这一样）`, kind: "int", min: 0, max: 5, default: 0 },
+            ]),
+            { key: "free", label: "不算主行动（自由行动）", kind: "bool" },
+        ],
+        check: (p) => (REFILL_KEYS.some(([k]) => (p[`${k}Gain`] as number) > 0) ? null : "至少要补一样"),
+        usesSpecial: () => true,
+    },
+    {
+        kind: "code", key: "palaceFrom", group: "ability",
+        label: "宫殿从别的建筑升（不再从行会升；费用照旧 4 工具 6 金币）", from: "造物师（DIY）",
+        params: [{ key: "from", label: "从哪种建筑升", kind: "pick", options: PALACE_FROM, default: "school" }],
+    },
+    {
+        kind: "code", key: "firstReach", group: "ability",
+        label: "第一次达成时，一次性得到（可以选好几条）", from: "战略家（DIY）",
+        params: [
+            { key: "what", label: "条件", kind: "pick", options: REACH_WHAT, default: "workshop" },
+            { key: "n", label: "N", kind: "int", min: 1, max: 12, default: 2 },
+            ...effect2Params("get", "得到："),
+        ],
+        check: (p) => {
+            const what = REACH_WHAT.find((o) => o.value === p.what)!;
+            if (what.max > 0 && ((p.n as number) < what.min || (p.n as number) > what.max)) {
+                return `“${what.label.replace("N", "几")}”的 N 要填 ${what.min}~${what.max}`;
+            }
+            return emptyEffect2(p, "get") ? "至少要得到一样东西" : null;
+        },
+        repeat: {
+            max: REACH_MAX, label: "同一个条件",
+            sameAs: (p) => reachKey(p.what as string, p.n as number),
+            // 按条件在清单里的先后、再按 N 排
+            order: (p) => REACH_WHAT.findIndex((o) => o.value === p.what) * 100 + (p.n as number),
+        },
+    },
+    {
+        kind: "code", key: "buildCompetency", group: "ability",
+        label: "建出某种建筑时，另外拿一块能力板块", from: "混沌法师（DIY）",
+        params: BUILD_COMPETENCY_TYPES.map(([type, name]) => competencyParam(type, `建出${name}时`)),
+        check: (p) => (BUILD_COMPETENCY_TYPES.some(([type]) => p[type] !== "none") ? null : "至少要有一种建筑另拿一块"),
+    },
+    {
+        kind: "code", key: "workshopSlots", group: "ability",
+        label: "规划板上的工坊位：工坊从这几个位置建出去、放回来时得到", from: "魔骑士（DIY）",
+        params: [
+            { key: "slots", label: "哪几个位置（从左往右数）", kind: "multi", min: 1, max: 9 },
+            ...effect2Params("out", "建出去时："),
+            ...effect2Params("back", "放回来时："),
+        ],
+        check: (p) => ((p.slots as number[]).length === 0 ? "至少要选一个位置"
+            : emptyEffect2(p, "out") && emptyEffect2(p, "back") ? "建出去、放回来至少要有一样得到东西" : null),
+    },
 ];
 
 // ---------- 分类（12-10）：派系工坊里按"什么时候生效"分组列能力 ----------
@@ -529,6 +691,7 @@ export const ABILITY_CATEGORIES = [
     { key: "power", label: "建筑能量值" },
     { key: "competency", label: "拿能力板块时" },
     { key: "track", label: "航行、升轨" },
+    { key: "reach", label: "第一次达成时" },
     { key: "action", label: "行动（特殊行动、能量行动、书本行动）" },
     { key: "pass", label: "pass 和轮末" },
 ] as const;
@@ -545,7 +708,9 @@ const ITEM_CATEGORY: Record<string, CategoryKey> = {
     competencyBook: "competency", competencyExtra: "competency",
     trackStep: "track", sailingBonus: "track",
     special: "action", powerAction: "action", powerActionCoins: "action", scienceBonusAction: "action", bookAction: "action",
-    occupiedActions: "action", toolBridge: "action",
+    occupiedActions: "action", toolBridge: "action", specialPick: "action", specialRefill: "action",
+    palaceFrom: "build", buildCompetency: "build", workshopSlots: "build",
+    firstReach: "reach",
     passPerNeutral: "pass", passPer: "pass", scienceBonusLevels: "pass",
 };
 
@@ -561,8 +726,11 @@ export function catalogItem(key: string): CatalogItem | undefined {
 
 // ---------- 开局 ----------
 
-/** 开局变体：只能选一个。null 是没有。前三个引擎自己会处理（写进数值表的 setup）；"palace" 是这个包写的代码（src/bricks/palaceStart.ts，M7-3） */
-export const SETUP_VARIANTS = ["tower", "university", "competency", "palace"] as const;
+/**
+ * 开局变体：只能选一个。null 是没有。前三个引擎自己会处理（写进数值表的 setup）；
+ * "palace" 是这个包写的代码（src/bricks/palaceStart.ts，M7-3）；"lateWorkshop"、"guildSwap" 是开局摆放单（src/bricks/setupPieces.ts，M7-4）
+ */
+export const SETUP_VARIANTS = ["tower", "university", "competency", "palace", "lateWorkshop", "guildSwap"] as const;
 export type SetupVariant = typeof SETUP_VARIANTS[number];
 /** 引擎自己会处理的开局变体 */
 export type EngineSetupVariant = NonNullable<FactionDef["setup"]>;
@@ -572,6 +740,8 @@ export const SETUP_VARIANT_LABEL: Record<SetupVariant, string> = {
     university: "不放工坊，只放一座大学（僧侣）",
     competency: "开局选一块能力板块（发明家）",
     palace: "不放工坊，所有人放完以后放一座宫殿（熔岩族）",
+    lateWorkshop: "少放 1 座工坊，所有人放完以后再放（混沌法师）",
+    guildSwap: "开局的两座工坊里，一座换成行会（哪一圈放行会自己挑；圣禽族）",
 };
 
 /** 开局几项数的上限 */

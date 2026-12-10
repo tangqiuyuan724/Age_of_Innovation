@@ -137,6 +137,24 @@ function Param({ spec, value, onChange }: { spec: ParamSpec; value: ParamValue |
                 </Row>
             );
         }
+        // 多选（M7-4，规划板上的工坊位）：先一排勾选框，第 3 步再画成小方块
+        case "multi": {
+            const picked = Array.isArray(value) ? (value as number[]) : [];
+            const all = Array.from({ length: spec.max - spec.min + 1 }, (_, i) => spec.min + i);
+            return (
+                <Row label={spec.label}>
+                    <div className="ws-nums">
+                        {all.map((n) => (
+                            <label key={n} className="ws-check">
+                                <input type="checkbox" checked={picked.includes(n)}
+                                    onChange={(e) => onChange(e.target.checked ? [...picked, n].sort((x, y) => x - y) : picked.filter((x) => x !== n))} />
+                                <span>{n}</span>
+                            </label>
+                        ))}
+                    </div>
+                </Row>
+            );
+        }
         // 从几个里选一个（M7-3）：下拉框
         case "pick":
             return (
@@ -679,7 +697,7 @@ export function WorkshopPage() {
                                         {here.map(({ ability, index }) => {
                                             const item = catalogItem(ability.item);
                                             return (
-                                                <div key={ability.item} className="ws-ability">
+                                                <div key={`${ability.item}-${index}`} className="ws-ability">
                                                     <header>
                                                         <b>{item?.label ?? `清单里没有的一项：${ability.item}`}</b>
                                                         {item !== undefined && <small className="muted">出自{item.from}</small>}
@@ -765,7 +783,7 @@ export function WorkshopPage() {
                                         ) : <p className="muted ws-hint">没有派系板图，桌面上会用一张写着名字的占位图。</p>}
                                         <h4>能力说明（照数值自动生成，按 4 人局写）</h4>
                                         {preview.lines.length === 0 ? <p className="muted">没有特别的能力：开局和官方的白板一样</p> : (
-                                            <ul className="ws-lines">{preview.lines.map((line) => <li key={line}>{line}</li>)}</ul>
+                                            <ul className="ws-lines">{preview.lines.map((line, i) => <li key={`${i}-${line}`}>{line}</li>)}</ul>
                                         )}
                                     </>
                                 )}

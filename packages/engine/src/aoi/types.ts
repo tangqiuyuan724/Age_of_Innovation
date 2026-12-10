@@ -5,7 +5,7 @@
 // 所有类型都必须能直接 JSON 序列化：不用 class、Map、Set、Date。
 // ============================================================
 
-export const CONTRACT_VERSION = 45; // 27、28 在分支 feat/bot-handicap 上（电脑的开关和强度）；39 在分支 feat/community-factions 上；42 起在分支 feat/diy-pyc 上（DIY@pyc）
+export const CONTRACT_VERSION = 47; // 27、28 在分支 feat/bot-handicap 上（电脑的开关和强度）；39 在分支 feat/community-factions 上；42 起在分支 feat/diy-pyc 上（DIY@pyc）
 
 // ---------- 基础 ----------
 
@@ -677,7 +677,8 @@ export type Decision =
     | (DecisionBase & { kind: "bridge"; neutral?: true })   // 建桥；neutral：建的是白桥（创新板块"老桥"），不占名额
     | (DecisionBase & { kind: "scienceLevels"; levels: number })    // 选科学轨前进
     /** 选能力板块。extra：拿到的这块那一格的学科多前进几级、那种颜色的书多拿几本（宫殿板块 5 的 DIY 版）；平常不写 */
-    | (DecisionBase & { kind: "competency"; options: CompetencyId[]; extra?: { levels: number; books: number } })
+    // extra：宫殿板块 5（DIY 版）这一格多给的学科、书；plain（M7-4）：这一块不拿那一格的学科和书（混沌法师建出学校另拿的那块），写了 extra 也不给
+    | (DecisionBase & { kind: "competency"; options: CompetencyId[]; extra?: { levels: number; books: number }; plain?: true })
     | (DecisionBase & { kind: "palaceTile"; options: PalaceTileId[] })  // 选宫殿板块
     /** 选城市板块。cityId 是地图上哪座城市；-1 表示不在地图上（宫殿板块 11 直接给一个城市板块） */
     | (DecisionBase & { kind: "cityTile"; cityId: number; options: CityTileId[] }) // 选城市板块
@@ -711,7 +712,12 @@ export type RewardPackage = "spades" | "bridges" | "books";
 
 export type DecisionChoice =
     | { kind: "pickSet"; set: SetupSetId }
-    | { kind: "initialWorkshop"; hex: HexId; tower?: boolean } // tower：奥马尔这次放置选放中立塔（占掉一次放置）
+    /**
+     * 开局放置的一次。structure（M7-4）：这次放哪种。"tower" 是奥马尔的中立塔（占掉一次放置）；
+     * 建筑是登记的派系摆放单里还没放的一件（比如圣禽族两圈里哪一圈放行会自己挑）。不写就放摆放单里剩下的第一件（官方派系是工坊）。
+     * tower：老写法，只给老存档读，等于 structure: "tower"
+     */
+    | { kind: "initialWorkshop"; hex: HexId; structure?: StructureType; tower?: boolean }
     | { kind: "leech"; accept: boolean }
     // flight：飞过去（宫殿板块 9）；tunnel：挖隧道（鼹鼠）。
     // use：这一格只用几把免费铲子（朝家园地形改几步，剩下的留给下一格）；toHome：不建工坊，缺的铲子付工具，直接改成家园地形。

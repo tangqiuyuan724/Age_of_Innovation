@@ -40,3 +40,21 @@ export const cityBridges: Brick = (p: Params) => {
         },
     };
 };
+
+/**
+ * 宫殿从别的建筑升（造物师；M7-4 清单 v2 第 6 项）：从填的那种建筑（现在只有学校）升宫殿，行会不能再升宫殿。费用照旧。
+ * 中立建筑不能升（和引擎本来的规矩一样）：引擎 M7-4 起把要升的那一格（hex）告诉口子，这一格是中立的就不让升
+ */
+export const palaceFrom: Brick = (p: Params) => {
+    const from = p.from as string;
+    const name = from === "school" ? "学校" : from;
+    return {
+        lines: [`宫殿从${name}升（行会不能再升宫殿；费用照旧）`],
+        modify: {
+            canUpgrade: (base, { state, hex, from: was, to }) => {
+                if (to !== "palace") return base;
+                return was === from && state.hexes[hex]?.structure?.neutral !== true;
+            },
+        },
+    };
+};
