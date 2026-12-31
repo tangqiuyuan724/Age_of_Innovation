@@ -1,7 +1,7 @@
 // 外置双权重运行时管理器：
 //  - 启动时自动检查本地缓存目录（默认 <repo>/.cache/age-of-innovation-ai，或 AOI_EXTERNAL_AI_DIR）
 //  - 若缺失则自动从公开仓库 Release 下载并校验 SHA-256，保证“启动即用”
-//  - 单例 WASM 内核同时常驻 fast-v14（槽位 0）与 vnext-v3（槽位 1）
+//  - 单例 WASM 内核同时常驻 fast-v14（槽位 0）与 vnext-v4（槽位 1，内部键仍为 vnextV3 以兼容历史存档）
 //  - 单元测试环境（VITEST）默认不触发公网下载，且支持测试注入替身引擎
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -26,26 +26,26 @@ export interface ExternalAssetSpec {
 }
 
 export const EXTERNAL_AI_RELEASE_BASE =
-    "https://github.com/vivi-shiki/age-of-innovation-ai/releases/download/v1.1.0";
+    "https://github.com/vivi-shiki/age-of-innovation-ai/releases/download/v2.0.0";
 
 export const EXTERNAL_AI_ASSETS: Readonly<Record<"wasm" | ExternalAoiAiVariant, ExternalAssetSpec>> = {
     wasm: {
         key: "wasm",
         fileName: "aoi_core.wasm",
         repoSubPath: "sdk/aoi_core.wasm",
-        sha256: "967f69c1f69855b8d144e0bc77cbbd67728a33afd6c293bbddd560b028709d1e",
+        sha256: "daedff54f7db8322508667078769e45034cc6502a1484dd3df79286e3036bdaf",
     },
     fastV14: {
         key: "fastV14",
-        fileName: "fast-v14-iter0150-champion.json",
-        repoSubPath: "models/legacy/fast-v14-iter0150-champion.json",
-        sha256: "06aff0e867107e036bab371ba51c30f6d67791aa2292cf2d1372e30d64c1b458",
+        fileName: "fast-v14-iter0340-champion.json",
+        repoSubPath: "models/legacy/fast-v14-iter0340-champion.json",
+        sha256: "3197fa7847345ebab93eba8ef8bcd99186fa678a4b3b3cb63f11bd8bbfedf42e",
     },
     vnextV3: {
         key: "vnextV3",
-        fileName: "vnext-v3-iter0005-champion.json",
-        repoSubPath: "models/vnext/vnext-v3-iter0005-champion.json",
-        sha256: "eb446c840d3aa99753b3617444abff634f337d934e631ef248cff53b760ab317",
+        fileName: "vnext-v4-r3-iter0015-champion.json",
+        repoSubPath: "models/vnext/vnext-v4-r3-iter0015-champion.json",
+        sha256: "9521183aba549212e7f754e4e7faf8e303eb5f00509e78776011281a5dd9f615",
     },
 };
 
@@ -93,7 +93,7 @@ function sha256Hex(bytes: Uint8Array): string {
 function envPathOverride(key: ExternalAssetSpec["key"]): string | undefined {
     if (key === "wasm") return process.env.AOI_CORE_WASM_PATH;
     if (key === "fastV14") return process.env.AOI_FAST_V14_PATH;
-    return process.env.AOI_VNEXT_V3_PATH;
+    return process.env.AOI_VNEXT_V4_PATH || process.env.AOI_VNEXT_V3_PATH;
 }
 
 export function resolveExistingAssetPath(spec: ExternalAssetSpec): string | null {
@@ -231,7 +231,7 @@ export function getLoadedExternalAoiAi(variant: ExternalAoiAiVariant): {
 
 /** 启动预热：后台确保 WASM 与双权重文件均已下载并校验到本地磁盘缓存；仅在首次对局实际选用对应模型时按需挂载入 WASM 内存，零闲置内存占用 */
 export function warmupExternalAoiAi(
-    variants: readonly ExternalAoiAiVariant[] = ["fastV14"],
+    variants: readonly ExternalAoiAiVariant[] = ["fastV14", "vnextV3"],
     mountImmediately = false,
 ): Promise<void> {
     if (testOverride !== null) return Promise.resolve();

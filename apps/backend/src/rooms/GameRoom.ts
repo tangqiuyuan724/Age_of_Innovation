@@ -72,9 +72,9 @@ const AI_NN_NAME = "NN";
 const AI_NN_BASE_NAME = "NN-Base";
 const AI_NN_EXP_NAME = "NN-Exp";
 const AI_FAST_V14_NAME = "fast-v14";
-const AI_VNEXT_V3_NAME = "vnext-v3";
-/** 电脑自己起的名字（"电脑 N""AI N""AI+ N""NN N""NN-Base N""NN-Exp N""fast-v14 N""vnext-v3 N"）：换种类时跟着换名字 */
-const DEFAULT_BOT_NAME = /^(电脑|AI\+|AI|NN-Base|NN-Exp|NN|fast-v14|vnext-v3) \d+$/;
+const AI_VNEXT_V3_NAME = "vnext-v4";
+/** 电脑自己起的名字（"电脑 N""AI N""AI+ N""NN N""NN-Base N""NN-Exp N""fast-v14 N""vnext-v4 N"）：换种类时跟着换名字 */
+const DEFAULT_BOT_NAME = /^(电脑|AI\+|AI|NN-Base|NN-Exp|NN|fast-v14|vnext-v[34]) \d+$/;
 
 /** 电脑的种类：随机电脑、AI 电脑（M9-3）、AI+（M9-7）、NN（AoI-Value 融合）、NN-Base（λ=1 纯 AoI-Value）、NN-Exp（全图 Hex-GNN）、fast-v14、vnext-v3（实验） */
 type BotKind = "random" | "ai" | "plus" | "nn" | "nnBase" | "nnExp" | "fastV14" | "vnextV3";
@@ -2335,7 +2335,7 @@ export class GameRoom extends Room<{ state: RoomMeta }> {
         const bot = this.state.players.get(botKey)!;
         const kind = kindOf(bot);
         const label =
-            kind === "vnextV3" ? "vnext-v3" :
+            kind === "vnextV3" ? "vnext-v4" :
             kind === "fastV14" ? "fast-v14" :
             kind === "nnExp" ? "NN-Exp" :
             kind === "nnBase" ? "NN-Base" :
@@ -2377,7 +2377,7 @@ export class GameRoom extends Room<{ state: RoomMeta }> {
             }
         }
         if (kind === "fastV14" || kind === "vnextV3") {
-            const label = kind === "fastV14" ? "fast-v14" : "vnext-v3";
+            const label = kind === "fastV14" ? "fast-v14" : "vnext-v4";
             try {
                 const pub = toPublicState(game);
                 // 回退直接走主进程已常驻的轻量 NN-Base，确保主进程自身永远不会挂载 70MB 外置 WASM 权重
@@ -2395,11 +2395,11 @@ export class GameRoom extends Room<{ state: RoomMeta }> {
         return this.aiMove(game, seat, moves, kind);
     }
 
-    /** 电脑 / 自动替我走（随机 / AI / AI+ / NN / NN-Base / NN-Exp / fast-v14 / vnext-v3）挑一步。看到的是公开局面，和真人一样。想得太久打一条日志；出错了退回随机挑 */
+    /** 电脑 / 自动替我走（随机 / AI / AI+ / NN / NN-Base / NN-Exp / fast-v14 / vnext-v4）挑一步。看到的是公开局面，和真人一样。想得太久打一条日志；出错了退回随机挑 */
     private aiMove(game: GameState, seat: Seat, moves: Move[], kind: BotKind = "ai"): Move {
         const start = Date.now();
         const label =
-            kind === "vnextV3" ? "vnext-v3" :
+            kind === "vnextV3" ? "vnext-v4" :
             kind === "fastV14" ? "fast-v14" :
             kind === "nnExp" ? "NN-Exp" :
             kind === "nnBase" ? "NN-Base" :

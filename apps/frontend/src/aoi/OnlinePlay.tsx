@@ -23,7 +23,7 @@ const AUTO_AI_OPTIONS: { id: BotKind; name: string; short: string; disabled?: bo
     { id: "nnBase", name: "NN-Base", short: "NN-Base" },
     { id: "nnExp", name: "NN-Exp", short: "NN-Exp" },
     { id: "fastV14", name: "fast-v14", short: "fast-v14" },
-    { id: "vnextV3", name: "vnext-v3（正在优化中）", short: "vnext-v3", disabled: true, title: "vnext-v3 实验性架构正在优化中，暂未开放选择" },
+    { id: "vnextV3", name: "vnext-v4", short: "vnext-v4" },
 ];
 
 export function OnlinePlay() {

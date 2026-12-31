@@ -56,17 +56,17 @@ const ASSETS = {
     wasm: {
         fileName: "aoi_core.wasm",
         repoSubPath: "sdk/aoi_core.wasm",
-        sha256: "967f69c1f69855b8d144e0bc77cbbd67728a33afd6c293bbddd560b028709d1e",
+        sha256: "daedff54f7db8322508667078769e45034cc6502a1484dd3df79286e3036bdaf",
     },
     fastV14: {
-        fileName: "fast-v14-iter0150-champion.json",
-        repoSubPath: "models/legacy/fast-v14-iter0150-champion.json",
-        sha256: "06aff0e867107e036bab371ba51c30f6d67791aa2292cf2d1372e30d64c1b458",
+        fileName: "fast-v14-iter0340-champion.json",
+        repoSubPath: "models/legacy/fast-v14-iter0340-champion.json",
+        sha256: "3197fa7847345ebab93eba8ef8bcd99186fa678a4b3b3cb63f11bd8bbfedf42e",
     },
     vnextV3: {
-        fileName: "vnext-v3-iter0005-champion.json",
-        repoSubPath: "models/vnext/vnext-v3-iter0005-champion.json",
-        sha256: "eb446c840d3aa99753b3617444abff634f337d934e631ef248cff53b760ab317",
+        fileName: "vnext-v4-r3-iter0015-champion.json",
+        repoSubPath: "models/vnext/vnext-v4-r3-iter0015-champion.json",
+        sha256: "9521183aba549212e7f754e4e7faf8e303eb5f00509e78776011281a5dd9f615",
     },
 };
 
@@ -199,17 +199,37 @@ function unpack(bytes) {
 }
 
 const maxWasmMemBytes = (() => {
-    const mb = Number(process.env.AOI_WASM_MAX_MEM_MB);
-    const capped = Number.isFinite(mb) && mb >= 96 ? mb : 192;
-    return Math.round(capped * 1024 * 1024);
+    const raw = process.env.AOI_WASM_MAX_MEM_MB;
+    if (raw !== undefined && raw.trim() !== "") {
+        const mb = Number(raw);
+        if (Number.isFinite(mb) && mb === 0) return 0;
+        if (Number.isFinite(mb) && mb >= 96) return Math.round(mb * 1024 * 1024);
+    }
+    return 192 * 1024 * 1024;
 })();
+
+const minHeadroomBytes = (() => {
+    const raw = process.env.AOI_WASM_MIN_HEADROOM_MB;
+    if (raw !== undefined && raw.trim() !== "") {
+        const mb = Number(raw);
+        if (Number.isFinite(mb) && mb >= 0) return Math.round(mb * 1024 * 1024);
+    }
+    return 64 * 1024 * 1024;
+})();
+
+function resolveVnextGamma(playerCount) {
+    if (typeof playerCount !== "number" || !Number.isFinite(playerCount) || playerCount <= 2) return 1.0;
+    if (playerCount === 3) return 0.5;
+    if (playerCount === 4) return 0.32;
+    return 0.25;
+}
 
 function resolveAssetPath(key) {
     const spec = ASSETS[key];
     const explicit =
         key === "wasm" ? process.env.AOI_CORE_WASM_PATH :
         key === "fastV14" ? process.env.AOI_FAST_V14_PATH :
-        process.env.AOI_VNEXT_V3_PATH;
+        (process.env.AOI_VNEXT_V4_PATH || process.env.AOI_VNEXT_V3_PATH);
     const searchDirs = [
         ...(process.env.AOI_EXTERNAL_AI_DIR ? [path.resolve(process.env.AOI_EXTERNAL_AI_DIR)] : []),
         DEFAULT_CACHE_DIR,
@@ -244,6 +264,8 @@ function readAssetBytes(key) {
 let wasmModule = null;
 let abi = null;
 let nextSlot = 0;
+let wasmResets = 0;
+let postLoadBaselineBytes = 0;
 const slots = [undefined, undefined];
 const handles = {};
 
@@ -260,6 +282,7 @@ function ensureAbi() {
         slots[0] = undefined;
         slots[1] = undefined;
         nextSlot = 0;
+        postLoadBaselineBytes = 0;
     }
     return abi;
 }
@@ -268,10 +291,24 @@ function resetAbi() {
     slots[0] = undefined;
     slots[1] = undefined;
     nextSlot = 0;
+    postLoadBaselineBytes = 0;
     abi = wasmModule ? new WebAssembly.Instance(wasmModule).exports : null;
+    wasmResets += 1;
 }
 
-function callKernel(name, ...args) {
+function maybeReclaimMemory(cur) {
+    if (maxWasmMemBytes <= 0) return;
+    // 以“模型装载后基线 + 64 MiB 余量”兜底，防止双模型驻留时抖动重建；真正膨胀越线时才安全重建释放线性内存
+    const effectiveLimit =
+        minHeadroomBytes > 0
+            ? Math.max(maxWasmMemBytes, postLoadBaselineBytes + minHeadroomBytes)
+            : maxWasmMemBytes;
+    if (cur.memory.buffer.byteLength > effectiveLimit) {
+        resetAbi();
+    }
+}
+
+function callKernelRaw(skipReclaim, name, ...args) {
     const cur = ensureAbi();
     const bytes = pack([name, args]);
     let result;
@@ -281,24 +318,30 @@ function callKernel(name, ...args) {
         const size = cur.execute();
         if (!size) throw new Error("Invalid kernel packet");
         result = unpack(new Uint8Array(cur.memory.buffer, cur.output(), size));
-        if (name !== "modelMeta" && cur.memory.buffer.byteLength > maxWasmMemBytes) {
-            resetAbi();
-        }
     } catch (err) {
         resetAbi();
         throw err;
     }
+    if (!skipReclaim) maybeReclaimMemory(cur);
     if (!Array.isArray(result) || result[0] !== null) {
         throw new Error(String(Array.isArray(result) ? result[0] : "invalid response"));
     }
     return result[1];
 }
 
+function callKernel(name, ...args) {
+    return callKernelRaw(false, name, ...args);
+}
+
 function loadRawIntoSlot(slot, bytes) {
     const cur = ensureAbi();
     const ptr = cur.reserve(bytes.length);
     new Uint8Array(cur.memory.buffer, ptr, bytes.length).set(bytes);
-    return Boolean(cur.load_model(slot));
+    const ok = Boolean(cur.load_model(slot));
+    if (ok) {
+        postLoadBaselineBytes = Math.max(postLoadBaselineBytes, cur.memory.buffer.byteLength);
+    }
+    return ok;
 }
 
 function ensureModelSlot(variant) {
@@ -315,7 +358,7 @@ function ensureModelSlot(variant) {
         throw new Error(`load_failed:${variant}`);
     }
     if (!h) {
-        const meta = callKernel("modelMeta", slot);
+        const meta = callKernelRaw(true, "modelMeta", slot);
         if (!meta) {
             slots[slot] = undefined;
             throw new Error(`meta_failed:${variant}`);
@@ -330,9 +373,11 @@ function ensureModelSlot(variant) {
 function chooseMove(variant, state47, sims, paretoK) {
     const { slot, meta } = ensureModelSlot(variant);
     if (meta.kind === "vnext") {
+        const gamma = resolveVnextGamma(state47?.options?.playerCount);
         const raw = callKernel("vnextSearch", slot, state47, {
             temperature: 0,
             rngSeed: 0,
+            gamma,
             paretoK: paretoK ?? 2,
         });
         return raw.execSeq?.[0];
@@ -368,7 +413,7 @@ rl.on("line", (line) => {
         const elapsedMs = Math.round((performance.now() - t0) * 10) / 10;
         const rssMb = Math.round((process.memoryUsage().rss / 1048576) * 10) / 10;
         const wasmMb = abi ? Math.round((abi.memory.buffer.byteLength / 1048576) * 10) / 10 : 0;
-        process.stdout.write(JSON.stringify({ reqId: msg.reqId, ok: true, move, elapsedMs, rssMb, wasmMb }) + "\n");
+        process.stdout.write(JSON.stringify({ reqId: msg.reqId, ok: true, move, elapsedMs, rssMb, wasmMb, wasmResets }) + "\n");
     } catch (err) {
         const elapsedMs = Math.round((performance.now() - t0) * 10) / 10;
         process.stdout.write(

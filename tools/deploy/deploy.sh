@@ -31,16 +31,17 @@ if ! remote "[ -d $AOI_ROOT/shared/game-assets ]"; then
 fi
 echo "有"
 
-# 首次部署时若服务器上还没有外置 fast-v14 WASM 权重，则从本机缓存（或 GitHub Actions runner 现拉校验）同步一份到 $AOI_ROOT/shared/external-ai
+# 首次部署或外置权重升级（v2.0.0）时，若服务器上缺少最新版 WASM / fast-v14 / vnext-v4 权重，则从本机缓存（或 GitHub Actions runner 现拉校验）同步到 $AOI_ROOT/shared/external-ai
 # 跨版本共用，避免国内服务器每次冷启去连 GitHub Release
-if ! remote "[ -f $AOI_ROOT/shared/external-ai/aoi_core.wasm ] && [ -f $AOI_ROOT/shared/external-ai/fast-v14-iter0150-champion.json ]"; then
-    if [ ! -f .cache/age-of-innovation-ai/aoi_core.wasm ] || [ ! -f .cache/age-of-innovation-ai/fast-v14-iter0150-champion.json ]; then
-        step "拉取外置 fast-v14 WASM 与权重到本地缓存（用于同步给服务器）"
-        npx tsx -e 'import { warmupExternalAoiAi } from "./packages/bot/src/externalAoiAi/runtime.ts"; warmupExternalAoiAi(["fastV14"]).then(() => process.exit(0)).catch((e) => { console.warn("[deploy] 预拉 fast-v14 失败（将跳过预同步）：", e); process.exit(0); });' || true
-    fi
-    if [ -f .cache/age-of-innovation-ai/aoi_core.wasm ] && [ -f .cache/age-of-innovation-ai/fast-v14-iter0150-champion.json ]; then
-        step "首次同步外置 fast-v14 WASM 权重 → $AOI_ROOT/shared/external-ai"
-        COPYFILE_DISABLE=1 tar -cz -C .cache/age-of-innovation-ai aoi_core.wasm fast-v14-iter0150-champion.json \
+WASM_SHA256="daedff54f7db8322508667078769e45034cc6502a1484dd3df79286e3036bdaf"
+FAST_FILE="fast-v14-iter0340-champion.json"
+VNEXT_FILE="vnext-v4-r3-iter0015-champion.json"
+if ! remote "[ -f $AOI_ROOT/shared/external-ai/aoi_core.wasm ] && sha256sum $AOI_ROOT/shared/external-ai/aoi_core.wasm | grep -q '^${WASM_SHA256} ' && [ -f $AOI_ROOT/shared/external-ai/$FAST_FILE ] && [ -f $AOI_ROOT/shared/external-ai/$VNEXT_FILE ]"; then
+    step "校验/拉取外置 v2.0.0 WASM 与双权重（fast-v14 / vnext-v4）到本地缓存（用于同步给服务器）"
+    npx tsx -e 'import { warmupExternalAoiAi } from "./packages/bot/src/externalAoiAi/runtime.ts"; warmupExternalAoiAi(["fastV14", "vnextV3"]).then(() => process.exit(0)).catch((e) => { console.warn("[deploy] 预拉外置权重失败（将跳过预同步）：", e); process.exit(0); });' || true
+    if [ -f .cache/age-of-innovation-ai/aoi_core.wasm ] && [ -f ".cache/age-of-innovation-ai/$FAST_FILE" ] && [ -f ".cache/age-of-innovation-ai/$VNEXT_FILE" ]; then
+        step "同步外置 v2.0.0 WASM 与双权重 → $AOI_ROOT/shared/external-ai"
+        COPYFILE_DISABLE=1 tar -cz -C .cache/age-of-innovation-ai aoi_core.wasm "$FAST_FILE" "$VNEXT_FILE" \
             | remote "set -e
                 mkdir -p $AOI_ROOT/shared/external-ai
                 tar -xz --no-same-owner --warning=no-unknown-keyword -C $AOI_ROOT/shared/external-ai

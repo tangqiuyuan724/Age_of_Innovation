@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { createGame, getLegalMoves, toPublicState, validateMove, type GameState, type Move, type Seat } from "@aoi/engine/aoi";
 import {
+    EXTERNAL_AI_ASSETS,
+    EXTERNAL_AI_RELEASE_BASE,
     createExternalAoiAiPlayer,
     isSupportedByExternalAoiAi,
     playerByName,
+    resolveVnextGamma,
     setExternalAoiAiForTest,
     type ExternalWasmAiEngine,
     type WasmResidentModel,
@@ -31,9 +34,9 @@ const STUB_VNEXT_HANDLE: WasmResidentModel = {
     __aoiWasmModel: true,
     slot: 1,
     kind: "vnext",
-    arch: "vnext-v3",
-    version: "vnext-0005",
-    stateDim: 380,
+    arch: "vnext-v4",
+    version: "vnext-0015",
+    stateDim: 428,
     actionDim: 0,
     hiddenDim: 0,
     attnDim: 0,
@@ -45,7 +48,22 @@ afterEach(() => {
     setExternalAoiAiForTest(null);
 });
 
-describe("externalAoiAi middleware (fast-v14 & vnext-v3)", () => {
+describe("externalAoiAi middleware (fast-v14 & vnext-v4)", () => {
+    it("pins v2.0.0 release assets and resolves vNext gamma by player count", () => {
+        expect(EXTERNAL_AI_RELEASE_BASE).toMatch(/\/v2\.0\.0$/);
+        expect(EXTERNAL_AI_ASSETS.wasm.sha256).toBe("daedff54f7db8322508667078769e45034cc6502a1484dd3df79286e3036bdaf");
+        expect(EXTERNAL_AI_ASSETS.fastV14.fileName).toBe("fast-v14-iter0340-champion.json");
+        expect(EXTERNAL_AI_ASSETS.fastV14.sha256).toBe("3197fa7847345ebab93eba8ef8bcd99186fa678a4b3b3cb63f11bd8bbfedf42e");
+        expect(EXTERNAL_AI_ASSETS.vnextV3.fileName).toBe("vnext-v4-r3-iter0015-champion.json");
+        expect(EXTERNAL_AI_ASSETS.vnextV3.sha256).toBe("9521183aba549212e7f754e4e7faf8e303eb5f00509e78776011281a5dd9f615");
+
+        expect(resolveVnextGamma(2)).toBe(1.0);
+        expect(resolveVnextGamma(3)).toBe(0.5);
+        expect(resolveVnextGamma(4)).toBe(0.32);
+        expect(resolveVnextGamma(5)).toBe(0.25);
+        expect(resolveVnextGamma(undefined)).toBe(1.0);
+    });
+
     it("registers fastV14 and vnextV3 in PLAYERS registry", () => {
         expect(playerByName("fastV14")?.placesOwnSetup).toBe(true);
         expect(playerByName("vnextV3")?.placesOwnSetup).toBe(true);
@@ -155,7 +173,7 @@ describe("externalAoiAi middleware (fast-v14 & vnext-v3)", () => {
         expect(validateMove(state, seat, mvVnext)).toBeNull();
         expect(seenCalls).toEqual([
             { arch: "fast-v14", contractVersion: 47 },
-            { arch: "vnext-v3", contractVersion: 47 },
+            { arch: "vnext-v4", contractVersion: 47 },
         ]);
         expect(fallbackHits).toBe(0);
 

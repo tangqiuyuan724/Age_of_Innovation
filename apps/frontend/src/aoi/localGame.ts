@@ -40,7 +40,7 @@ export const LOCAL_AI_OPTIONS: { id: LocalAiKind; name: string; short: string; d
     { id: "nnBase", name: "NN-Base", short: "NN-Base" },
     { id: "nnExp", name: "NN-Exp", short: "NN-Exp" },
     { id: "fastV14", name: "fast-v14", short: "fast-v14" },
-    { id: "vnextV3", name: "vnext-v3（正在优化中）", short: "vnext-v3", disabled: true, title: "vnext-v3 实验性架构正在优化中，暂未开放选择" },
+    { id: "vnextV3", name: "vnext-v4", short: "vnext-v4" },
 ];
 
 /** 自动替我走到哪里停：走一步 / 走到下一轮 / 走到游戏结束 */
@@ -79,7 +79,7 @@ function savedSpeed(): AutoSpeed {
 function savedAi(): LocalAiKind {
     try {
         const v = localStorage.getItem(AI_KEY);
-        return v === "random" || v === "plus" || v === "nnBase" || v === "nnExp" || v === "fastV14" ? v : "plus";
+        return v === "random" || v === "plus" || v === "nnBase" || v === "nnExp" || v === "fastV14" || v === "vnextV3" ? v : "plus";
     } catch {
         return "plus";
     }

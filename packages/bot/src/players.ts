@@ -276,11 +276,11 @@ export const SERVER_AI_NN_BASE: Player = withAutoShipsPatch(nnBaseV1, nnBaseShip
 /** 线上房间里的 NN-Exp（《过去与未来》扩展残差网络；船扩局自动安全切到船扩补丁版） */
 export const SERVER_AI_NN_EXP: Player = withAutoShipsPatch(nnExpV1, nnBaseShipsV1);
 
-/** 外置双权重之一：fast-v14（AI-35 Iter 0150，策略+价值宏动作网络 + MaxN-PUCT 树搜索） */
+/** 外置双权重之一：fast-v14（Iter 0340，策略+价值宏动作网络 + MaxN-PUCT 树搜索） */
 export const fastV14V1: Player = createExternalAoiAiPlayer({
     variant: "fastV14",
     name: "fastV14",
-    description: "fast-v14：外置纯神经宏动作策略+价值网络与 MaxN-PUCT 搜索（基础强于 AI+，扩展「过去与未来」强于 AI+ 与 NN-Base；不支持的变体自动回退 NN-Base）",
+    description: "fast-v14（Iter 0340）：外置纯神经宏动作策略+价值网络与 MaxN-PUCT 搜索（不支持的变体自动回退 NN-Base）",
     fallback: SERVER_AI_NN_BASE,
 });
 
@@ -289,32 +289,32 @@ export function fastV14Bp(table: BpTable): Player {
     return createExternalAoiAiPlayer({
         variant: "fastV14",
         name: "fastV14Bp",
-        description: "fast-v14：外置纯神经宏动作策略+价值网络与 MaxN-PUCT 搜索（不支持的变体自动回退 NN-Base）",
+        description: "fast-v14（Iter 0340）：外置纯神经宏动作策略+价值网络与 MaxN-PUCT 搜索（不支持的变体自动回退 NN-Base）",
         fallback: withAutoShipsPatch(nnBaseBp(table), nnBaseShipsBp(table)),
     });
 }
 
-/** 外置双权重之二：vnext-v3（AI-37 Iter 0005，实验性语义张量 Afterstate TD(λ) 价值集成架构） */
+/** 外置双权重之二：vnext-v4（R3 Iter 0015，新一代语义集合编码 Afterstate TD(λ) 价值集成架构；内部键仍沿用 vnextV3 兼容存档） */
 export const vnextV3V1: Player = createExternalAoiAiPlayer({
     variant: "vnextV3",
     name: "vnextV3",
-    description: "vnext-v3（实验性架构）：外置变长语义集合编码 Afterstate TD(λ) 价值网络（不支持的变体自动回退 NN-Base）",
+    description: "vnext-v4（R3 Iter 0015）：外置新一代变长语义集合编码 Afterstate 价值集成架构（不支持的变体自动回退 NN-Base）",
     fallback: SERVER_AI_NN_BASE,
 });
 
-/** 带 BP 兜底表的 vnext-v3 */
+/** 带 BP 兜底表的 vnext-v4 */
 export function vnextV3Bp(table: BpTable): Player {
     return createExternalAoiAiPlayer({
         variant: "vnextV3",
         name: "vnextV3Bp",
-        description: "vnext-v3（实验性架构）：外置变长语义集合编码 Afterstate TD(λ) 价值网络（不支持的变体自动回退 NN-Base）",
+        description: "vnext-v4（R3 Iter 0015）：外置新一代变长语义集合编码 Afterstate 价值集成架构（不支持的变体自动回退 NN-Base）",
         fallback: withAutoShipsPatch(nnBaseBp(table), nnBaseShipsBp(table)),
     });
 }
 
 /** 线上房间里的 fast-v14 用哪一个 */
 export const SERVER_AI_FAST_V14: Player = fastV14V1;
-/** 线上房间里的 vnext-v3（实验）用哪一个 */
+/** 线上房间里的 vnext-v4 用哪一个（内部键沿用 vnextV3） */
 export const SERVER_AI_VNEXT_V3: Player = vnextV3V1;
 
 /** 线上房间里的 AI 电脑：有 BP 数据就开局按 BP 选，没有就随机选（M9-4）。M9-6 起换成看完整个回合的 */
