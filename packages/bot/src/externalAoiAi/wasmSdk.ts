@@ -141,8 +141,25 @@ export interface ExternalChooseMoveResult {
 
 export interface ExternalWasmAiEngine {
     readonly model: WasmResidentModel | null;
+    memoryBytes?: () => number;
+    resetCount?: () => number;
     loadModel(bytes: Uint8Array, reload?: () => Uint8Array): WasmResidentModel;
     chooseMove(state47: Record<string, unknown>, opts?: ExternalChooseMoveOptions): ExternalChooseMoveResult;
+}
+
+export interface InstantiateExternalAoiAiOptions {
+    /** Soft upper bound for WASM linear memory in bytes; triggers safe instance reset after call returns. Set 0 to disable. */
+    maxMemoryBytes?: number;
+    /** Minimum headroom above post-model-load baseline bytes to prevent reset thrashing (default 64 MiB). */
+    minHeadroomBytes?: number;
+}
+
+/** Default relative-score opponent weight (gamma) for vNext search by player count. */
+export function resolveVnextGamma(playerCount?: number): number {
+    if (typeof playerCount !== "number" || !Number.isFinite(playerCount) || playerCount <= 2) return 1.0;
+    if (playerCount === 3) return 0.5;
+    if (playerCount === 4) return 0.32;
+    return 0.25;
 }
 
 interface RawKernelAbi {
@@ -308,24 +325,68 @@ const PUCT_ARCHES = new Set([
 ]);
 
 const DEFAULT_MAX_WASM_MEM_BYTES = (() => {
-    const mb = Number(process.env.AOI_WASM_MAX_MEM_MB);
-    const cappedMb = Number.isFinite(mb) && mb >= 96 ? mb : 256;
-    return Math.round(cappedMb * 1024 * 1024);
+    const raw = process.env.AOI_WASM_MAX_MEM_MB;
+    if (raw !== undefined && raw.trim() !== "") {
+        const mb = Number(raw);
+        if (Number.isFinite(mb) && mb === 0) return 0;
+        if (Number.isFinite(mb) && mb >= 96) return Math.round(mb * 1024 * 1024);
+    }
+    return 256 * 1024 * 1024;
 })();
+const DEFAULT_MIN_HEADROOM_BYTES = 64 * 1024 * 1024;
 
-export function instantiateExternalAoiAiSync(wasmBytes: Uint8Array, maxMemoryBytes = DEFAULT_MAX_WASM_MEM_BYTES): ExternalWasmAiEngine {
+export function instantiateExternalAoiAiSync(
+    wasmBytes: Uint8Array,
+    optionsOrMaxMemoryBytes?: number | InstantiateExternalAoiAiOptions,
+): ExternalWasmAiEngine {
     const module = new WebAssembly.Module(wasmBytes as unknown as BufferSource);
     if (WebAssembly.Module.imports(module).length > 0) {
         throw new Error("Unexpected WASM host imports in aoi_core.wasm");
     }
+    const opts: InstantiateExternalAoiAiOptions =
+        typeof optionsOrMaxMemoryBytes === "number"
+            ? { maxMemoryBytes: optionsOrMaxMemoryBytes }
+            : (optionsOrMaxMemoryBytes ?? {});
+    const maxMemoryBytes =
+        opts.maxMemoryBytes === undefined ? DEFAULT_MAX_WASM_MEM_BYTES : Math.max(0, opts.maxMemoryBytes);
+    const minHeadroomBytes =
+        opts.minHeadroomBytes === undefined ? DEFAULT_MIN_HEADROOM_BYTES : Math.max(0, opts.minHeadroomBytes);
+
     const instantiate = () => new WebAssembly.Instance(module).exports as unknown as RawKernelAbi;
     let abi = instantiate();
     const slots: Array<{ ref: WasmResidentModel } | undefined> = [undefined, undefined];
     const reloaders = new WeakMap<WasmResidentModel, () => Uint8Array>();
     let nextSlot = 0;
+    let resets = 0;
+    let postLoadBaselineBytes = 0;
     let activeModel: WasmResidentModel | null = null;
 
-    function call<T>(name: string, ...args: unknown[]): T {
+    function canAutoReset(): boolean {
+        return slots.every((s) => !s || reloaders.has(s.ref));
+    }
+
+    function resetInstance(): void {
+        slots[0] = undefined;
+        slots[1] = undefined;
+        nextSlot = 0;
+        postLoadBaselineBytes = 0;
+        abi = instantiate();
+        resets += 1;
+    }
+
+    function maybeReclaimMemory(): void {
+        if (maxMemoryBytes <= 0) return;
+        // 以“模型装载后基线 + 64 MiB 余量”兜底，避免稳态推理反复触发无意义重建；超限时在解包完成后安全重建归还线性内存
+        const effectiveLimit =
+            minHeadroomBytes > 0
+                ? Math.max(maxMemoryBytes, postLoadBaselineBytes + minHeadroomBytes)
+                : maxMemoryBytes;
+        if (abi.memory.buffer.byteLength > effectiveLimit && canAutoReset()) {
+            resetInstance();
+        }
+    }
+
+    function callRaw<T>(skipReclaim: boolean, name: string, ...args: unknown[]): T {
         const bytes = pack([name, args]);
         let result: unknown;
         try {
@@ -334,30 +395,29 @@ export function instantiateExternalAoiAiSync(wasmBytes: Uint8Array, maxMemoryByt
             const size = abi.execute();
             if (!size) throw new Error("Invalid kernel packet");
             result = unpack(new Uint8Array(abi.memory.buffer, abi.output(), size));
-            if (name !== "modelMeta" && abi.memory.buffer.byteLength > maxMemoryBytes) {
-                // WebAssembly 线性内存只增不减；超过阈值时在解包完成后立刻重建轻量实例（<1ms），防止长期运行撑爆小内存服务器
-                slots[0] = undefined;
-                slots[1] = undefined;
-                nextSlot = 0;
-                abi = instantiate();
-            }
         } catch (error) {
-            slots[0] = undefined;
-            slots[1] = undefined;
-            nextSlot = 0;
-            abi = instantiate();
+            resetInstance();
             throw error;
         }
+        if (!skipReclaim) maybeReclaimMemory();
         if (!Array.isArray(result) || result[0] !== null) {
             throw new Error(String(Array.isArray(result) ? result[0] : "invalid response"));
         }
         return result[1] as T;
     }
 
+    function call<T>(name: string, ...args: unknown[]): T {
+        return callRaw<T>(false, name, ...args);
+    }
+
     function loadRawIntoSlot(slot: number, bytes: Uint8Array): boolean {
         const ptr = abi.reserve(bytes.length);
         new Uint8Array(abi.memory.buffer, ptr, bytes.length).set(bytes);
-        return Boolean(abi.load_model(slot));
+        const ok = Boolean(abi.load_model(slot));
+        if (ok) {
+            postLoadBaselineBytes = Math.max(postLoadBaselineBytes, abi.memory.buffer.byteLength);
+        }
+        return ok;
     }
 
     function loadModel(bytes: Uint8Array, reload?: () => Uint8Array): WasmResidentModel {
@@ -367,7 +427,7 @@ export function instantiateExternalAoiAiSync(wasmBytes: Uint8Array, maxMemoryByt
             slots[slot] = undefined;
             throw new Error("Failed to load external neural weights into WASM slot");
         }
-        const meta = call<Omit<WasmResidentModel, "__aoiWasmModel" | "slot"> | null>("modelMeta", slot);
+        const meta = callRaw<Omit<WasmResidentModel, "__aoiWasmModel" | "slot"> | null>(true, "modelMeta", slot);
         if (!meta) {
             slots[slot] = undefined;
             throw new Error("Failed to read loaded model metadata");
@@ -401,6 +461,8 @@ export function instantiateExternalAoiAiSync(wasmBytes: Uint8Array, maxMemoryByt
         if (!target) throw new Error("No external AI model loaded");
         const slot = modelSlot(target);
         if (target.kind === "vnext") {
+            const playerCount = (state47.options as { playerCount?: number } | undefined)?.playerCount;
+            const gamma = opts.gamma ?? resolveVnextGamma(playerCount);
             const raw = call<{
                 seat: number;
                 execSeq: unknown[];
@@ -408,9 +470,9 @@ export function instantiateExternalAoiAiSync(wasmBytes: Uint8Array, maxMemoryByt
             }>("vnextSearch", slot, state47, {
                 temperature: opts.temperature ?? 0,
                 rngSeed: opts.rngSeed ?? 0,
+                gamma,
                 ...(opts.paretoK !== undefined ? { paretoK: opts.paretoK } : {}),
                 ...(opts.leechThreshold !== undefined ? { leechThreshold: opts.leechThreshold } : {}),
-                ...(opts.gamma !== undefined ? { gamma: opts.gamma } : {}),
             });
             return {
                 kind: "vnext",
@@ -447,6 +509,8 @@ export function instantiateExternalAoiAiSync(wasmBytes: Uint8Array, maxMemoryByt
         get model() {
             return activeModel;
         },
+        memoryBytes: () => abi.memory.buffer.byteLength,
+        resetCount: () => resets,
         loadModel,
         chooseMove,
     };

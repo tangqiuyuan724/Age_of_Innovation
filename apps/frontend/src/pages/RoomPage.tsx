@@ -39,16 +39,16 @@ const AI_BOT_TEXT = "AI 电脑：开局按 BP 模拟器的统计挑胜率高的�
 const AI_PLUS_TEXT = "AI+：和 AI 电脑一样想（开局 BP 选组 + PlacementNet 自动摆初始工坊），只是“每样东西值几分”是让电脑自己和自己打了两万多局调出来的，比 AI 电脑强（2 人局平均多 18 分、4 人局多 13 分左右）";
 const AI_NN_BASE_TEXT = "NN-Base（baseLambda = 1 原味基线）：回合行动与子决策 100% 由 @一千 的 AoI-Value 价值网络直接打分（不融合 AI+、不改编码特征），开局轮抽与初始工坊摆放由神经网络自主完成（无需房主代摆）；支持 2～5 人局（大/小地图均支持），非商用";
 const AI_NN_EXP_TEXT = "NN-Exp（全图 Hex-GNN V2 · Gumbel-64 跨轮搜索）：在冻结 AoI-Value 底座上叠加 138 万参数 81 格全图图神经网络 + 4 人交叉注意力与跨轮次 Gumbel-64 MCTS；基础地图 2～4 人局支持全开关双轨接入（官方/自选派系走原生 G64，DIY 走近似 G64 + 专属动作 PK，船扩/拆城/民间派系走 TS 真实展开 + HexGNN-V2 批量估值）";
-const AI_FAST_V14_TEXT = "fast-v14（外置双权重主力）：纯神经宏动作策略+价值网络 + MaxN-PUCT 树搜索（独立异步 WASM 子进程），支持 2～5 人与大/小地图；基础局强于 AI+、弱于 NN-Base 与 NN-Exp，官方扩展「过去与未来」大幅强于 AI+、略高于 NN-Base、弱于 NN-Exp；遇到船扩 / DIY / 民间派系自动回退 NN-Base";
-const AI_VNEXT_V3_TEXT = "vnext-v3（正在优化中，暂未开放选择）：外置变长语义集合编码 Afterstate TD(λ) 价值集成实验性架构，正在优化推理耗时与表现";
-/** 电脑的种类：随机电脑、AI+（M9-7）、NN-Base（AoI-Value 纯原味）、NN-Exp（全图 Hex-GNN）、fast-v14、vnext-v3（优化中） */
+const AI_FAST_V14_TEXT = "fast-v14（外置旧架构最新 Iter 0340）：纯神经宏动作策略+价值网络 + MaxN-PUCT 树搜索（独立异步 WASM 子进程），支持 2～5 人与大/小地图；遇到船扩 / DIY / 民间派系自动回退 NN-Base";
+const AI_VNEXT_V3_TEXT = "vnext-v4（外置新架构最新 Day 2 Iter 0015）：变长语义集合编码 Afterstate 价值集成架构（独立异步 WASM 子进程，已修复线性内存膨胀并大幅提速），支持 2～5 人基础与官方扩展「过去与未来」；遇到船扩 / DIY / 民间派系 / 自定义地图自动回退 NN-Base";
+/** 电脑的种类：随机电脑、AI+（M9-7）、NN-Base（AoI-Value 纯原味）、NN-Exp（全图 Hex-GNN）、fast-v14、vnext-v4 */
 const BOT_KINDS: { id: BotKind; name: string; tag: string; text: string; disabled?: boolean; patch: { ai: boolean; plus?: boolean; nn?: boolean; nnBase?: boolean; nnExp?: boolean; fastV14?: boolean; vnextV3?: boolean } }[] = [
     { id: "random", name: "随机", tag: "随机走", text: RANDOM_BOT_TEXT, patch: { ai: false, plus: false, nn: false, nnBase: false, nnExp: false, fastV14: false, vnextV3: false } },
     { id: "plus", name: "AI+", tag: "AI+", text: AI_PLUS_TEXT, patch: { ai: true, plus: true, nn: false, nnBase: false, nnExp: false, fastV14: false, vnextV3: false } },
     { id: "nnBase", name: "NN-Base", tag: "NN-Base", text: AI_NN_BASE_TEXT, patch: { ai: true, plus: false, nn: false, nnBase: true, nnExp: false, fastV14: false, vnextV3: false } },
     { id: "nnExp", name: "NN-Exp", tag: "NN-Exp", text: AI_NN_EXP_TEXT, patch: { ai: true, plus: false, nn: false, nnBase: false, nnExp: true, fastV14: false, vnextV3: false } },
     { id: "fastV14", name: "fast-v14", tag: "fast-v14", text: AI_FAST_V14_TEXT, patch: { ai: true, plus: false, nn: false, nnBase: false, nnExp: false, fastV14: true, vnextV3: false } },
-    { id: "vnextV3", name: "vnext-v3（优化中）", tag: "vnext-v3（优化中）", text: AI_VNEXT_V3_TEXT, disabled: true, patch: { ai: true, plus: false, nn: false, nnBase: false, nnExp: false, fastV14: false, vnextV3: true } },
+    { id: "vnextV3", name: "vnext-v4", tag: "vnext-v4", text: AI_VNEXT_V3_TEXT, patch: { ai: true, plus: false, nn: false, nnBase: false, nnExp: false, fastV14: false, vnextV3: true } },
 ];
 const botKindOf = (p: { ai: boolean; plus: boolean; nn?: boolean; nnBase?: boolean; nnExp?: boolean; fastV14?: boolean; vnextV3?: boolean }): BotKind => (
     !p.ai ? "random" : p.vnextV3 ? "vnextV3" : p.fastV14 ? "fastV14" : p.nnExp ? "nnExp" : p.nnBase ? "nnBase" : p.nn ? "nn" : p.plus ? "plus" : "ai"
@@ -114,18 +114,18 @@ function AiDeclarationDialog() {
                             </p>
                         </section>
                         <section>
-                            <h3 className="ui-kicker">外置双权重模型（fast-v14 & vnext-v3）</h3>
+                            <h3 className="ui-kicker">外置双权重模型（fast-v14 & vnext-v4）</h3>
                             <p>
-                                房间内同时接入了 <strong>fast-v14</strong>（纯神经宏动作策略+价值网络与 MaxN-PUCT 树搜索）与{" "}
-                                <strong>vnext-v3</strong>（实验性新架构，变长语义集合编码 Afterstate TD(λ) 价值集成），来自开源仓库{" "}
-                                <a href="https://github.com/vivi-shiki/age-of-innovation-ai" target="_blank" rel="noreferrer">vivi-shiki/age-of-innovation-ai</a>（MIT 许可），
-                                通过独立零依赖 WASM 异步子进程接入（不阻塞主服事件循环，闲置 5 分钟自动释放内存，不修改本站规则引擎内核）。
+                                房间内同时接入了 <strong>fast-v14</strong>（Iter 0340，纯神经宏动作策略+价值网络与 MaxN-PUCT 树搜索）与{" "}
+                                <strong>vnext-v4</strong>（Day 2 Iter 0015，新一代变长语义集合编码 Afterstate 价值集成架构），来自开源仓库{" "}
+                                <a href="https://github.com/vivi-shiki/age-of-innovation-ai" target="_blank" rel="noreferrer">vivi-shiki/age-of-innovation-ai</a>（v2.1.0，MIT 许可），
+                                通过独立零依赖 WASM 异步子进程接入（已修复单步工作 Arena 线性内存膨胀并加入基线余量自动回收，不阻塞主服事件循环，闲置 5 分钟自动释放内存，不修改本站规则引擎内核）。
                             </p>
                             <p>
-                                标准 4 人基础地图同桌换座实测强度排名：<br />
-                                • <strong>纯基础局</strong>：<code>随机电脑 &lt; AI+ &lt; fast-v14 &lt; NN-Base &lt; NN-Exp</code>（后四者同桌均分约 <code>112.7 &lt; 165.0 &lt; 178.7 &lt; 193.6 VP</code>）<br />
-                                • <strong>官方扩展「过去与未来」</strong>：<code>随机电脑 &lt; AI+ &lt; NN-Base ≤ fast-v14 &lt; NN-Exp</code>（后四者同桌均分约 <code>110.3 &lt; 168.8 ≤ 172.6 &lt; 186.8 VP</code>）<br />
-                                • <code>vnext-v3</code> 为实验性架构（实测强度介于 <code>AI+</code> 与 <code>NN-Base</code> 之间，当前正在优化推理耗时与表现，暂未开放选择）。外置权重原生支持 2～5 人基础与官方扩展局，遇到船扩、DIY 或民间派系时自动平滑回退到 <code>NN-Base</code>。
+                                标准 4 人基础地图实测定位参考：<br />
+                                • <strong>纯基础局</strong>：<code>随机电脑 &lt; AI+ &lt; fast-v14 &lt; NN-Base &lt; vnext-v4 ≈ NN-Exp</code><br />
+                                • <strong>官方扩展「过去与未来」</strong>：<code>随机电脑 &lt; AI+ &lt; NN-Base ≤ fast-v14 &lt; NN-Exp ≤ vnext-v4</code><br />
+                                • 外置权重原生支持 2～5 人基础与官方扩展局（标准大/小图），遇到船扩、DIY、民间派系或自定义地图时自动平滑回退到 <code>NN-Base</code>。
                             </p>
                         </section>
                     </div>
@@ -143,7 +143,7 @@ const TIMEOUT_HELP = {
     items: [
         {
             name: "超时提醒",
-            text: "默认开启，提醒时间由房主设置（默认 3 分钟，可设 1～120 分钟）。对局中若当前轮到行动或决策的玩家超过该时间仍未操作，会在游戏页面显示超时提醒；房主可以在超时玩家的卡片上点击「AI 接替行动」，选择由随机电脑、AI+、NN-Base、NN-Exp 或 fast-v14 接替本次行动或持续接替（房主或该玩家本人可随时取消接替，玩家手动操作也会自动恢复控制）",
+            text: "默认开启，提醒时间由房主设置（默认 3 分钟，可设 1～120 分钟）。对局中若当前轮到行动或决策的玩家超过该时间仍未操作，会在游戏页面显示超时提醒；房主可以在超时玩家的卡片上点击「AI 接替行动」，选择由随机电脑、AI+、NN-Base、NN-Exp、fast-v14 或 vnext-v4 接替本次行动或持续接替（房主或该玩家本人可随时取消接替，玩家手动操作也会自动恢复控制）",
         },
     ],
 };
@@ -456,8 +456,8 @@ function WaitingRoom() {
                                 title={AI_NN_EXP_TEXT} onClick={() => void addBot("nnExp")}>＋ NN-Exp</button>
                             <button type="button" className="ui-btn add-bot"
                                 title={AI_FAST_V14_TEXT} onClick={() => void addBot("fastV14")}>＋ fast-v14</button>
-                            <button type="button" className="ui-btn add-bot" disabled
-                                title={AI_VNEXT_V3_TEXT}>＋ vnext-v3（优化中）</button>
+                            <button type="button" className="ui-btn add-bot"
+                                title={AI_VNEXT_V3_TEXT} onClick={() => void addBot("vnextV3")}>＋ vnext-v4</button>
                         </>
                     )}
                     <AiDeclarationDialog />
@@ -473,11 +473,11 @@ function WaitingRoom() {
                         "你在旁观：座位满了（或者你点的是“旁观”）。只能看，不能操作。"
                     ) : (
                         <>
-                            基础局强度：随机电脑 &lt; AI+ &lt; fast-v14 &lt; NN-Base &lt; NN-Exp
+                            基础局强度：随机电脑 &lt; AI+ &lt; fast-v14 &lt; NN-Base &lt; vnext-v4 ≈ NN-Exp
                             <br />
-                            扩展局强度：随机电脑 &lt; AI+ &lt; NN-Base ≤ fast-v14 &lt; NN-Exp
+                            扩展局强度：随机电脑 &lt; AI+ &lt; NN-Base ≤ fast-v14 &lt; NN-Exp ≤ vnext-v4
                             <br />
-                            注：vnext-v3 为实验性架构（正在优化中，暂未开放选择）
+                            注：vnext-v4 与 fast-v14 均已升级至 v2.1.0 最新权重并修复 WASM 内存泄漏
                         </>
                     )}
                 </p>

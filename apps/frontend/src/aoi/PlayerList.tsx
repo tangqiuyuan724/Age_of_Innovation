@@ -20,7 +20,7 @@ const TAKEOVER_AI_OPTIONS: { id: BotKind; name: string; disabled?: boolean; titl
     { id: "nnBase", name: "NN-Base" },
     { id: "nnExp", name: "NN-Exp" },
     { id: "fastV14", name: "fast-v14" },
-    { id: "vnextV3", name: "vnext-v3（正在优化中）", disabled: true, title: "vnext-v3 实验性架构正在优化中，暂未开放选择" },
+    { id: "vnextV3", name: "vnext-v4" },
 ];
 
 const TAKEOVER_AI_NAME: Record<BotKind, string> = {
@@ -31,7 +31,7 @@ const TAKEOVER_AI_NAME: Record<BotKind, string> = {
     nnBase: "NN-Base",
     nnExp: "NN-Exp",
     fastV14: "fast-v14",
-    vnextV3: "vnext-v3",
+    vnextV3: "vnext-v4",
 };
 
 export interface PlayerCardTimeout {

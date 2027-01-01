@@ -1,4 +1,4 @@
-// 外置双权重（fast-v14 & vnext-v3）适配器中间件：
+// 外置双权重（fast-v14 & vnext-v4）适配器中间件：
 //  - 零侵入宿主引擎，实现统一的 Player 接口（同步 pick + placesOwnSetup: true）
 //  - 仅在合约 47 完整支持的对局（官方基础 + 官方扩展「过去与未来」，2~5 人，aoi-base / aoi-small）调用 WASM 推理
 //  - 遇到船扩 / DIY 平衡 / 民间或自制派系 / 民间宫殿 / scienceKey，或模型尚在后台预热时，自动平滑回退到内置 AI
@@ -41,6 +41,7 @@ export function isSupportedByExternalAoiAi(state: GameState): boolean {
     if (!opts) return false;
     if (opts.playerCount < 2 || opts.playerCount > 5) return false;
     if (!SUPPORTED_MAPS.has(opts.mapId)) return false;
+    if (opts.customMap) return false;
     // 船扩（含未显式传 ships: false 的旧版默认开船扩局）、拆城与重建扩展、DIY 平衡、民间派系/宫殿、自制工坊派系均平滑回退
     if (shipsOf(state) || rebuildOf(state)) return false;
     if (opts.secondFinalScore === true) return false;
@@ -104,7 +105,7 @@ export interface ExternalAoiAiPlayerOptions {
     readonly fallback: Player;
     /** fast-v14 搜索模拟预算（默认 16，避免单进程事件循环阻塞；可通过 AOI_FAST_V14_SIMS 覆盖） */
     readonly sims?: number;
-    /** vnext-v3 帕累托前瞻束宽（默认 2） */
+    /** vnext-v4 帕累托前瞻束宽（默认 2） */
     readonly paretoK?: number;
 }
 

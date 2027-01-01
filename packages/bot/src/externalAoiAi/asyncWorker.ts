@@ -1,8 +1,8 @@
-// 外置 WASM 双权重（fast-v14 & vnext-v3）独立异步子进程客户端：
+// 外置 WASM 双权重（fast-v14 & vnext-v4）独立异步子进程客户端：
 //  1. 按需拉起零依赖原生 Node 子进程 wasmWorkerProc.mjs（不带 tsx/esbuild，主进程 +0 MB，绝不触碰 PM2 500M 重启线）
 //  2. 串行队列调度 + 队首起算超时（默认 15s），主服 Node.js 事件循环 0 阻塞，最多仅占 1 核 CPU
 //  3. 连续闲置 5 分钟无外置 AI 请求时自动退出子进程，操作系统 100% 回收全部 WASM 与 V8 内存（闲置 0 MB）
-//  4. 子进程内置 192 MB WASM 线性内存自动重建 + 340 MB 进程 RSS 硬上限轮换；异常/超时/不支持变体无缝回退 NN-Base
+//  4. 内核已修复单步工作 Arena 线性内存伪泄漏，配合子进程高水位（基线 + 64 MB 余量）自动重建与 340 MB RSS 硬上限轮换；异常/超时/不支持变体无缝回退 NN-Base
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -34,6 +34,7 @@ interface WorkerReply {
     elapsedMs?: number;
     rssMb?: number;
     wasmMb?: number;
+    wasmResets?: number;
 }
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -271,7 +272,7 @@ export function getExternalWasmWorker(): ExternalWasmWorkerClient {
 }
 
 /**
- * 异步为外置双权重（fast-v14 / vnext-v3）选择一步合法动作：
+ * 异步为外置双权重（fast-v14 / vnext-v4）选择一步合法动作：
  *  - 在独立零依赖 Node 子进程内运行 WASM 推理，主进程 +0 MB RSS、0 事件循环阻塞；
  *  - 闲置满 5 分钟自动销毁子进程，操作系统级 100% 释放内存；
  *  - 权重尚未下载完成、不支持的变体、超时或异常时，自动平滑回退到 fallbackSync（NN-Base）。
